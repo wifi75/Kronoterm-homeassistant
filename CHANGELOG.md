@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2026-12-21 — v1.8.0
 
 ### Added
 - Weekly schedules for floor heating and domestic hot water (Cloud only): one sensor per circuit with the current level and the whole week as attributes, and the `kronoterm.set_schedule` service that replaces the schedule of the chosen days.
