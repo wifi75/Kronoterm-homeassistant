@@ -174,3 +174,70 @@ def read_form(day: int) -> dict[str, str]:
     if not 0 <= day <= 6:
         raise ScheduleError(f"Giorno non valido: {day}")
     return {"day": str(day)}
+
+
+MODE_KEYS: dict[int, str] = {
+    MODE_OFF: "off",
+    MODE_NORMAL: "normal",
+    MODE_ECO: "eco",
+    MODE_COMFORT: "comfort",
+}
+_KEY_TO_MODE = {key: mode for mode, key in MODE_KEYS.items()}
+DAY_KEYS = (
+    "monday",
+    "tuesday",
+    "wednesday",
+    "thursday",
+    "friday",
+    "saturday",
+    "sunday",
+)
+
+
+def mode_key(mode: int) -> str:
+    try:
+        return MODE_KEYS[mode]
+    except KeyError as err:
+        raise ScheduleError(f"Livello non valido: {mode}") from err
+
+
+def key_to_mode(key: str) -> int:
+    try:
+        return _KEY_TO_MODE[key]
+    except KeyError as err:
+        raise ScheduleError(f"Livello sconosciuto: {key}") from err
+
+
+def minutes_to_hhmm(minutes: int) -> str:
+    return f"{minutes // 60:02d}:{minutes % 60:02d}"
+
+
+def hhmm_to_minutes(text: str) -> int:
+    """Da "HH:MM" a minuti; "24:00" è ammesso come fine giornata."""
+    try:
+        hours_text, minutes_text = str(text).strip().split(":")
+        if len(minutes_text) != 2:
+            raise ValueError
+        total = int(hours_text) * 60 + int(minutes_text)
+        hours, minutes = int(hours_text), int(minutes_text)
+    except ValueError as err:
+        raise ScheduleError(f"Orario non valido: {text!r}") from err
+    if hours < 0 or not 0 <= minutes <= 59 or total > DAY_MINUTES:
+        raise ScheduleError(f"Orario non valido: {text!r}")
+    return total
+
+
+def week_attribute(week: dict[int, list[Interval]]) -> dict[str, list[dict[str, str]]]:
+    """Attributo dei sensori: per giorno, solo le fasce non OFF."""
+    return {
+        DAY_KEYS[day]: [
+            {
+                "start": minutes_to_hhmm(item.start),
+                "end": minutes_to_hhmm(item.end),
+                "mode": mode_key(item.mode),
+            }
+            for item in week.get(day, [])
+            if item.mode != MODE_OFF
+        ]
+        for day in range(7)
+    }

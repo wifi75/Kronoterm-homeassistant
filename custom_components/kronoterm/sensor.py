@@ -26,7 +26,9 @@ from .const import (
     ENUM_SENSOR_DEFINITIONS,
 )
 from .entities import KronotermModbusBase
-from .coordinator import KronotermDHWCoordinator  # Add this import
+from .coordinator import KronotermDHWCoordinator, KronotermMainCoordinator
+from .schedule import CIRCUITS
+from .schedule_sensor import KronotermScheduleSensor
 
 # Import RegisterDefinition for type hints (may not exist if register_map not loaded)
 try:
@@ -747,6 +749,11 @@ async def _async_setup_cloud_entities(
         s._attr_state_class = SensorStateClass.TOTAL_INCREASING
 
     all_entities = sensor_entities + enum_entities + json_entities + energy_sensors
+    if isinstance(coordinator, KronotermMainCoordinator):
+        all_entities += [
+            KronotermScheduleSensor(coordinator, circuit, device_info)
+            for circuit in CIRCUITS
+        ]
     if all_entities:
         async_add_entities(all_entities)
         _LOGGER.info(

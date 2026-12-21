@@ -704,6 +704,24 @@
       },
       "groundwater_volume": {
         "name": "Groundwater Volume Pumped"
+      },
+      "schedule_floor": {
+        "name": "Floor heating schedule",
+        "state": {
+          "off": "Off",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Comfort"
+        }
+      },
+      "schedule_dhw": {
+        "name": "DHW schedule",
+        "state": {
+          "off": "Off",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Comfort"
+        }
       }
     },
     "switch": {

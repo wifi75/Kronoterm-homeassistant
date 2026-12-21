@@ -611,6 +611,24 @@
       },
       "system_operation": {
         "name": "Funzionamento sistema"
+      },
+      "schedule_floor": {
+        "name": "Orario riscaldamento pavimento",
+        "state": {
+          "off": "Spento",
+          "normal": "Normale",
+          "eco": "Eco",
+          "comfort": "Comfort"
+        }
+      },
+      "schedule_dhw": {
+        "name": "Orario acqua calda sanitaria",
+        "state": {
+          "off": "Spento",
+          "normal": "Normale",
+          "eco": "Eco",
+          "comfort": "Comfort"
+        }
       }
     },
     "switch": {

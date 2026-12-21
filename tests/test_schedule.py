@@ -134,3 +134,41 @@ def test_queries_and_forms():
     assert s.read_query("dhw") == {"TopPage": "2", "Subpage": "7", "Action": "1"}
     assert s.save_query("dhw") == {"TopPage": "2", "Subpage": "7", "Action": "2"}
     assert s.read_form(6) == {"day": "6"}
+
+
+def test_minutes_to_hhmm():
+    assert s.minutes_to_hhmm(330) == "05:30"
+    assert s.minutes_to_hhmm(0) == "00:00"
+    assert s.minutes_to_hhmm(1440) == "24:00"
+
+
+def test_hhmm_to_minutes():
+    assert s.hhmm_to_minutes("05:30") == 330
+    assert s.hhmm_to_minutes("5:30") == 330
+    assert s.hhmm_to_minutes("24:00") == 1440
+
+
+@pytest.mark.parametrize("text", ["25:00", "12:7", "ab", "24:15", "-1:00", ""])
+def test_hhmm_to_minutes_rejects_invalid(text):
+    with pytest.raises(ScheduleError):
+        s.hhmm_to_minutes(text)
+
+
+def test_mode_key_roundtrip():
+    assert s.mode_key(3) == "comfort"
+    assert s.key_to_mode("eco") == 2
+    assert [s.key_to_mode(s.mode_key(m)) for m in range(4)] == [0, 1, 2, 3]
+    with pytest.raises(ScheduleError):
+        s.key_to_mode("turbo")
+
+
+def test_week_attribute_lists_only_non_off_slots(load_fixture):
+    monday, _ = s.parse_day(load_fixture("floor_mon.json"))
+    off_day = [Interval(0, 1440, 0)]
+    week = {0: monday, **{d: off_day for d in range(1, 7)}}
+    attr = s.week_attribute(week)
+    assert attr["monday"] == [{"start": "05:30", "end": "16:30", "mode": "normal"}]
+    assert attr["sunday"] == []
+    assert list(attr) == [
+        "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
+    ]
