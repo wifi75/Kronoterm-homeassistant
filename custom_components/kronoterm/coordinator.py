@@ -508,8 +508,23 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
                 raise HomeAssistantError(
                     f"Errore di comunicazione con il portale: {err}"
                 ) from err
+            except (asyncio.TimeoutError, KeyError, TypeError, ValueError) as err:
+                raise HomeAssistantError(
+                    f"Risposta imprevista dal portale ({circuit}, giorno {day}): "
+                    f"{type(err).__name__}. Il salvataggio potrebbe essere stato "
+                    "eseguito: controlla il portale."
+                ) from err
 
             self.schedules.setdefault(circuit, {})[day] = saved
+            # Il livello a inizio giornata può dipendere dal giorno precedente:
+            # rilegge anche il giorno dopo, così la cache resta fedele al portale.
+            next_day = (day + 1) % 7
+            try:
+                self.schedules[circuit][next_day], _ = await self._async_read_schedule_day(
+                    circuit, next_day
+                )
+            except (UpdateFailed, ScheduleError, KeyError, TypeError, ValueError) as err:
+                _LOGGER.debug("Rilettura del giorno dopo non riuscita: %s", err)
             if saved != target:
                 self.async_update_listeners()
                 raise HomeAssistantError(

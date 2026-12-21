@@ -887,7 +887,7 @@
         },
         "slots": {
           "name": "Slots",
-          "description": "List of {start, end, mode}. Times are HH:MM in 15-minute steps; mode is off, normal, eco or comfort. An empty list turns the whole day OFF."
+          "description": "List of slots, each with start, end and mode. Times are HH:MM in 15-minute steps; mode is off, normal, eco or comfort. An empty list turns the whole day OFF."
         },
         "config_entry": {
           "name": "Config entry",

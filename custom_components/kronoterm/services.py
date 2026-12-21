@@ -34,7 +34,7 @@ SET_SCHEDULE_SCHEMA = vol.Schema(
         vol.Required("days"): vol.All(
             cv.ensure_list, vol.Length(min=1), [vol.In(DAY_KEYS)]
         ),
-        vol.Required("slots"): vol.All(cv.ensure_list, [_SLOT_SCHEMA]),
+        vol.Required("slots"): vol.All(list, [_SLOT_SCHEMA]),
         vol.Optional("config_entry"): cv.string,
     }
 )

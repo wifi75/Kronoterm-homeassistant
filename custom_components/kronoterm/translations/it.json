@@ -794,7 +794,7 @@
         },
         "slots": {
           "name": "Fasce",
-          "description": "Elenco di {start, end, mode}. Orari HH:MM a passi di 15 minuti; mode è off, normal, eco o comfort. Un elenco vuoto spegne tutto il giorno."
+          "description": "Elenco di fasce, ognuna con start, end e mode. Orari HH:MM a passi di 15 minuti; mode è off, normal, eco o comfort. Un elenco vuoto spegne tutto il giorno."
         },
         "config_entry": {
           "name": "Voce di configurazione",
