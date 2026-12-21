@@ -9,6 +9,7 @@ from .coordinator import KronotermMainCoordinator, KronotermDHWCoordinator
 from .modbus_coordinator import ModbusCoordinator
 from .config_flow_modbus import CONNECTION_TYPE_MODBUS
 from .entity_migration import async_migrate_entity_registry
+from .services import async_register_services
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -30,6 +31,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the Kronoterm component."""
     # This integration is configured via config entries, so setup here is minimal.
     # Returning True signals HA that the component is async-safe to load.
+    async_register_services(hass)
     return True
 
 

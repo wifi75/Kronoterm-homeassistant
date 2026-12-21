@@ -778,5 +778,29 @@
         "name": "Reimport Energy Statistics"
       }
     }
+  },
+  "services": {
+    "set_schedule": {
+      "name": "Imposta orario settimanale",
+      "description": "Sostituisce l'intero orario dei giorni scelti per il riscaldamento a pavimento o l'acqua calda sanitaria (solo Cloud). Gli orari non coperti da una fascia sono OFF.",
+      "fields": {
+        "circuit": {
+          "name": "Circuito",
+          "description": "Riscaldamento a pavimento o acqua calda sanitaria."
+        },
+        "days": {
+          "name": "Giorni",
+          "description": "Giorni da sovrascrivere."
+        },
+        "slots": {
+          "name": "Fasce",
+          "description": "Elenco di {start, end, mode}. Orari HH:MM a passi di 15 minuti; mode è off, normal, eco o comfort. Un elenco vuoto spegne tutto il giorno."
+        },
+        "config_entry": {
+          "name": "Voce di configurazione",
+          "description": "Serve solo con più di un account Cloud."
+        }
+      }
+    }
   }
 }

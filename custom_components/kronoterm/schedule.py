@@ -241,3 +241,17 @@ def week_attribute(week: dict[int, list[Interval]]) -> dict[str, list[dict[str, 
         ]
         for day in range(7)
     }
+
+
+def slots_from_service(slots: list[dict[str, str]]) -> list[Interval]:
+    """Dai dati del servizio (start, end, mode) a intervalli, nell'ordine dato."""
+    result: list[Interval] = []
+    for slot in slots:
+        try:
+            start, end, mode = slot["start"], slot["end"], slot["mode"]
+        except KeyError as err:
+            raise ScheduleError(f"Campo mancante nella fascia: {err.args[0]}") from err
+        result.append(
+            Interval(hhmm_to_minutes(start), hhmm_to_minutes(end), key_to_mode(mode))
+        )
+    return result

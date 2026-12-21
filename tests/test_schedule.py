@@ -172,3 +172,33 @@ def test_week_attribute_lists_only_non_off_slots(load_fixture):
     assert list(attr) == [
         "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday"
     ]
+
+
+def test_slots_from_service_converts_and_orders():
+    slots = [
+        {"start": "20:00", "end": "23:00", "mode": "eco"},
+        {"start": "12:00", "end": "18:00", "mode": "comfort"},
+    ]
+    assert s.slots_from_service(slots) == [
+        Interval(1200, 1380, 2),
+        Interval(720, 1080, 3),
+    ]
+
+
+def test_slots_from_service_end_of_day():
+    assert s.slots_from_service([{"start": "22:00", "end": "24:00", "mode": "normal"}]) == [
+        Interval(1320, 1440, 1)
+    ]
+
+
+@pytest.mark.parametrize(
+    "slot",
+    [
+        {"start": "99:00", "end": "10:00", "mode": "normal"},
+        {"start": "08:00", "end": "10:00", "mode": "turbo"},
+        {"start": "08:00", "mode": "normal"},
+    ],
+)
+def test_slots_from_service_rejects_bad_input(slot):
+    with pytest.raises(ScheduleError):
+        s.slots_from_service([slot])
