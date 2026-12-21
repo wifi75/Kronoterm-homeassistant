@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+- Weekly schedules for floor heating and domestic hot water (Cloud only): one sensor per circuit with the current level and the whole week as attributes, and the `kronoterm.set_schedule` service that replaces the schedule of the chosen days.
+- README section "Orari" with a ready-to-paste Lovelace card and script for each circuit.
+- Pure-Python unit tests (`tests/`) for schedule conversion and for the README cards.
+
 ## 2026-07-16 — v1.7.5
 
 ### Changed
