@@ -8,7 +8,7 @@ from typing import Any, Dict, Optional
 from aiohttp.client_exceptions import ClientError, ClientResponseError
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ConfigEntryAuthFailed
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.components.recorder.statistics import (
     async_import_statistics,
     statistics_during_period,
@@ -35,6 +35,19 @@ from .const import (
     REQUEST_TIMEOUT,
     MAX_RETRY_ATTEMPTS,
     RETRY_DELAY_BASE,
+    SCHEDULE_MAX_CHANGES_PER_DAY,
+    SCHEDULE_REFRESH_MINUTES,
+)
+from .schedule import (
+    CIRCUITS,
+    Interval,
+    ScheduleError,
+    build_save_form,
+    fill_day,
+    parse_day,
+    read_form,
+    read_query,
+    save_query,
 )
 from .temperature import parse_temperature
 
@@ -409,6 +422,115 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         self._last_stats_sync_date = None
         self._energy_statistic_ids = None
         self._stats_metadata_reset = False
+        # Orari settimanali: circuito -> giorno (0 = lunedì) -> intervalli
+        self.schedules: Dict[str, Dict[int, list[Interval]]] = {}
+        self._schedules_fetched_at: Optional[datetime] = None
+        self._schedule_lock = asyncio.Lock()
+
+    # ------------------------------------------------------------------
+    # Orari settimanali (pavimento e acqua calda sanitaria)
+    # ------------------------------------------------------------------
+    async def _async_read_schedule_day(
+        self, circuit: str, day: int
+    ) -> tuple[list[Interval], int]:
+        """Legge un giorno dal portale: intervalli e livello iniziale."""
+        response = await self._request_with_retries(
+            "POST", read_query(circuit), read_form(day)
+        )
+        if (
+            not isinstance(response, dict)
+            or response.get("result") != "success"
+            or "ScheduleData" not in response
+        ):
+            raise UpdateFailed(f"Risposta orari non valida per {circuit}/{day}")
+        if int(response.get("current_day", day)) != day:
+            raise UpdateFailed(
+                f"Il portale ha restituito un altro giorno ({circuit}/{day})"
+            )
+        return parse_day(response)
+
+    async def _async_maybe_refresh_schedules(self) -> None:
+        """Rilegge gli orari all'avvio e ogni SCHEDULE_REFRESH_MINUTES."""
+        fetched = self._schedules_fetched_at
+        if fetched is not None and dt_util.utcnow() - fetched < timedelta(
+            minutes=SCHEDULE_REFRESH_MINUTES
+        ):
+            return
+        await self.async_refresh_schedules()
+
+    async def async_refresh_schedules(self) -> None:
+        """Legge 2 circuiti x 7 giorni. Un errore lascia il valore precedente."""
+        async with self._schedule_lock:
+            for circuit in CIRCUITS:
+                days = self.schedules.setdefault(circuit, {})
+                for day in range(7):
+                    try:
+                        days[day], _ = await self._async_read_schedule_day(
+                            circuit, day
+                        )
+                    except (UpdateFailed, ScheduleError, KeyError, ValueError) as err:
+                        _LOGGER.warning(
+                            "Lettura orari %s giorno %s non riuscita: %s",
+                            circuit,
+                            day,
+                            err,
+                        )
+            # Anche in caso di errore: niente ritentativi a ogni aggiornamento.
+            self._schedules_fetched_at = dt_util.utcnow()
+        self.async_update_listeners()
+
+    async def async_set_schedule_day(
+        self, circuit: str, day: int, slots: list[Interval]
+    ) -> None:
+        """Sostituisce un giorno. Solleva HomeAssistantError se non verificato."""
+        try:
+            target = fill_day(slots)
+        except ScheduleError as err:
+            raise HomeAssistantError(str(err)) from err
+
+        async with self._schedule_lock:
+            try:
+                _, last_mode = await self._async_read_schedule_day(circuit, day)
+                form = build_save_form(
+                    circuit, day, target, last_mode, SCHEDULE_MAX_CHANGES_PER_DAY
+                )
+                result = await self._request_with_retries(
+                    "POST", save_query(circuit), form
+                )
+                if not isinstance(result, dict) or result.get("result") != "success":
+                    raise HomeAssistantError(
+                        f"Il portale ha rifiutato il salvataggio ({circuit}, giorno {day})"
+                    )
+                saved, _ = await self._async_read_schedule_day(circuit, day)
+            except ScheduleError as err:
+                raise HomeAssistantError(str(err)) from err
+            except UpdateFailed as err:
+                raise HomeAssistantError(
+                    f"Errore di comunicazione con il portale: {err}"
+                ) from err
+            except (asyncio.TimeoutError, KeyError, TypeError, ValueError) as err:
+                raise HomeAssistantError(
+                    f"Risposta imprevista dal portale ({circuit}, giorno {day}): "
+                    f"{type(err).__name__}. Il salvataggio potrebbe essere stato "
+                    "eseguito: controlla il portale."
+                ) from err
+
+            self.schedules.setdefault(circuit, {})[day] = saved
+            # Il livello a inizio giornata può dipendere dal giorno precedente:
+            # rilegge anche il giorno dopo, così la cache resta fedele al portale.
+            next_day = (day + 1) % 7
+            try:
+                self.schedules[circuit][next_day], _ = await self._async_read_schedule_day(
+                    circuit, next_day
+                )
+            except (UpdateFailed, ScheduleError, KeyError, TypeError, ValueError) as err:
+                _LOGGER.debug("Rilettura del giorno dopo non riuscita: %s", err)
+            if saved != target:
+                self.async_update_listeners()
+                raise HomeAssistantError(
+                    f"Salvato, ma la verifica non coincide ({circuit}, giorno {day})"
+                )
+        self.async_update_listeners()
 
     async def _fetch_consumption(self, day_offset: int = 0) -> Optional[Dict[str, Any]]:
         """Fetch daily consumption using year + day-of-year params."""
@@ -582,6 +704,10 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
 
             # Sync previous day's finalized energy statistics once per day
             await self._sync_previous_day_statistics()
+            try:
+                await self._async_maybe_refresh_schedules()
+            except Exception as sched_err:  # gli orari non devono rompere il resto
+                _LOGGER.warning("Aggiornamento orari non riuscito: %s", sched_err)
             return data
         except Exception as err:
             raise UpdateFailed(f"Main update failed: {err}") from err

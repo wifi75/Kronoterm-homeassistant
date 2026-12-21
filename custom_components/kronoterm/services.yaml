@@ -1,0 +1,43 @@
+set_schedule:
+  fields:
+    circuit:
+      required: true
+      example: dhw
+      selector:
+        select:
+          options:
+            - label: Floor heating
+              value: floor
+            - label: Domestic hot water
+              value: dhw
+    days:
+      required: true
+      example: '["monday", "tuesday"]'
+      selector:
+        select:
+          multiple: true
+          options:
+            - label: Monday
+              value: monday
+            - label: Tuesday
+              value: tuesday
+            - label: Wednesday
+              value: wednesday
+            - label: Thursday
+              value: thursday
+            - label: Friday
+              value: friday
+            - label: Saturday
+              value: saturday
+            - label: Sunday
+              value: sunday
+    slots:
+      required: true
+      example: '[{"start": "12:00", "end": "18:00", "mode": "comfort"}]'
+      selector:
+        object:
+    config_entry:
+      required: false
+      selector:
+        config_entry:
+          integration: kronoterm

@@ -611,6 +611,24 @@
       },
       "system_operation": {
         "name": "Delovanje sistema"
+      },
+      "schedule_floor": {
+        "name": "Urnik talnega ogrevanja",
+        "state": {
+          "off": "Izklopljeno",
+          "normal": "Normalno",
+          "eco": "Eko",
+          "comfort": "Udobje"
+        }
+      },
+      "schedule_dhw": {
+        "name": "Urnik sanitarne vode",
+        "state": {
+          "off": "Izklopljeno",
+          "normal": "Normalno",
+          "eco": "Eko",
+          "comfort": "Udobje"
+        }
       }
     },
     "switch": {

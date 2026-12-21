@@ -100,5 +100,29 @@
       "invalid_auth": "Invalid username or password.",
       "unknown": "Unexpected error occurred."
     }
+  },
+  "services": {
+    "set_schedule": {
+      "name": "Set weekly schedule",
+      "description": "Replaces the whole schedule of the chosen days for floor heating or domestic hot water (Cloud only). Times not covered by a slot are OFF.",
+      "fields": {
+        "circuit": {
+          "name": "Circuit",
+          "description": "Floor heating or domestic hot water."
+        },
+        "days": {
+          "name": "Days",
+          "description": "Days to overwrite."
+        },
+        "slots": {
+          "name": "Slots",
+          "description": "List of slots, each with start, end and mode. Times are HH:MM in 15-minute steps; mode is off, normal, eco or comfort. An empty list turns the whole day OFF."
+        },
+        "config_entry": {
+          "name": "Config entry",
+          "description": "Needed only with more than one Cloud account."
+        }
+      }
+    }
   }
 }

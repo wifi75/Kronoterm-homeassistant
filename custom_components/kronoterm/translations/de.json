@@ -611,6 +611,24 @@
       },
       "system_operation": {
         "name": "Systembetrieb"
+      },
+      "schedule_floor": {
+        "name": "Zeitplan Fußbodenheizung",
+        "state": {
+          "off": "Aus",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Komfort"
+        }
+      },
+      "schedule_dhw": {
+        "name": "Zeitplan Warmwasser",
+        "state": {
+          "off": "Aus",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Komfort"
+        }
       }
     },
     "switch": {

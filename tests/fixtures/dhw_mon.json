@@ -1,0 +1,11 @@
+{
+  "ScheduleData": [
+    {"id": 5, "day": 0, "hour": 12, "minute": 0, "status": 3},
+    {"id": 5, "day": 0, "hour": 18, "minute": 0, "status": 0},
+    {"id": 5, "day": 0, "hour": 20, "minute": 0, "status": 2},
+    {"id": 5, "day": 0, "hour": 23, "minute": 0, "status": 0}
+  ],
+  "LastSetIntervalMode": 0,
+  "current_day": 0,
+  "result": "success"
+}
