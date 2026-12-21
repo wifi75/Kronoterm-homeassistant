@@ -259,3 +259,10 @@ diagnostic_sensor_addresses: Set[int] = {
 diagnostic_enum_addresses: Set[int] = {
     s.address for s in ENUM_SENSOR_DEFINITIONS if s.diagnostic
 }
+
+# ----------------------------------------------------------------------------
+# Orari settimanali (solo Cloud principale)
+# ----------------------------------------------------------------------------
+# Provvisorio: valore da confermare con SCHEDULE_CHANGES_LIMIT del portale.
+SCHEDULE_MAX_CHANGES_PER_DAY = 6
+SCHEDULE_REFRESH_MINUTES = 30
