@@ -263,6 +263,6 @@ diagnostic_enum_addresses: Set[int] = {
 # ----------------------------------------------------------------------------
 # Orari settimanali (solo Cloud principale)
 # ----------------------------------------------------------------------------
-# Provvisorio: valore da confermare con SCHEDULE_CHANGES_LIMIT del portale.
+# Uguale a SCHEDULE_CHANGES_LIMIT nel portale (config-1.5.2.js): massimo di cambi al giorno.
 SCHEDULE_MAX_CHANGES_PER_DAY = 6
 SCHEDULE_REFRESH_MINUTES = 30
