@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22 — v1.12.0
+
+### Changed
+- Schedule card: the whole week is shown as seven 24-hour bars under a single hour axis (0–24), with today highlighted, a marker on the current time and one line with today's slots. Hover (or screen reader) gives the exact times of each slot. The per-day pills and the separate "today" box are gone.
+
 ## 2026-12-22 — v1.11.1
 
 ### Added

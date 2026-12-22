@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.11.1";
+const CARD_VERSION = "1.12.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -70,6 +70,11 @@ function validateSlots(slots) {
   return null;
 }
 
+function describeDay(intervals) {
+  if (!intervals || !intervals.length) return "spento tutto il giorno";
+  return intervals.map((f) => `${MODES[f.mode].label} ${f.start}–${f.end}`).join(", ");
+}
+
 function preview(days, slots) {
   const names = DAYS.filter(([k]) => days.includes(k)).map(([, n]) => n).join(", ");
   if (!slots.length) return `${names}: tutto il giorno spento`;
@@ -122,21 +127,20 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 .legend span{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--primary-text-color)}
 .legend i{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;color:#fff;font-style:normal}
 .legend i .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
-.today-box{display:flex;flex-direction:column;gap:4px;padding:8px 10px;border-radius:12px;background:var(--secondary-background-color,#f3f4f6)}
-.today-title{font-size:13px;font-weight:700;color:var(--primary-text-color)}
-.tl{position:relative;height:16px}
-.tl .track{position:absolute;inset:0;display:flex;border-radius:8px;overflow:hidden;background:#d1d5db}
-.tl .now{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:var(--primary-text-color);border-radius:2px}
+.week{display:flex;flex-direction:column;gap:3px}
+.axisrow,.wrow{display:grid;grid-template-columns:48px 1fr;gap:8px;align-items:center}
 .axis{position:relative;height:14px;font-size:11px;color:var(--secondary-text-color)}
 .axis span{position:absolute;transform:translateX(-50%)}
 .axis span:first-child{transform:none}
 .axis span:last-child{transform:translateX(-100%)}
-.week{display:flex;flex-direction:column;gap:2px}
-.row{border-radius:10px;padding:6px 8px;display:grid;grid-template-columns:48px 1fr;gap:8px;align-items:center}
-.row.today{background:color-mix(in srgb,var(--primary-color,#2563eb) 14%,transparent)}
+.wrow{border-radius:10px;padding:6px 8px;margin:0 -8px}
+.wrow.today{background:color-mix(in srgb,var(--primary-color,#2563eb) 14%,transparent)}
 .day{font-size:14px;font-weight:700;color:var(--primary-text-color)}
 .day em{display:block;font-size:10px;font-style:normal;font-weight:700;text-transform:uppercase;color:var(--primary-color,#1d4ed8)}
-.pills{display:flex;flex-wrap:wrap;gap:6px}
+.wbar{position:relative;height:16px}
+.wbar .track{position:absolute;inset:0;display:flex;border-radius:8px;overflow:hidden;background:#d1d5db}
+.wbar .now{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:var(--primary-text-color);border-radius:2px}
+.todaytxt{font-size:13px;color:var(--primary-text-color);padding-top:6px;line-height:1.4}
 button.main{border:0;border-radius:12px;padding:12px;min-height:44px;background:var(--primary-color,#2563eb);color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
 .ver{font-size:11px;text-align:center;color:var(--secondary-text-color)}
 .warn{font-size:13px;color:var(--secondary-text-color);padding:8px 0}
@@ -254,21 +258,20 @@ class KronotermScheduleCard extends BaseElement {
     const todayIdx = (new Date().getDay() + 6) % 7;
     const now = new Date().getHours() * 60 + new Date().getMinutes();
     let rows = "";
-    let today = "";
     if (unavailable) {
       rows = `<div class="warn">Gli orari non sono ancora stati letti dal cloud Kronoterm. Riprova tra qualche minuto.</div>`;
     } else {
-      const todayKey = DAYS[todayIdx][0];
-      const segs = segments(week[todayKey] || []).map((x) => `<div style="width:${((x.end - x.start) / 14.4).toFixed(3)}%;background:${x.mode === "off" ? "#d1d5db" : MODES[x.mode].color}"></div>`).join("");
       const axis = [0, 6, 12, 18, 24].map((h) => `<span style="left:${(h / 24) * 100}%">${h}</span>`).join("");
-      today = `<div class="today-box"><div class="today-title">Oggi, ${DAYS[todayIdx][2]} · ore ${fmt(now)}</div><div class="tl" role="img" aria-label="Fasce di oggi"><div class="track">${segs}</div><div class="now" style="left:${(now / 14.4).toFixed(2)}%"></div></div><div class="axis" aria-hidden="true">${axis}</div></div>`;
-      rows = DAYS.map(([key, name], i) => {
+      const lines = DAYS.map(([key, name, full], i) => {
         const iv = week[key] || [];
-        const pills = iv.length ? iv.map((f) => pill(f.mode, `${f.start}–${f.end}`)).join("") : pill("off", "Spento tutto il giorno");
-        return `<div class="row${i === todayIdx ? " today" : ""}"><div class="day">${name}${i === todayIdx ? "<em>oggi</em>" : ""}</div><div class="pills">${pills}</div></div>`;
+        const segs = segments(iv).map((x) => `<div title="${x.mode === "off" ? "Spento" : esc(MODES[x.mode].label)} ${fmt(x.start)}–${fmt(x.end)}" style="width:${((x.end - x.start) / 14.4).toFixed(3)}%;background:${x.mode === "off" ? "#d1d5db" : MODES[x.mode].color}"></div>`).join("");
+        const marker = i === todayIdx ? `<div class="now" style="left:${(now / 14.4).toFixed(2)}%"></div>` : "";
+        return `<div class="wrow${i === todayIdx ? " today" : ""}"><div class="day">${name}${i === todayIdx ? "<em>oggi</em>" : ""}</div><div class="wbar" role="img" aria-label="${full}: ${esc(describeDay(iv))}"><div class="track">${segs}</div>${marker}</div></div>`;
       }).join("");
+      const todayIv = week[DAYS[todayIdx][0]] || [];
+      rows = `<div class="axisrow"><div></div><div class="axis" aria-hidden="true">${axis}</div></div>${lines}<div class="todaytxt"><b>Oggi (${DAYS[todayIdx][2]}, ore ${fmt(now)}):</b> ${esc(describeDay(todayIv))}</div>`;
     }
-    this._card.innerHTML = `<div class="head"><h2>${esc(this._title())}</h2>${badge}</div>${statusHtml}${legend}${today}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button><div class="ver">Scheda orari Kronoterm v${CARD_VERSION}</div>`;
+    this._card.innerHTML = `<div class="head"><h2>${esc(this._title())}</h2>${badge}</div>${statusHtml}${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button><div class="ver">Scheda orari Kronoterm v${CARD_VERSION}</div>`;
   }
 
   /* ---------- finestra di modifica ---------- */
@@ -377,5 +380,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-sche
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay };
 }

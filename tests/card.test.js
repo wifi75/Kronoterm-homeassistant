@@ -78,3 +78,10 @@ test("daysPreset restituisce i giorni delle scorciatoie", () => {
   assert.strictEqual(L.daysPreset("all").length, 7);
   assert.deepStrictEqual(L.daysPreset("sconosciuto"), []);
 });
+
+test("describeDay elenca le fasce con livello e orario, o dice spento", () => {
+  assert.strictEqual(
+    L.describeDay([{ start: "12:00", end: "18:00", mode: "comfort" }, { start: "20:00", end: "23:00", mode: "normal" }]),
+    "Comfort 12:00–18:00, Normal 20:00–23:00");
+  assert.strictEqual(L.describeDay([]), "spento tutto il giorno");
+});
