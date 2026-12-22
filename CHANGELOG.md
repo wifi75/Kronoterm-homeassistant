@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22 — v1.14.0
+
+### Changed
+- Schedule card: the text box "what the circuit is doing" is replaced by an animated icon next to the title (rising heat waves). It moves only while that circuit is working: the floor icon when the pump is heating, the hot water icon when it is heating the water; grey and still otherwise. The explanation is in the icon tooltip, so the card is shorter. Animation stops with "reduce motion".
+
 ## 2026-12-22 — v1.13.0
 
 ### Added

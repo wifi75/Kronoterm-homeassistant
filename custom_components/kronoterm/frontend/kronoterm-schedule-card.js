@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.13.0";
+const CARD_VERSION = "1.14.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -126,6 +126,19 @@ const ICONS = {
   edit: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
 };
 
+const ACTIVE = "#ea580c";
+const IDLE = "#9ca3af";
+
+/* Icona animata: si muove solo quando il circuito sta lavorando. */
+function circuitIcon(circuit, active, label) {
+  const heat = active ? ACTIVE : IDLE;
+  const waves = [0, 1, 2].map((i) => `<path class="rise${active ? " on" : ""}" style="animation-delay:${i * 0.45}s" d="M${14 + i * 10} 21c-3-3 3-5 0-8s3-5 0-8" fill="none" stroke="${heat}" stroke-width="2.4" stroke-linecap="round"/>`).join("");
+  const body = circuit === "dhw"
+    ? `${waves.replace(/M(\d+) 21/g, (m, x) => `M${x} 17`)}<path d="M24 22c-6 7-9 10-9 14a9 9 0 0 0 18 0c0-4-3-7-9-14z" transform="translate(0,-2) scale(1)" fill="${active ? "#2563eb" : IDLE}" opacity="${active ? 1 : 0.9}"/>`
+    : `${waves}<path d="M4 28h40" stroke="${active ? "#4b5563" : IDLE}" stroke-width="3" stroke-linecap="round"/><path d="M6 36h8c3 0 3 5 6 5h8c3 0 3-5 6-5h8" fill="none" stroke="${heat}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+  return `<svg class="cicon" viewBox="0 0 48 48" width="40" height="40" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${body}</svg>`;
+}
+
 const STYLE = `
 :host{display:block}
 ha-card{padding:16px;display:flex;flex-direction:column;gap:12px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
@@ -135,6 +148,11 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 .pill{display:inline-flex;align-items:center;gap:6px;color:#fff;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700;line-height:1.2}
 .pill.big{padding:6px 12px;font-size:14px}
 .pill .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
+.cicon{flex:none}
+.ttl{display:flex;align-items:center;gap:10px;min-width:0}
+@keyframes rise{0%{transform:translateY(5px);opacity:0}30%{opacity:1}100%{transform:translateY(-6px);opacity:0}}
+.rise.on{animation:rise 1.8s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.rise.on{animation:none;opacity:1}}
 .status{border:1px solid var(--divider-color,#e5e7eb);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
 .status small{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--secondary-text-color)}
 .status b{font-size:16px}
@@ -299,12 +317,12 @@ class KronotermScheduleCard extends BaseElement {
     const tl = (m) => (m !== "off" && T.levels[m] !== null ? " · " + fmtTemp(T.levels[m]) : "");
     const badge = unavailable || !mode ? `<span class="pill big" style="background:#4b5563">Non disponibile</span>` : pill(mode, "Adesso: " + MODES[mode].label + tl(mode), true);
     const fnState = this._statusEntity();
-    let statusHtml = "";
+    let icon = "";
     if (fnState) {
       const cs = circuitStatus(this._config.circuit, fnState.state);
-      const label = this._hass.formatEntityState ? this._hass.formatEntityState(fnState) : fnState.state;
-      const color = cs.active ? MODES.normal.color : MODES.off.color;
-      statusHtml = `<div class="status"><small>Cosa sta facendo questo circuito</small><b style="color:${color}">${esc(cs.title)}</b>${cs.note ? `<span>${esc(cs.note)}</span>` : ""}<span class="fn">Funzione della pompa adesso: ${esc(label)}</span></div>`;
+      icon = circuitIcon(this._config.circuit, cs.active, cs.title + (cs.note ? ". " + cs.note : ""));
+    } else {
+      icon = circuitIcon(this._config.circuit, false, "Stato del circuito non disponibile");
     }
     const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m === "off" ? "<small>nessun riscaldamento</small>" : T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
     const temps = T.actual !== null || T.target !== null ? `<div class="temps">${T.actual !== null ? `Temperatura attuale <b>${fmtTemp(T.actual)}</b>` : ""}${T.actual !== null && T.target !== null ? " · " : ""}${T.target !== null ? `obiettivo in questo momento <b>${fmtTemp(T.target)}</b>` : ""}</div>` : "";
@@ -324,7 +342,7 @@ class KronotermScheduleCard extends BaseElement {
       const todayIv = week[DAYS[todayIdx][0]] || [];
       rows = `<div class="axisrow"><div></div><div class="axis" aria-hidden="true">${axis}</div></div>${lines}<div class="todaytxt"><b>Oggi (${DAYS[todayIdx][2]}, ore ${fmt(now)}):</b> ${esc(describeDay(todayIv))}</div>`;
     }
-    this._card.innerHTML = `<div class="head"><h2>${esc(this._title())}</h2>${badge}</div>${statusHtml}${temps}${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button><div class="ver">Scheda orari Kronoterm v${CARD_VERSION}</div>`;
+    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<h2>${esc(this._title())}</h2></div>${badge}</div>${temps}${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button><div class="ver">Scheda orari Kronoterm v${CARD_VERSION}</div>`;
   }
 
   /* ---------- finestra di modifica ---------- */
@@ -433,5 +451,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-sche
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon };
 }

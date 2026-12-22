@@ -103,3 +103,13 @@ test("fmtTemp usa la virgola e toglie gli zeri inutili", () => {
   assert.strictEqual(L.fmtTemp(20.04), "20 °C");
   assert.strictEqual(L.fmtTemp(null), "");
 });
+
+test("circuitIcon anima le onde solo quando il circuito sta lavorando", () => {
+  for (const circuit of ["floor", "dhw"]) {
+    const on = L.circuitIcon(circuit, true, "attivo");
+    const off = L.circuitIcon(circuit, false, "fermo");
+    assert.strictEqual((on.match(/class="rise on"/g) || []).length, 3);
+    assert.strictEqual((off.match(/class="rise on"/g) || []).length, 0);
+    assert.match(on, /<title>attivo<\/title>/);
+  }
+});
