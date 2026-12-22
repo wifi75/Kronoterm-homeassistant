@@ -46,3 +46,28 @@ test("preview descrive giorni e fasce", () => {
 test("preview senza fasce dice tutto spento", () => {
   assert.match(L.preview(["monday"], []), /tutto il giorno spento/);
 });
+
+test("circuitStatus: ogni circuito dice cosa succede a lui, non la funzione generale", () => {
+  const f = L.circuitStatus("floor", "heating");
+  assert.strictEqual(f.active, true);
+  assert.match(f.title, /riscaldando il pavimento/i);
+  const d = L.circuitStatus("dhw", "heating");
+  assert.strictEqual(d.active, false);
+  assert.match(d.title, /non sta scaldando/i);
+  assert.match(d.note, /pavimento/i);
+});
+
+test("circuitStatus: con funzione ACS e' il pavimento a essere in pausa", () => {
+  const d = L.circuitStatus("dhw", "dhw");
+  assert.strictEqual(d.active, true);
+  assert.match(d.title, /scaldando l'acqua/i);
+  const f = L.circuitStatus("floor", "dhw");
+  assert.strictEqual(f.active, false);
+  assert.match(f.note, /acqua sanitaria/i);
+});
+
+test("circuitStatus: standby e funzioni sconosciute", () => {
+  assert.match(L.circuitStatus("floor", "standby").title, /attesa/i);
+  assert.strictEqual(L.circuitStatus("dhw", "standby").active, false);
+  assert.strictEqual(L.circuitStatus("dhw", "qualcosa").active, false);
+});

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22 — v1.9.1
+
+### Fixed
+- Schedule card: the status box showed the same pump function on both cards. Each card now says what happens to its own circuit (for example "Sta riscaldando il pavimento" on the floor card and "L'acqua sanitaria non sta scaldando" on the hot water card, since the pump does one function at a time).
+
 ## 2026-12-22 — v1.9.0
 
 ### Added

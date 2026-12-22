@@ -67,6 +67,23 @@ function preview(days, slots) {
   return `${names}: ${parts} · resto spento`;
 }
 
+
+/* Cosa succede a QUESTO circuito, dato che la pompa fa una funzione alla volta. */
+function circuitStatus(circuit, fn) {
+  if (fn === "standby") return { active: false, title: "In attesa: nessuna richiesta in questo momento", note: "" };
+  if (circuit === "floor") {
+    if (fn === "heating") return { active: true, title: "Sta riscaldando il pavimento", note: "" };
+    if (fn === "dhw" || fn === "thermal_disinfection") return { active: false, title: "Il pavimento non sta scaldando", note: "In questo momento la pompa lavora per l'acqua sanitaria." };
+    if (fn === "cooling") return { active: false, title: "Il pavimento non sta scaldando", note: "In questo momento la pompa sta raffrescando." };
+  } else {
+    if (fn === "dhw") return { active: true, title: "Sta scaldando l'acqua sanitaria", note: "" };
+    if (fn === "thermal_disinfection") return { active: true, title: "Disinfezione termica dell'acqua in corso", note: "" };
+    if (fn === "heating") return { active: false, title: "L'acqua sanitaria non sta scaldando", note: "In questo momento la pompa lavora per il riscaldamento a pavimento." };
+    if (fn === "cooling") return { active: false, title: "L'acqua sanitaria non sta scaldando", note: "In questo momento la pompa sta raffrescando." };
+  }
+  return { active: false, title: "Questo circuito non sta lavorando", note: "" };
+}
+
 /* ---------- elementi grafici ---------- */
 
 const ICONS = {
@@ -88,7 +105,9 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 .pill .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
 .status{border:1px solid var(--divider-color,#e5e7eb);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
 .status small{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--secondary-text-color)}
-.status b{font-size:16px;color:var(--primary-text-color)}
+.status b{font-size:16px}
+.status span{font-size:13px;color:var(--primary-text-color)}
+.status span.fn{font-size:12px;color:var(--secondary-text-color)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:8px 10px;border-radius:12px;background:var(--secondary-background-color,#f3f4f6)}
 .legend span{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--primary-text-color)}
 .legend i{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;color:#fff;font-style:normal}
@@ -180,7 +199,7 @@ class KronotermScheduleCard extends BaseElement {
     return this._config.title || (this._config.circuit === "dhw" ? "Orari acqua calda sanitaria" : "Orari riscaldamento a pavimento");
   }
 
-  _statusText() {
+  _statusEntity() {
     const h = this._hass;
     let id = this._config.status_entity;
     if (!id && h.entities) {
@@ -191,7 +210,7 @@ class KronotermScheduleCard extends BaseElement {
     }
     const st = id && h.states[id];
     if (!st || st.state === "unavailable" || st.state === "unknown") return null;
-    return h.formatEntityState ? h.formatEntityState(st) : st.state;
+    return st;
   }
 
   _renderMain() {
@@ -204,8 +223,14 @@ class KronotermScheduleCard extends BaseElement {
     const unavailable = st.state === "unavailable" || st.state === "unknown" || !week;
     const mode = MODES[st.state] ? st.state : null;
     const badge = unavailable || !mode ? `<span class="pill big" style="background:#4b5563">Non disponibile</span>` : pill(mode, "Adesso: " + MODES[mode].label, true);
-    const status = this._statusText();
-    const statusHtml = status ? `<div class="status"><small>Cosa sta facendo la pompa</small><b>${esc(status)}</b></div>` : "";
+    const fnState = this._statusEntity();
+    let statusHtml = "";
+    if (fnState) {
+      const cs = circuitStatus(this._config.circuit, fnState.state);
+      const label = this._hass.formatEntityState ? this._hass.formatEntityState(fnState) : fnState.state;
+      const color = cs.active ? MODES.normal.color : MODES.off.color;
+      statusHtml = `<div class="status"><small>Cosa sta facendo questo circuito</small><b style="color:${color}">${esc(cs.title)}</b>${cs.note ? `<span>${esc(cs.note)}</span>` : ""}<span class="fn">Funzione della pompa adesso: ${esc(label)}</span></div>`;
+    }
     const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span><i style="background:${MODES[m].color}">${ICONS[m]}</i>${MODES[m].label}</span>`).join("")}</div>`;
     const todayIdx = (new Date().getDay() + 6) % 7;
     const now = new Date().getHours() * 60 + new Date().getMinutes();
@@ -324,5 +349,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-sche
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus };
 }
