@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-22 — v1.10.0
+
+### Added
+- Schedule card: **Lun–Ven**, **Sab–Dom** and **Tutti** shortcuts to pick the days in the editing window.
+
+### Changed
+- Schedules are read from the portal in the background, so Home Assistant starts and updates the other sensors without waiting for the 14 requests.
+- `kronoterm.set_schedule` checks the slots once, before writing any day, and reports invalid slots as a validation error.
+- A failure while reading one schedule day no longer prevents the others from loading.
+
 ## 2026-12-22 — v1.9.1
 
 ### Fixed

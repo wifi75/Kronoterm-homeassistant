@@ -15,6 +15,7 @@ from .schedule import (
     DAY_KEYS,
     MODE_KEYS,
     ScheduleError,
+    fill_day,
     slots_from_service,
 )
 
@@ -67,6 +68,7 @@ async def _async_set_schedule(hass: HomeAssistant, call: ServiceCall) -> None:
     coordinator = _find_coordinator(hass, call.data.get("config_entry"))
     try:
         slots = slots_from_service(call.data["slots"])
+        fill_day(slots)  # controlla subito le fasce, prima di scrivere qualunque giorno
     except ScheduleError as err:
         raise ServiceValidationError(str(err)) from err
 

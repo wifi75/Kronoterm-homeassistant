@@ -47,6 +47,14 @@ function segments(intervals) {
   return out;
 }
 
+function daysPreset(name) {
+  const keys = DAYS.map(([k]) => k);
+  if (name === "weekdays") return keys.slice(0, 5);
+  if (name === "weekend") return keys.slice(5);
+  if (name === "all") return keys;
+  return [];
+}
+
 function validateSlots(slots) {
   if (slots.length > MAX_SLOTS) return `Puoi impostare al massimo ${MAX_SLOTS} fasce.`;
   const list = slots.map((s) => ({ start: toMin(s.start), end: toMin(s.end) }));
@@ -129,6 +137,7 @@ button.main{border:0;border-radius:12px;padding:12px;min-height:44px;background:
 .step{display:flex;gap:10px;align-items:center;font-size:15px;font-weight:700}
 .step span{display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--primary-color,#2563eb);color:#fff;align-items:center;justify-content:center;font-size:14px;flex:none}
 .chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips.presets{gap:16px;margin-top:-4px}
 .chip{min-height:40px;min-width:48px;border-radius:999px;border:1px solid #9ca3af;background:transparent;color:var(--primary-text-color);font-weight:700;font-size:14px;cursor:pointer}
 .chip[aria-pressed=true]{background:var(--primary-color,#2563eb);border-color:var(--primary-color,#2563eb);color:#fff}
 .fascia{background:var(--secondary-background-color,#f3f4f6);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
@@ -289,7 +298,9 @@ class KronotermScheduleCard extends BaseElement {
     this._dlgRoot.innerHTML = `<div class="overlay"><div class="dlg" role="dialog" aria-modal="true" aria-label="Modifica orari">
       <h3>Orari ${circuitName}: modifica</h3>
       <p>Quello che imposti <b>sostituisce</b> l'orario dei giorni scelti. Fuori dalle fasce la pompa resta <b>spenta</b>.</p>
-      <div class="step"><span>1</span>Quali giorni cambiare</div><div class="chips">${chips}</div>
+      <div class="step"><span>1</span>Quali giorni cambiare</div>
+      <div class="chips presets"><button class="link" data-preset="weekdays">Lun–Ven</button><button class="link" data-preset="weekend">Sab–Dom</button><button class="link" data-preset="all">Tutti</button></div>
+      <div class="chips">${chips}</div>
       <div class="step"><span>2</span>Le fasce (da ${1} a ${MAX_SLOTS})</div>${fasce}
       ${d.slots.length < MAX_SLOTS ? `<button class="link" data-add="1">+ Aggiungi una fascia</button>` : ""}
       ${prev ? `<div class="prev"><b>Anteprima</b> · ${esc(prev)}</div>` : ""}
@@ -299,6 +310,9 @@ class KronotermScheduleCard extends BaseElement {
     const root = this._dlgRoot;
     root.querySelectorAll("[data-day]").forEach((b) => b.addEventListener("click", () => {
       const k = b.dataset.day; d.days.has(k) ? d.days.delete(k) : d.days.add(k); this._renderDialog();
+    }));
+    root.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
+      d.days = new Set(daysPreset(b.dataset.preset)); this._renderDialog();
     }));
     root.querySelectorAll("input[type=time]").forEach((inp) => inp.addEventListener("change", () => {
       d.slots[+inp.dataset.i][inp.dataset.f] = inp.value || "00:00"; d.error = ""; this._renderDialog();
@@ -349,5 +363,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-sche
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset };
 }

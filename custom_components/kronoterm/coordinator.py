@@ -426,6 +426,7 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         self.schedules: Dict[str, Dict[int, list[Interval]]] = {}
         self._schedules_fetched_at: Optional[datetime] = None
         self._schedule_lock = asyncio.Lock()
+        self._schedule_task: Optional[asyncio.Task] = None
 
     # ------------------------------------------------------------------
     # Orari settimanali (pavimento e acqua calda sanitaria)
@@ -450,34 +451,45 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         return parse_day(response)
 
     async def _async_maybe_refresh_schedules(self) -> None:
-        """Rilegge gli orari all'avvio e ogni SCHEDULE_REFRESH_MINUTES."""
+        """Avvia la rilettura degli orari (all'avvio e ogni SCHEDULE_REFRESH_MINUTES).
+
+        La lettura (14 richieste) gira in background: non rallenta l'avvio
+        né gli aggiornamenti normali dei sensori.
+        """
         fetched = self._schedules_fetched_at
         if fetched is not None and dt_util.utcnow() - fetched < timedelta(
             minutes=SCHEDULE_REFRESH_MINUTES
         ):
             return
-        await self.async_refresh_schedules()
+        task = self._schedule_task
+        if task is not None and not task.done():
+            return
+        self._schedule_task = self.hass.async_create_background_task(
+            self.async_refresh_schedules(), "kronoterm_schedule_refresh"
+        )
 
     async def async_refresh_schedules(self) -> None:
         """Legge 2 circuiti x 7 giorni. Un errore lascia il valore precedente."""
-        async with self._schedule_lock:
-            for circuit in CIRCUITS:
-                days = self.schedules.setdefault(circuit, {})
-                for day in range(7):
-                    try:
-                        days[day], _ = await self._async_read_schedule_day(
-                            circuit, day
-                        )
-                    except (UpdateFailed, ScheduleError, KeyError, ValueError) as err:
-                        _LOGGER.warning(
-                            "Lettura orari %s giorno %s non riuscita: %s",
-                            circuit,
-                            day,
-                            err,
-                        )
+        try:
+            async with self._schedule_lock:
+                for circuit in CIRCUITS:
+                    days = self.schedules.setdefault(circuit, {})
+                    for day in range(7):
+                        try:
+                            days[day], _ = await self._async_read_schedule_day(
+                                circuit, day
+                            )
+                        except Exception as err:  # noqa: BLE001 - un giorno non blocca gli altri
+                            _LOGGER.warning(
+                                "Lettura orari %s giorno %s non riuscita: %s",
+                                circuit,
+                                day,
+                                err,
+                            )
+        finally:
             # Anche in caso di errore: niente ritentativi a ogni aggiornamento.
             self._schedules_fetched_at = dt_util.utcnow()
-        self.async_update_listeners()
+            self.async_update_listeners()
 
     async def async_set_schedule_day(
         self, circuit: str, day: int, slots: list[Interval]

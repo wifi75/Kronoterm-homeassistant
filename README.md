@@ -93,6 +93,8 @@ The box *Cosa sta facendo la pompa* uses the sensor **Funzione Operativa**, foun
 
 > The cards are in Italian.
 
+After a restart the schedules are read from the portal in the background (about 14 requests), so the card may say **Non disponibile** for a short while: wait a minute and it fills in by itself. In the window, **Lun–Ven**, **Sab–Dom** and **Tutti** select the days in one tap. When you call the service from YAML, always put times in quotes (`"12:00"`): without quotes YAML turns them into numbers.
+
 ### Use the current level in automations
 
 ```yaml

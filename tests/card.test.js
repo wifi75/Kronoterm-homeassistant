@@ -71,3 +71,10 @@ test("circuitStatus: standby e funzioni sconosciute", () => {
   assert.strictEqual(L.circuitStatus("dhw", "standby").active, false);
   assert.strictEqual(L.circuitStatus("dhw", "qualcosa").active, false);
 });
+
+test("daysPreset restituisce i giorni delle scorciatoie", () => {
+  assert.deepStrictEqual(L.daysPreset("weekdays"), ["monday", "tuesday", "wednesday", "thursday", "friday"]);
+  assert.deepStrictEqual(L.daysPreset("weekend"), ["saturday", "sunday"]);
+  assert.strictEqual(L.daysPreset("all").length, 7);
+  assert.deepStrictEqual(L.daysPreset("sconosciuto"), []);
+});
