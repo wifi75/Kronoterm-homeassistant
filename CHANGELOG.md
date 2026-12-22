@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22 — v1.10.1
+
+### Changed
+- Schedule card: one line per day (time slots with level icons) and a single 24-hour bar for today with the current time, instead of a bar plus a second line for every day.
+
 ## 2026-12-22 — v1.10.0
 
 ### Added
