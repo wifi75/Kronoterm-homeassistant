@@ -42,3 +42,15 @@ def test_italian_entity_names_are_unique():
 def test_italian_entity_names_have_no_technical_prefixes():
     for name in _it_entity_names():
         assert not name.startswith(("ON/OFF", "SET ·", "TEMP ·")), name
+
+
+def test_card_version_matches_manifest():
+    import json
+    import pathlib
+    import re
+
+    root = pathlib.Path(__file__).resolve().parent.parent / "custom_components/kronoterm"
+    version = json.loads((root / "manifest.json").read_text(encoding="utf-8"))["version"]
+    js = (root / "frontend/kronoterm-schedule-card.js").read_text(encoding="utf-8")
+    match = re.search(r'const CARD_VERSION = "([^"]+)";', js)
+    assert match and match.group(1) == version

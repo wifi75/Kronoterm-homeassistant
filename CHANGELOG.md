@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22 — v1.11.1
+
+### Added
+- The schedule card shows its version at the bottom ("Scheda orari Kronoterm v…") and in the browser console, so you can tell whether the browser is running the new file or a cached one.
+
 ## 2026-12-22 — v1.11.0
 
 ### Changed

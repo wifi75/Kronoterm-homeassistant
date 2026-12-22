@@ -8,6 +8,8 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
+const CARD_VERSION = "1.11.1";
+
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
   normal: { label: "Normal", color: "#2563eb" },
@@ -136,6 +138,7 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 .day em{display:block;font-size:10px;font-style:normal;font-weight:700;text-transform:uppercase;color:var(--primary-color,#1d4ed8)}
 .pills{display:flex;flex-wrap:wrap;gap:6px}
 button.main{border:0;border-radius:12px;padding:12px;min-height:44px;background:var(--primary-color,#2563eb);color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.ver{font-size:11px;text-align:center;color:var(--secondary-text-color)}
 .warn{font-size:13px;color:var(--secondary-text-color);padding:8px 0}
 .overlay{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:12px}
 .dlg{background:var(--card-background-color,#fff);color:var(--primary-text-color);border-radius:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:12px}
@@ -265,7 +268,7 @@ class KronotermScheduleCard extends BaseElement {
         return `<div class="row${i === todayIdx ? " today" : ""}"><div class="day">${name}${i === todayIdx ? "<em>oggi</em>" : ""}</div><div class="pills">${pills}</div></div>`;
       }).join("");
     }
-    this._card.innerHTML = `<div class="head"><h2>${esc(this._title())}</h2>${badge}</div>${statusHtml}${legend}${today}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
+    this._card.innerHTML = `<div class="head"><h2>${esc(this._title())}</h2>${badge}</div>${statusHtml}${legend}${today}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button><div class="ver">Scheda orari Kronoterm v${CARD_VERSION}</div>`;
   }
 
   /* ---------- finestra di modifica ---------- */
@@ -363,6 +366,7 @@ class KronotermScheduleCard extends BaseElement {
 }
 
 if (typeof customElements !== "undefined" && !customElements.get("kronoterm-schedule-card")) {
+  console.info(`%c KRONOTERM-SCHEDULE-CARD %c v${CARD_VERSION} `, "background:#2563eb;color:#fff", "");
   customElements.define("kronoterm-schedule-card", KronotermScheduleCard);
   window.customCards = window.customCards || [];
   window.customCards.push({
