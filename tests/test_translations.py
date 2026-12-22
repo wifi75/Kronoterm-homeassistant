@@ -18,3 +18,27 @@ def test_service_texts_have_no_icu_braces():
         services = json.loads((BASE / name).read_text(encoding="utf-8"))["services"]
         for text in _texts(services):
             assert "{" not in text and "}" not in text, f"{name}: {text}"
+
+
+def _it_entity_names() -> dict[str, list[str]]:
+    import collections
+    import json
+    import pathlib
+
+    path = pathlib.Path(__file__).resolve().parent.parent / "custom_components/kronoterm/translations/it.json"
+    entity = json.loads(path.read_text(encoding="utf-8"))["entity"]
+    names = collections.defaultdict(list)
+    for platform, items in entity.items():
+        for key, value in items.items():
+            names[value["name"]].append(f"{platform}.{key}")
+    return names
+
+
+def test_italian_entity_names_are_unique():
+    duplicates = {n: k for n, k in _it_entity_names().items() if len(k) > 1}
+    assert not duplicates, duplicates
+
+
+def test_italian_entity_names_have_no_technical_prefixes():
+    for name in _it_entity_names():
+        assert not name.startswith(("ON/OFF", "SET ·", "TEMP ·")), name

@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-22 — v1.11.0
+
+### Changed
+- Italian entity names are now clear and grouped by subject: `Acqua calda · …`, `Circuito 1 · …`, `Piscina · …`, `Puffer · …` instead of the technical prefixes `ON/OFF ·`, `SET ·` and `TEMP ·`. Duplicate names are gone. Entity IDs do not change, so automations and dashboards keep working.
+- Device page groups: number entities, rarely used switches/selects (regime, mode, temperature source) go under **Configurazione**; operating hours, pressures, activations, pump/thermostat/schedule status and heating curves go under **Diagnostica**. Daily controls, schedules and everyday sensors stay in the main groups. Home Assistant applies this to existing installations too.
+- Solar and groundwater entities are disabled by default on new installations.
+
 ## 2026-12-22 — v1.10.1
 
 ### Changed
