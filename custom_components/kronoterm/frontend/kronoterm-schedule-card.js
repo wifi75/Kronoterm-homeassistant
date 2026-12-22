@@ -1,0 +1,328 @@
+/* Kronoterm - scheda orari (acqua calda sanitaria e riscaldamento a pavimento).
+ * Fornita dall'integrazione: non serve aggiungere nessuna risorsa a mano.
+ *
+ *   type: custom:kronoterm-schedule-card
+ *   circuit: floor            # floor | dhw
+ *   entity: sensor.pompa_di_calore_kronoterm_orario_riscaldamento_pavimento
+ *   title: Orari riscaldamento   # facoltativo
+ *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
+ */
+
+const MODES = {
+  comfort: { label: "Comfort", color: "#b45309" },
+  normal: { label: "Normal", color: "#2563eb" },
+  eco: { label: "Eco", color: "#15803d" },
+  off: { label: "Spento", color: "#4b5563" },
+};
+const DAYS = [
+  ["monday", "Lun"], ["tuesday", "Mar"], ["wednesday", "Mer"], ["thursday", "Gio"],
+  ["friday", "Ven"], ["saturday", "Sab"], ["sunday", "Dom"],
+];
+const MAX_SLOTS = 3;
+const MODE_ORDER = ["comfort", "normal", "eco", "off"];
+
+/* ---------- logica pura (testata con node --test) ---------- */
+
+function toMin(hhmm) {
+  const [h, m] = String(hhmm).split(":").map(Number);
+  return h * 60 + (m || 0);
+}
+
+function fmt(min) {
+  return String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0");
+}
+
+function segments(intervals) {
+  const sorted = [...(intervals || [])]
+    .map((i) => ({ start: toMin(i.start), end: toMin(i.end), mode: i.mode }))
+    .sort((a, b) => a.start - b.start);
+  const out = [];
+  let t = 0;
+  for (const s of sorted) {
+    if (s.start > t) out.push({ start: t, end: s.start, mode: "off" });
+    out.push(s);
+    t = s.end;
+  }
+  if (t < 1440) out.push({ start: t, end: 1440, mode: "off" });
+  return out;
+}
+
+function validateSlots(slots) {
+  if (slots.length > MAX_SLOTS) return `Puoi impostare al massimo ${MAX_SLOTS} fasce.`;
+  const list = slots.map((s) => ({ start: toMin(s.start), end: toMin(s.end) }));
+  for (const s of list) {
+    if (!(s.end > s.start)) return "In ogni fascia l'ora finale deve essere dopo quella iniziale.";
+  }
+  list.sort((a, b) => a.start - b.start);
+  for (let i = 1; i < list.length; i++) {
+    if (list[i].start < list[i - 1].end) return "Le fasce non possono sovrapporsi.";
+  }
+  return null;
+}
+
+function preview(days, slots) {
+  const names = DAYS.filter(([k]) => days.includes(k)).map(([, n]) => n).join(", ");
+  if (!slots.length) return `${names}: tutto il giorno spento`;
+  const parts = slots.map((s) => `${MODES[s.mode].label} ${s.start}–${s.end}`).join(" · ");
+  return `${names}: ${parts} · resto spento`;
+}
+
+/* ---------- elementi grafici ---------- */
+
+const ICONS = {
+  comfort: '<svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 8l4.5 4L12 5l4.5 7L21 8l-2 11H5z"/></svg>',
+  normal: '<span class="n" aria-hidden="true">N</span>',
+  eco: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 19C5 10 11 5 20 5c0 9-5 15-14 15"/><path d="M5 19l8-8"/></svg>',
+  off: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 3v9"/><path d="M6.5 6.5a8 8 0 1 0 11 0"/></svg>',
+  edit: '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16z"/></svg>',
+};
+
+const STYLE = `
+:host{display:block}
+ha-card{padding:16px;display:flex;flex-direction:column;gap:12px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
+*{box-sizing:border-box}
+h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
+.head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+.pill{display:inline-flex;align-items:center;gap:6px;color:#fff;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700;line-height:1.2}
+.pill.big{padding:6px 12px;font-size:14px}
+.pill .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
+.status{border:1px solid var(--divider-color,#e5e7eb);border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px}
+.status small{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--secondary-text-color)}
+.status b{font-size:16px;color:var(--primary-text-color)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:8px 10px;border-radius:12px;background:var(--secondary-background-color,#f3f4f6)}
+.legend span{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--primary-text-color)}
+.legend i{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;color:#fff;font-style:normal}
+.legend i .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
+.row{border-radius:10px;padding:6px 8px;display:grid;grid-template-columns:44px 1fr;gap:5px 8px;align-items:center}
+.row.today{background:color-mix(in srgb,var(--primary-color,#2563eb) 12%,transparent)}
+.day{font-size:14px;font-weight:700;color:var(--primary-text-color)}
+.day em{display:block;font-size:10px;font-style:normal;color:var(--primary-color,#1d4ed8)}
+.bar{position:relative;height:10px}
+.bar .track{position:absolute;inset:0;display:flex;border-radius:6px;overflow:hidden;background:#d1d5db}
+.bar .now{position:absolute;top:-4px;bottom:-4px;width:2px;background:var(--primary-text-color)}
+.pills{grid-column:2;display:flex;flex-wrap:wrap;gap:5px}
+button.main{border:0;border-radius:12px;padding:12px;min-height:44px;background:var(--primary-color,#2563eb);color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
+.warn{font-size:13px;color:var(--secondary-text-color);padding:8px 0}
+.overlay{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:12px}
+.dlg{background:var(--card-background-color,#fff);color:var(--primary-text-color);border-radius:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:12px}
+.dlg h3{margin:0;font-size:19px}
+.dlg p{margin:0;font-size:14px;line-height:1.4;color:var(--secondary-text-color)}
+.step{display:flex;gap:10px;align-items:center;font-size:15px;font-weight:700}
+.step span{display:inline-flex;width:26px;height:26px;border-radius:50%;background:var(--primary-color,#2563eb);color:#fff;align-items:center;justify-content:center;font-size:14px;flex:none}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:40px;min-width:48px;border-radius:999px;border:1px solid #9ca3af;background:transparent;color:var(--primary-text-color);font-weight:700;font-size:14px;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--primary-color,#2563eb);border-color:var(--primary-color,#2563eb);color:#fff}
+.fascia{background:var(--secondary-background-color,#f3f4f6);border-radius:12px;padding:10px;display:flex;flex-direction:column;gap:8px}
+.times{display:flex;gap:10px}
+.times label{flex:1;display:flex;flex-direction:column;gap:3px;font-size:13px;font-weight:600}
+.times input{min-height:40px;border:1px solid #9ca3af;border-radius:10px;padding:6px 8px;font-size:15px;background:var(--card-background-color,#fff);color:var(--primary-text-color)}
+.seg{display:flex;border:1px solid #9ca3af;border-radius:10px;overflow:hidden}
+.seg button{flex:1;min-height:40px;border:0;background:transparent;color:var(--primary-text-color);font-weight:700;font-size:13px;cursor:pointer}
+.seg button[aria-pressed=true]{color:#fff}
+.link{background:none;border:0;color:var(--primary-color,#2563eb);font-weight:700;font-size:14px;cursor:pointer;text-align:left;padding:6px 0;min-height:36px}
+.prev{font-size:13px;border-radius:10px;padding:10px 12px;background:color-mix(in srgb,var(--primary-color,#2563eb) 10%,transparent)}
+.err{font-size:13px;font-weight:600;color:var(--error-color,#b91c1c)}
+.actions{display:flex;gap:10px}
+.actions button{flex:1;min-height:44px;border-radius:12px;font-size:15px;font-weight:700;cursor:pointer;border:1px solid #9ca3af;background:transparent;color:var(--primary-text-color)}
+.actions button.go{border:0;background:var(--primary-color,#2563eb);color:#fff}
+button:disabled{opacity:.6;cursor:default}
+`;
+
+function esc(s) {
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+
+function pill(mode, text, big) {
+  return `<span class="pill${big ? " big" : ""}" style="background:${MODES[mode].color}">${ICONS[mode]}${esc(text)}</span>`;
+}
+
+/* ---------- la scheda ---------- */
+
+const BaseElement = typeof HTMLElement !== "undefined" ? HTMLElement : class {};
+
+class KronotermScheduleCard extends BaseElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._dialog = null;
+  }
+
+  static getStubConfig() {
+    return { circuit: "floor", entity: "" };
+  }
+
+  setConfig(config) {
+    if (!config || !config.entity) throw new Error("Manca 'entity': il sensore orario Kronoterm.");
+    if (!["floor", "dhw"].includes(config.circuit)) throw new Error("'circuit' deve essere floor oppure dhw.");
+    this._config = config;
+    this._build();
+  }
+
+  getCardSize() { return 9; }
+
+  set hass(hass) {
+    this._hass = hass;
+    if (this._config) this._renderMain();
+  }
+
+  _build() {
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card></ha-card><div class="dlgroot"></div>`;
+    this._card = this.shadowRoot.querySelector("ha-card");
+    this._dlgRoot = this.shadowRoot.querySelector(".dlgroot");
+    this._card.addEventListener("click", (e) => {
+      const b = e.target.closest("button.main");
+      if (b) { this._opener = b; this._focused = false; this._openDialog(); }
+    });
+    if (this._hass) this._renderMain();
+  }
+
+  _title() {
+    return this._config.title || (this._config.circuit === "dhw" ? "Orari acqua calda sanitaria" : "Orari riscaldamento a pavimento");
+  }
+
+  _statusText() {
+    const h = this._hass;
+    let id = this._config.status_entity;
+    if (!id && h.entities) {
+      id = Object.keys(h.entities).find((k) => {
+        const e = h.entities[k];
+        return e.platform === "kronoterm" && e.translation_key === "working_function";
+      });
+    }
+    const st = id && h.states[id];
+    if (!st || st.state === "unavailable" || st.state === "unknown") return null;
+    return h.formatEntityState ? h.formatEntityState(st) : st.state;
+  }
+
+  _renderMain() {
+    const st = this._hass.states[this._config.entity];
+    if (!st) {
+      this._card.innerHTML = `<div class="warn">Sensore ${esc(this._config.entity)} non trovato.</div>`;
+      return;
+    }
+    const week = st.attributes.schedule;
+    const unavailable = st.state === "unavailable" || st.state === "unknown" || !week;
+    const mode = MODES[st.state] ? st.state : null;
+    const badge = unavailable || !mode ? `<span class="pill big" style="background:#4b5563">Non disponibile</span>` : pill(mode, "Adesso: " + MODES[mode].label, true);
+    const status = this._statusText();
+    const statusHtml = status ? `<div class="status"><small>Cosa sta facendo la pompa</small><b>${esc(status)}</b></div>` : "";
+    const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span><i style="background:${MODES[m].color}">${ICONS[m]}</i>${MODES[m].label}</span>`).join("")}</div>`;
+    const todayIdx = (new Date().getDay() + 6) % 7;
+    const now = new Date().getHours() * 60 + new Date().getMinutes();
+    let rows = "";
+    if (unavailable) {
+      rows = `<div class="warn">Gli orari non sono ancora stati letti dal cloud Kronoterm. Riprova tra qualche minuto.</div>`;
+    } else {
+      rows = DAYS.map(([key, name], i) => {
+        const iv = week[key] || [];
+        const segs = segments(iv).map((s) => `<div style="width:${((s.end - s.start) / 14.4).toFixed(3)}%;background:${s.mode === "off" ? "#d1d5db" : MODES[s.mode].color}"></div>`).join("");
+        const marker = i === todayIdx ? `<div class="now" style="left:${(now / 14.4).toFixed(2)}%"></div>` : "";
+        const pills = iv.length ? iv.map((f) => pill(f.mode, `${f.start}–${f.end}`)).join("") : pill("off", "Spento tutto il giorno");
+        return `<div class="row${i === todayIdx ? " today" : ""}"><div class="day">${name}${i === todayIdx ? "<em>OGGI</em>" : ""}</div><div class="bar" role="img" aria-label="Fasce orarie di ${name}"><div class="track">${segs}</div>${marker}</div><div class="pills">${pills}</div></div>`;
+      }).join("");
+    }
+    this._card.innerHTML = `<div class="head"><h2>${esc(this._title())}</h2>${badge}</div>${statusHtml}${legend}<div>${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
+  }
+
+  /* ---------- finestra di modifica ---------- */
+
+  _openDialog() {
+    const st = this._hass.states[this._config.entity];
+    const week = (st && st.attributes.schedule) || {};
+    const todayKey = DAYS[(new Date().getDay() + 6) % 7][0];
+    const base = (week[todayKey] || []).slice(0, MAX_SLOTS).map((f) => ({ start: f.start, end: f.end, mode: f.mode }));
+    this._d = {
+      days: new Set(["monday", "tuesday", "wednesday", "thursday", "friday"]),
+      slots: base.length ? base : [{ start: "06:00", end: "22:00", mode: "normal" }],
+      error: "", saving: false,
+    };
+    this._renderDialog();
+  }
+
+  _closeDialog() {
+    this._d = null;
+    this._dlgRoot.innerHTML = "";
+    if (this._opener) this._opener.focus();
+  }
+
+  _slotsForService() {
+    return this._d.slots.map((s) => ({ start: s.start, end: s.end === "00:00" ? "24:00" : s.end, mode: s.mode }));
+  }
+
+  _renderDialog() {
+    const d = this._d;
+    const circuitName = this._config.circuit === "dhw" ? "acqua calda" : "riscaldamento a pavimento";
+    const chips = DAYS.map(([k, n]) => `<button class="chip" data-day="${k}" aria-pressed="${d.days.has(k)}">${n}</button>`).join("");
+    const fasce = d.slots.map((s, i) => `<div class="fascia"><div class="step" style="font-size:14px">Fascia ${i + 1}</div>
+      <div class="times"><label>Dalle<input type="time" step="900" data-i="${i}" data-f="start" value="${s.start}"></label>
+      <label>Alle<input type="time" step="900" data-i="${i}" data-f="end" value="${s.end === "24:00" ? "00:00" : s.end}"></label></div>
+      <div class="seg" role="group" aria-label="Livello fascia ${i + 1}">${["comfort", "normal", "eco"].map((m) => `<button data-i="${i}" data-m="${m}" aria-pressed="${s.mode === m}" style="${s.mode === m ? "background:" + MODES[m].color : ""}">${MODES[m].label}</button>`).join("")}</div>
+      ${d.slots.length > 1 ? `<button class="link" data-del="${i}">Togli questa fascia</button>` : ""}</div>`).join("");
+    const slots = this._slotsForService();
+    const problem = d.days.size ? validateSlots(slots) : "Scegli almeno un giorno.";
+    const prev = !problem ? preview([...d.days], slots) : "";
+    this._dlgRoot.innerHTML = `<div class="overlay"><div class="dlg" role="dialog" aria-modal="true" aria-label="Modifica orari">
+      <h3>Orari ${circuitName}: modifica</h3>
+      <p>Quello che imposti <b>sostituisce</b> l'orario dei giorni scelti. Fuori dalle fasce la pompa resta <b>spenta</b>.</p>
+      <div class="step"><span>1</span>Quali giorni cambiare</div><div class="chips">${chips}</div>
+      <div class="step"><span>2</span>Le fasce (da ${1} a ${MAX_SLOTS})</div>${fasce}
+      ${d.slots.length < MAX_SLOTS ? `<button class="link" data-add="1">+ Aggiungi una fascia</button>` : ""}
+      ${prev ? `<div class="prev"><b>Anteprima</b> · ${esc(prev)}</div>` : ""}
+      <div class="err" role="alert">${esc(problem || d.error)}</div>
+      <div class="actions"><button data-cancel="1">Annulla</button><button class="go" data-save="1" ${problem || d.saving ? "disabled" : ""}>${d.saving ? "Salvataggio…" : "Salva su Kronoterm"}</button></div>
+    </div></div>`;
+    const root = this._dlgRoot;
+    root.querySelectorAll("[data-day]").forEach((b) => b.addEventListener("click", () => {
+      const k = b.dataset.day; d.days.has(k) ? d.days.delete(k) : d.days.add(k); this._renderDialog();
+    }));
+    root.querySelectorAll("input[type=time]").forEach((inp) => inp.addEventListener("change", () => {
+      d.slots[+inp.dataset.i][inp.dataset.f] = inp.value || "00:00"; d.error = ""; this._renderDialog();
+    }));
+    root.querySelectorAll("[data-m]").forEach((b) => b.addEventListener("click", () => {
+      d.slots[+b.dataset.i].mode = b.dataset.m; this._renderDialog();
+    }));
+    root.querySelectorAll("[data-del]").forEach((b) => b.addEventListener("click", () => { d.slots.splice(+b.dataset.del, 1); this._renderDialog(); }));
+    const add = root.querySelector("[data-add]");
+    if (add) add.addEventListener("click", () => {
+      const lastEnd = Math.max(0, ...d.slots.map((x) => toMin(x.end === "00:00" ? "24:00" : x.end)));
+      if (lastEnd >= 1440) { d.error = "Le fasce arrivano già a fine giornata: accorcia l'ultima per aggiungerne un'altra."; this._renderDialog(); return; }
+      d.slots.push({ start: fmt(lastEnd), end: fmt(Math.min(lastEnd + 120, 1440)), mode: "normal" });
+      this._renderDialog();
+    });
+    root.querySelector("[data-cancel]").addEventListener("click", () => this._closeDialog());
+    root.querySelector(".overlay").addEventListener("keydown", (e) => { if (e.key === "Escape") this._closeDialog(); });
+    root.querySelector("[data-save]").addEventListener("click", () => this._save());
+    const first = root.querySelector(".chip");
+    if (first && !this._focused) { this._focused = true; first.focus(); }
+  }
+
+  async _save() {
+    const d = this._d;
+    d.saving = true; d.error = ""; this._renderDialog();
+    try {
+      await this._hass.callService("kronoterm", "set_schedule", {
+        circuit: this._config.circuit, days: [...d.days], slots: this._slotsForService(),
+      });
+      this._focused = false;
+      this._closeDialog();
+    } catch (err) {
+      d.saving = false;
+      d.error = (err && err.message) || "Salvataggio non riuscito.";
+      this._renderDialog();
+    }
+  }
+}
+
+if (typeof customElements !== "undefined" && !customElements.get("kronoterm-schedule-card")) {
+  customElements.define("kronoterm-schedule-card", KronotermScheduleCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "kronoterm-schedule-card",
+    name: "Kronoterm - orari",
+    description: "Orari settimanali di acqua calda sanitaria o riscaldamento a pavimento, con modifica guidata.",
+  });
+}
+
+if (typeof module !== "undefined") {
+  module.exports = { toMin, fmt, segments, validateSlots, preview };
+}

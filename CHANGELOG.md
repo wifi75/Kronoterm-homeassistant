@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-22 — v1.9.0
+
+### Added
+- Graphical schedule card shipped with the integration (`type: custom:kronoterm-schedule-card`): current level, what the heat pump is doing right now, legend (Comfort, Normal, Eco, Spento), a 24-hour bar per day and a guided "Modifica orari" window. It is loaded automatically: no resource to add.
+
+### Changed
+- README: the schedule dashboard is now two short YAML cards (one per circuit) instead of scripts plus Markdown. The `kronoterm.set_schedule` service is unchanged.
+- The manifest now depends on `http` and `frontend` to serve the card.
+
 ## 2026-12-21 — v1.8.0
 
 ### Added

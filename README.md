@@ -51,265 +51,47 @@ The weekly schedules you see in the Kronoterm portal (page **Orari**) are availa
 What you get:
 
 - one sensor per circuit (`Orario riscaldamento pavimento`, `Orario acqua calda sanitaria`) whose state is the level active right now: `off`, `normal`, `eco` or `comfort`; the attribute `schedule` holds the whole week;
-- the service `kronoterm.set_schedule`, which **replaces the whole schedule of the chosen days**;
-- two ready-to-paste dashboard cards (below), one per circuit, in YAML.
+- a **graphical card** shipped with the integration (nothing to download, no resource to add): current level, *what the heat pump is doing right now*, legend, a 24-hour bar for every day and a guided **Modifica orari** window;
+- the service `kronoterm.set_schedule`, which **replaces the whole schedule of the chosen days**.
 
 | Level | Meaning |
 | --- | --- |
 | 👑 `comfort` | Comfort temperature |
-| 🔵 `normal` | Normal temperature |
+| **N** `normal` | Normal temperature |
 | 🌿 `eco` | Eco temperature |
 | `off` | Circuit off (every time not covered by a slot) |
 
-Time slots use 15-minute steps. The portal limits how many changes a day can have; the integration refuses anything the portal would not accept before sending it.
+Time slots use 15-minute steps, up to 3 slots per day in the card. The portal limits how many changes a day can have; the integration refuses anything the portal would not accept before sending it.
 
-### How to install the cards (3 steps)
+### Add the two cards
 
-1. **Find your sensor names.** *Settings → Devices & services → Entities*, search `orario`. The examples use `sensor.pompa_di_calore_kronoterm_orario_...`: if yours differ, replace them in the card.
-2. **Create the script.** Open `scripts.yaml` in your Home Assistant configuration folder (File editor or Studio Code Server), paste the script block of the circuit at the end of the file and save. Then *Developer tools → YAML → Reload scripts*. The first line of the block is the script name the card refers to, so keep it as is. If you do not have a `scripts.yaml`, add `script: !include scripts.yaml` to `configuration.yaml` first.
-3. **Add the card.** Open your dashboard → *Edit* → *Add card* → *Manual*, paste the card block.
+After installing or updating, **restart Home Assistant** and reload the browser page (Ctrl+F5). Then open your dashboard → *Edit* → *Add card* → *Manual* and paste one block per circuit.
 
-Pressing **Modifica orari** opens the script: pick the days, the slots and the levels, then press *Run*. The card refreshes by itself after a few seconds.
+1. **Find your sensor names.** *Settings → Devices & services → Entities*, search `orario`. If yours differ from the examples, replace them.
 
-> The cards are in Italian. To translate them, edit the texts in quotes (`name:`, `label:`, `title:` and the day names in the card).
-
-### Floor heating (Riscaldamento a pavimento)
-
-**Script** (paste in the script editor, YAML mode):
+**Floor heating (Riscaldamento a pavimento):**
 
 ```yaml
-kronoterm_orari_pavimento:
-  alias: "Orari Riscaldamento a pavimento: modifica"
-  icon: mdi:heating-coil
-  mode: single
-  fields:
-    giorni:
-      name: Giorni da modificare
-      description: Per questi giorni l'orario viene sostituito per intero.
-      required: true
-      default: [monday, tuesday, wednesday, thursday, friday]
-      selector:
-        select:
-          multiple: true
-          options:
-            - { label: Lunedì, value: monday }
-            - { label: Martedì, value: tuesday }
-            - { label: Mercoledì, value: wednesday }
-            - { label: Giovedì, value: thursday }
-            - { label: Venerdì, value: friday }
-            - { label: Sabato, value: saturday }
-            - { label: Domenica, value: sunday }
-    inizio_1:
-      name: Fascia 1 - dalle
-      default: "06:00:00"
-      selector:
-        time:
-    fine_1:
-      name: Fascia 1 - alle
-      description: Per arrivare a fine giornata scegli 00:00.
-      default: "22:00:00"
-      selector:
-        time:
-    livello_1:
-      name: Fascia 1 - livello
-      default: normal
-      selector:
-        select:
-          options:
-            - { label: Comfort, value: comfort }
-            - { label: Normal, value: normal }
-            - { label: Eco, value: eco }
-    fascia_2_attiva:
-      name: Usa anche la fascia 2
-      default: false
-      selector:
-        boolean:
-    inizio_2:
-      name: Fascia 2 - dalle
-      default: "22:00:00"
-      selector:
-        time:
-    fine_2:
-      name: Fascia 2 - alle
-      default: "00:00:00"
-      selector:
-        time:
-    livello_2:
-      name: Fascia 2 - livello
-      default: eco
-      selector:
-        select:
-          options:
-            - { label: Comfort, value: comfort }
-            - { label: Normal, value: normal }
-            - { label: Eco, value: eco }
-    spegni_tutto:
-      name: Spegni tutto il giorno (ignora le fasce)
-      default: false
-      selector:
-        boolean:
-  sequence:
-    - action: kronoterm.set_schedule
-      data:
-        circuit: floor
-        days: "{{ giorni }}"
-        slots: >-
-          {% set ns = namespace(l=[]) %}
-          {% if not spegni_tutto %}
-          {% set ns.l = ns.l + [{'start': inizio_1[:5], 'end': ('24:00' if fine_1[:5] == '00:00' else fine_1[:5]), 'mode': livello_1}] %}
-          {% if fascia_2_attiva %}
-          {% set ns.l = ns.l + [{'start': inizio_2[:5], 'end': ('24:00' if fine_2[:5] == '00:00' else fine_2[:5]), 'mode': livello_2}] %}
-          {% endif %}
-          {% endif %}
-          {{ ns.l }}
+type: custom:kronoterm-schedule-card
+circuit: floor
+entity: sensor.pompa_di_calore_kronoterm_orario_riscaldamento_pavimento
+title: Orari riscaldamento a pavimento
 ```
 
-**Card** (paste in a manual card):
+**Domestic hot water (Acqua calda sanitaria):**
 
 ```yaml
-type: vertical-stack
-cards:
-  - type: entities
-    title: "Riscaldamento a pavimento - orario"
-    entities:
-      - entity: sensor.pompa_di_calore_kronoterm_orario_riscaldamento_pavimento
-        name: Adesso
-  - type: markdown
-    content: |-
-      {% set nomi = {'monday': 'Lun', 'tuesday': 'Mar', 'wednesday': 'Mer', 'thursday': 'Gio', 'friday': 'Ven', 'saturday': 'Sab', 'sunday': 'Dom'} -%}
-      {% set liv = {'comfort': '👑 Comfort', 'normal': '🔵 Normal', 'eco': '🌿 Eco'} -%}
-      {% set s = state_attr('sensor.pompa_di_calore_kronoterm_orario_riscaldamento_pavimento', 'schedule') or {} -%}
-      | Giorno | Fasce |
-      | --- | --- |
-      {% for k, nome in nomi.items() -%}
-      | **{{ nome }}** | {% for f in s.get(k, []) -%}{{ liv[f.mode] }} {{ f.start }}–{{ f.end }}{% if not loop.last %} · {% endif %}{% else %}spento{% endfor %} |
-      {% endfor %}
-  - type: button
-    name: Modifica orari
-    icon: mdi:calendar-edit
-    entity: script.kronoterm_orari_pavimento
-    tap_action:
-      action: more-info
+type: custom:kronoterm-schedule-card
+circuit: dhw
+entity: sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria
+title: Orari acqua calda sanitaria
 ```
 
-### Domestic hot water (Acqua calda sanitaria)
+The box *Cosa sta facendo la pompa* uses the sensor **Funzione Operativa**, found automatically. If it does not appear, add `status_entity: sensor.your_function_sensor` to the card.
 
-**Script** (paste in the script editor, YAML mode):
+**Modifica orari** opens a guided window: 1) choose the days, 2) choose up to three slots (from, to, level), then check the preview and press **Salva su Kronoterm**. The new schedule replaces the old one for the chosen days; outside the slots the circuit stays off.
 
-```yaml
-kronoterm_orari_acs:
-  alias: "Orari Acqua calda sanitaria: modifica"
-  icon: mdi:water-boiler
-  mode: single
-  fields:
-    giorni:
-      name: Giorni da modificare
-      description: Per questi giorni l'orario viene sostituito per intero.
-      required: true
-      default: [monday, tuesday, wednesday, thursday, friday]
-      selector:
-        select:
-          multiple: true
-          options:
-            - { label: Lunedì, value: monday }
-            - { label: Martedì, value: tuesday }
-            - { label: Mercoledì, value: wednesday }
-            - { label: Giovedì, value: thursday }
-            - { label: Venerdì, value: friday }
-            - { label: Sabato, value: saturday }
-            - { label: Domenica, value: sunday }
-    inizio_1:
-      name: Fascia 1 - dalle
-      default: "06:00:00"
-      selector:
-        time:
-    fine_1:
-      name: Fascia 1 - alle
-      description: Per arrivare a fine giornata scegli 00:00.
-      default: "22:00:00"
-      selector:
-        time:
-    livello_1:
-      name: Fascia 1 - livello
-      default: normal
-      selector:
-        select:
-          options:
-            - { label: Comfort, value: comfort }
-            - { label: Normal, value: normal }
-            - { label: Eco, value: eco }
-    fascia_2_attiva:
-      name: Usa anche la fascia 2
-      default: false
-      selector:
-        boolean:
-    inizio_2:
-      name: Fascia 2 - dalle
-      default: "22:00:00"
-      selector:
-        time:
-    fine_2:
-      name: Fascia 2 - alle
-      default: "00:00:00"
-      selector:
-        time:
-    livello_2:
-      name: Fascia 2 - livello
-      default: eco
-      selector:
-        select:
-          options:
-            - { label: Comfort, value: comfort }
-            - { label: Normal, value: normal }
-            - { label: Eco, value: eco }
-    spegni_tutto:
-      name: Spegni tutto il giorno (ignora le fasce)
-      default: false
-      selector:
-        boolean:
-  sequence:
-    - action: kronoterm.set_schedule
-      data:
-        circuit: dhw
-        days: "{{ giorni }}"
-        slots: >-
-          {% set ns = namespace(l=[]) %}
-          {% if not spegni_tutto %}
-          {% set ns.l = ns.l + [{'start': inizio_1[:5], 'end': ('24:00' if fine_1[:5] == '00:00' else fine_1[:5]), 'mode': livello_1}] %}
-          {% if fascia_2_attiva %}
-          {% set ns.l = ns.l + [{'start': inizio_2[:5], 'end': ('24:00' if fine_2[:5] == '00:00' else fine_2[:5]), 'mode': livello_2}] %}
-          {% endif %}
-          {% endif %}
-          {{ ns.l }}
-```
-
-**Card** (paste in a manual card):
-
-```yaml
-type: vertical-stack
-cards:
-  - type: entities
-    title: "Acqua calda sanitaria - orario"
-    entities:
-      - entity: sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria
-        name: Adesso
-  - type: markdown
-    content: |-
-      {% set nomi = {'monday': 'Lun', 'tuesday': 'Mar', 'wednesday': 'Mer', 'thursday': 'Gio', 'friday': 'Ven', 'saturday': 'Sab', 'sunday': 'Dom'} -%}
-      {% set liv = {'comfort': '👑 Comfort', 'normal': '🔵 Normal', 'eco': '🌿 Eco'} -%}
-      {% set s = state_attr('sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria', 'schedule') or {} -%}
-      | Giorno | Fasce |
-      | --- | --- |
-      {% for k, nome in nomi.items() -%}
-      | **{{ nome }}** | {% for f in s.get(k, []) -%}{{ liv[f.mode] }} {{ f.start }}–{{ f.end }}{% if not loop.last %} · {% endif %}{% else %}spento{% endfor %} |
-      {% endfor %}
-  - type: button
-    name: Modifica orari
-    icon: mdi:calendar-edit
-    entity: script.kronoterm_orari_acs
-    tap_action:
-      action: more-info
-```
+> The cards are in Italian.
 
 ### Use the current level in automations
 

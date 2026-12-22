@@ -10,6 +10,7 @@ from .modbus_coordinator import ModbusCoordinator
 from .config_flow_modbus import CONNECTION_TYPE_MODBUS
 from .entity_migration import async_migrate_entity_registry
 from .services import async_register_services
+from .frontend_card import async_register_card
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -32,6 +33,7 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     # This integration is configured via config entries, so setup here is minimal.
     # Returning True signals HA that the component is async-safe to load.
     async_register_services(hass)
+    await async_register_card(hass)
     return True
 
 

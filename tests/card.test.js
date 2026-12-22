@@ -1,0 +1,48 @@
+const test = require("node:test");
+const assert = require("node:assert");
+const L = require("../custom_components/kronoterm/frontend/kronoterm-schedule-card.js");
+
+test("toMin e fmt convertono gli orari, 24:00 incluso", () => {
+  assert.strictEqual(L.toMin("05:30"), 330);
+  assert.strictEqual(L.toMin("24:00"), 1440);
+  assert.strictEqual(L.fmt(330), "05:30");
+  assert.strictEqual(L.fmt(1440), "24:00");
+});
+
+test("segments riempie i buchi con off e copre le 24 ore", () => {
+  const s = L.segments([{ start: "05:30", end: "16:30", mode: "normal" }]);
+  assert.deepStrictEqual(s, [
+    { start: 0, end: 330, mode: "off" },
+    { start: 330, end: 990, mode: "normal" },
+    { start: 990, end: 1440, mode: "off" },
+  ]);
+});
+
+test("segments con giorno vuoto e' tutto off", () => {
+  assert.deepStrictEqual(L.segments([]), [{ start: 0, end: 1440, mode: "off" }]);
+});
+
+test("validateSlots rifiuta fine <= inizio, sovrapposizioni e piu' di 3 fasce", () => {
+  const ok = { start: "06:00", end: "08:00", mode: "normal" };
+  assert.strictEqual(L.validateSlots([ok]), null);
+  assert.match(L.validateSlots([{ start: "08:00", end: "08:00", mode: "eco" }]), /dopo/);
+  assert.match(L.validateSlots([ok, { start: "07:00", end: "09:00", mode: "eco" }]), /sovrapp/);
+  assert.match(L.validateSlots([ok, ok, ok, ok]), /massimo/);
+});
+
+test("validateSlots accetta fasce non in ordine se non si sovrappongono", () => {
+  assert.strictEqual(L.validateSlots([
+    { start: "20:00", end: "23:00", mode: "normal" },
+    { start: "12:00", end: "18:00", mode: "comfort" }]), null);
+});
+
+test("preview descrive giorni e fasce", () => {
+  const t = L.preview(["monday", "tuesday"], [{ start: "12:00", end: "18:00", mode: "comfort" }]);
+  assert.match(t, /Lun/);
+  assert.match(t, /Comfort 12:00–18:00/);
+  assert.match(t, /resto spento/);
+});
+
+test("preview senza fasce dice tutto spento", () => {
+  assert.match(L.preview(["monday"], []), /tutto il giorno spento/);
+});
