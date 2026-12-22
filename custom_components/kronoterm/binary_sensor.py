@@ -8,6 +8,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .entities import KronotermBinarySensor
 from .const import DOMAIN
+from .grouping import apply_grouping
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -104,5 +105,6 @@ async def async_setup_entry(
                 is_available,
             )
 
+    apply_grouping("binary_sensor", binary_sensors)
     async_add_entities(binary_sensors, update_before_add=False)
     return True

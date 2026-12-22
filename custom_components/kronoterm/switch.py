@@ -13,6 +13,7 @@ from homeassistant.helpers.update_coordinator import (
 )
 
 from .const import DOMAIN
+from .grouping import apply_grouping
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -215,6 +216,7 @@ async def async_setup_entry(
             KronotermSwitch(entry, coordinator, config) for config in switch_configs
         ]
 
+    apply_grouping("switch", entities)
     async_add_entities(entities, update_before_add=False)
     return True
 

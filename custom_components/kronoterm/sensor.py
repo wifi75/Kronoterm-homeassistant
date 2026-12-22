@@ -29,6 +29,7 @@ from .entities import KronotermModbusBase
 from .coordinator import KronotermDHWCoordinator, KronotermMainCoordinator
 from .schedule import CIRCUITS
 from .schedule_sensor import KronotermScheduleSensor
+from .grouping import apply_grouping
 
 # Import RegisterDefinition for type hints (may not exist if register_map not loaded)
 try:
@@ -549,6 +550,7 @@ async def _async_setup_dhw_entities(
     )
 
     if entities:
+        apply_grouping("sensor", entities)
         async_add_entities(entities)
     return True
 
@@ -755,6 +757,7 @@ async def _async_setup_cloud_entities(
             for circuit in CIRCUITS
         ]
     if all_entities:
+        apply_grouping("sensor", all_entities)
         async_add_entities(all_entities)
         _LOGGER.info(
             "Added %d modbus, %d enum, %d JSON, %d energy sensors (total %d)",
@@ -876,6 +879,7 @@ async def _async_setup_modbus_entities(
             continue
 
     if all_entities:
+        apply_grouping("sensor", all_entities)
         async_add_entities(all_entities)
         _LOGGER.info("Added %d Modbus sensors from register map", len(all_entities))
     else:

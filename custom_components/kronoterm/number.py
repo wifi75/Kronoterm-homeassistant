@@ -14,6 +14,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Coor
 
 from .const import DOMAIN
 from .entities import KronotermModbusBase
+from .grouping import apply_grouping
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -420,6 +421,7 @@ async def async_setup_entry(
             )
         )
         entities.append(CoordinatorUpdateIntervalNumber(coordinator))
+        apply_grouping("number", entities)
         async_add_entities(entities, update_before_add=False)
         return
 
@@ -455,4 +457,5 @@ async def async_setup_entry(
     _LOGGER.debug("Added system temperature offset entity")
 
     _LOGGER.info("Created %d number entities", len(entities))
+    apply_grouping("number", entities)
     async_add_entities(entities, update_before_add=False)

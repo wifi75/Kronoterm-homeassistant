@@ -9,6 +9,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import DOMAIN, MAIN_MODE_OPTIONS
 from .entities import KronotermModbusBase  # Import the base class
+from .grouping import apply_grouping
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -86,6 +87,7 @@ async def async_setup_entry(
     # Add operational mode select (ECO/Auto/Comfort) - works for both Cloud and Modbus
     entities.append(KronotermOperationalModeSelect(entry, coordinator))
     # System regime select disabled (do not create)
+    apply_grouping("select", entities)
     async_add_entities(entities, update_before_add=False)
 
 
