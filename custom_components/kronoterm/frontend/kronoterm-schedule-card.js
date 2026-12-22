@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.14.0";
+const CARD_VERSION = "1.15.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -135,7 +135,7 @@ function circuitIcon(circuit, active, label) {
   const waves = [0, 1, 2].map((i) => `<path class="rise${active ? " on" : ""}" style="animation-delay:${i * 0.45}s" d="M${14 + i * 10} 21c-3-3 3-5 0-8s3-5 0-8" fill="none" stroke="${heat}" stroke-width="2.4" stroke-linecap="round"/>`).join("");
   const body = circuit === "dhw"
     ? `${waves.replace(/M(\d+) 21/g, (m, x) => `M${x} 17`)}<path d="M24 22c-6 7-9 10-9 14a9 9 0 0 0 18 0c0-4-3-7-9-14z" transform="translate(0,-2) scale(1)" fill="${active ? "#2563eb" : IDLE}" opacity="${active ? 1 : 0.9}"/>`
-    : `${waves}<path d="M4 28h40" stroke="${active ? "#4b5563" : IDLE}" stroke-width="3" stroke-linecap="round"/><path d="M6 36h8c3 0 3 5 6 5h8c3 0 3-5 6-5h8" fill="none" stroke="${heat}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>`;
+    : `${waves.replace(/M(\d+) 21/g, (m, x) => `M${x} 26`)}<rect x="3" y="29" width="42" height="14" rx="3" fill="${active ? "#e5e7eb" : "#f3f4f6"}" stroke="${active ? "#6b7280" : IDLE}" stroke-width="2"/><path d="M8 33h32c3 0 3 4 0 4H12c-3 0-3 4 0 4h26" fill="none" stroke="${heat}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>`;
   return `<svg class="cicon" viewBox="0 0 48 48" width="40" height="40" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title>${body}</svg>`;
 }
 
@@ -178,9 +178,8 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 .wbar{position:relative;height:16px}
 .wbar .track{position:absolute;inset:0;display:flex;border-radius:8px;overflow:hidden;background:#d1d5db}
 .wbar .now{position:absolute;top:-3px;bottom:-3px;width:3px;margin-left:-1px;background:var(--primary-text-color);border-radius:2px}
-.todaytxt{font-size:13px;color:var(--primary-text-color);padding-top:6px;line-height:1.4}
-button.main{border:0;border-radius:12px;padding:12px;min-height:44px;background:var(--primary-color,#2563eb);color:#fff;font-size:16px;font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;cursor:pointer}
-.ver{font-size:11px;text-align:center;color:var(--secondary-text-color)}
+button.main{align-self:center;border:1px solid var(--divider-color,#d1d5db);border-radius:999px;padding:6px 16px;min-height:36px;background:transparent;color:var(--primary-color,#2563eb);font-size:14px;font-weight:600;display:flex;align-items:center;justify-content:center;gap:6px;cursor:pointer}
+button.main svg{width:16px;height:16px}
 .warn{font-size:13px;color:var(--secondary-text-color);padding:8px 0}
 .overlay{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.5);display:flex;align-items:center;justify-content:center;padding:12px}
 .dlg{background:var(--card-background-color,#fff);color:var(--primary-text-color);border-radius:18px;max-width:460px;width:100%;max-height:92vh;overflow:auto;padding:20px;display:flex;flex-direction:column;gap:12px}
@@ -314,8 +313,7 @@ class KronotermScheduleCard extends BaseElement {
     const unavailable = st.state === "unavailable" || st.state === "unknown" || !week;
     const mode = MODES[st.state] ? st.state : null;
     const T = this._temps();
-    const tl = (m) => (m !== "off" && T.levels[m] !== null ? " · " + fmtTemp(T.levels[m]) : "");
-    const badge = unavailable || !mode ? `<span class="pill big" style="background:#4b5563">Non disponibile</span>` : pill(mode, "Adesso: " + MODES[mode].label + tl(mode), true);
+    const badge = unavailable || !mode ? `<span class="pill big" style="background:#4b5563">Non disponibile</span>` : pill(mode, "Adesso: " + MODES[mode].label, true);
     const fnState = this._statusEntity();
     let icon = "";
     if (fnState) {
@@ -325,7 +323,7 @@ class KronotermScheduleCard extends BaseElement {
       icon = circuitIcon(this._config.circuit, false, "Stato del circuito non disponibile");
     }
     const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m === "off" ? "<small>nessun riscaldamento</small>" : T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
-    const temps = T.actual !== null || T.target !== null ? `<div class="temps">${T.actual !== null ? `Temperatura attuale <b>${fmtTemp(T.actual)}</b>` : ""}${T.actual !== null && T.target !== null ? " · " : ""}${T.target !== null ? `obiettivo in questo momento <b>${fmtTemp(T.target)}</b>` : ""}</div>` : "";
+    const temps = T.actual !== null ? `<div class="temps">Temperatura misurata <b>${fmtTemp(T.actual)}</b></div>` : "";
     const todayIdx = (new Date().getDay() + 6) % 7;
     const now = new Date().getHours() * 60 + new Date().getMinutes();
     let rows = "";
@@ -339,10 +337,9 @@ class KronotermScheduleCard extends BaseElement {
         const marker = i === todayIdx ? `<div class="now" style="left:${(now / 14.4).toFixed(2)}%"></div>` : "";
         return `<div class="wrow${i === todayIdx ? " today" : ""}"><div class="day">${name}${i === todayIdx ? "<em>oggi</em>" : ""}</div><div class="wbar" role="img" aria-label="${full}: ${esc(describeDay(iv))}"><div class="track">${segs}</div>${marker}</div></div>`;
       }).join("");
-      const todayIv = week[DAYS[todayIdx][0]] || [];
-      rows = `<div class="axisrow"><div></div><div class="axis" aria-hidden="true">${axis}</div></div>${lines}<div class="todaytxt"><b>Oggi (${DAYS[todayIdx][2]}, ore ${fmt(now)}):</b> ${esc(describeDay(todayIv))}</div>`;
+      rows = `<div class="axisrow"><div></div><div class="axis" aria-hidden="true">${axis}</div></div>${lines}`;
     }
-    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<h2>${esc(this._title())}</h2></div>${badge}</div>${temps}${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button><div class="ver">Scheda orari Kronoterm v${CARD_VERSION}</div>`;
+    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<h2>${esc(this._title())}</h2></div>${badge}</div>${temps}${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
   }
 
   /* ---------- finestra di modifica ---------- */

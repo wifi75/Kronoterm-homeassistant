@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22 — v1.15.0
+
+### Changed
+- Schedule card (floor and hot water): removed the footer version line and the "Today (day, time)" text; the "Edit schedule" button is now small and discreet; the badge says only the active level ("Adesso: Normal") and a single line shows the measured temperature (the level temperatures stay in the legend); new, more realistic floor icon (slab with serpentine pipe).
+
 ## 2026-12-22 — v1.14.0
 
 ### Changed
