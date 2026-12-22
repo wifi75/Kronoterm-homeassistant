@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.12.0";
+const CARD_VERSION = "1.13.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -70,6 +70,23 @@ function validateSlots(slots) {
   return null;
 }
 
+function levelTemps(normal, comfortOffset, ecoOffset) {
+  const ok = (v) => typeof v === "number" && Number.isFinite(v);
+  if (!ok(normal)) return { comfort: null, normal: null, eco: null };
+  const r = (v) => Math.round(v * 100) / 100;
+  return {
+    comfort: ok(comfortOffset) ? r(normal + comfortOffset) : null,
+    normal,
+    eco: ok(ecoOffset) ? r(normal + ecoOffset) : null,
+  };
+}
+
+function fmtTemp(v) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return "";
+  const t = Math.round(v * 10) / 10;
+  return String(t).replace(".", ",") + " °C";
+}
+
 function describeDay(intervals) {
   if (!intervals || !intervals.length) return "spento tutto il giorno";
   return intervals.map((f) => `${MODES[f.mode].label} ${f.start}–${f.end}`).join(", ");
@@ -124,7 +141,10 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 .status span{font-size:13px;color:var(--primary-text-color)}
 .status span.fn{font-size:12px;color:var(--secondary-text-color)}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:8px 10px;border-radius:12px;background:var(--secondary-background-color,#f3f4f6)}
-.legend span{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--primary-text-color)}
+.legend>span{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--primary-text-color)}
+.lt{display:flex;flex-direction:column;line-height:1.15}
+.lt small{font-size:11px;font-weight:600;color:var(--secondary-text-color)}
+.temps{font-size:13px;color:var(--primary-text-color)}
 .legend i{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;color:#fff;font-style:normal}
 .legend i .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
 .week{display:flex;flex-direction:column;gap:3px}
@@ -236,6 +256,36 @@ class KronotermScheduleCard extends BaseElement {
     return st;
   }
 
+  _find(domain, key, override) {
+    const h = this._hass;
+    if (override) return h.states[override] || null;
+    if (!h.entities) return null;
+    const id = Object.keys(h.entities).find((k) => k.startsWith(domain + ".") && h.entities[k].platform === "kronoterm" && h.entities[k].translation_key === key);
+    return id ? h.states[id] || null : null;
+  }
+
+  _num(st) {
+    if (!st) return null;
+    const v = parseFloat(st.state);
+    return Number.isFinite(v) ? v : null;
+  }
+
+  /* Temperature reali dei livelli: Normal = valore impostato, Comfort/Eco = Normal + offset. */
+  _temps() {
+    const c = this._config;
+    const dhw = c.circuit === "dhw";
+    const prefix = dhw ? "dhw" : "loop_1";
+    const climate = this._find("climate", dhw ? "dhw_temperature" : "loop_1_temperature", c.normal_entity);
+    let normal = climate && climate.attributes ? Number(climate.attributes.temperature) : NaN;
+    if (!Number.isFinite(normal)) normal = this._num(this._find("sensor", dhw ? "dhw_setpoint" : "loop_1_room_setpoint", c.normal_entity));
+    const off = (kind, override) => this._num(this._find("number", `${prefix}_${kind}_offset`, override)) ?? this._num(this._find("sensor", `${prefix}_${kind}_offset`, override));
+    const levels = levelTemps(Number.isFinite(normal) ? normal : null, off("comfort", c.comfort_offset_entity), off("eco", c.eco_offset_entity));
+    let actual = climate && climate.attributes ? Number(climate.attributes.current_temperature) : NaN;
+    if (!Number.isFinite(actual)) actual = this._num(this._find("sensor", dhw ? "dhw_temperature" : "loop_1_thermostat_temperature", c.temperature_entity));
+    const target = this._num(this._find("sensor", dhw ? "dhw_current_setpoint" : "loop_1_room_current_setpoint"));
+    return { levels, actual: Number.isFinite(actual) ? actual : null, target };
+  }
+
   _renderMain() {
     const st = this._hass.states[this._config.entity];
     if (!st) {
@@ -245,7 +295,9 @@ class KronotermScheduleCard extends BaseElement {
     const week = st.attributes.schedule;
     const unavailable = st.state === "unavailable" || st.state === "unknown" || !week;
     const mode = MODES[st.state] ? st.state : null;
-    const badge = unavailable || !mode ? `<span class="pill big" style="background:#4b5563">Non disponibile</span>` : pill(mode, "Adesso: " + MODES[mode].label, true);
+    const T = this._temps();
+    const tl = (m) => (m !== "off" && T.levels[m] !== null ? " · " + fmtTemp(T.levels[m]) : "");
+    const badge = unavailable || !mode ? `<span class="pill big" style="background:#4b5563">Non disponibile</span>` : pill(mode, "Adesso: " + MODES[mode].label + tl(mode), true);
     const fnState = this._statusEntity();
     let statusHtml = "";
     if (fnState) {
@@ -254,7 +306,8 @@ class KronotermScheduleCard extends BaseElement {
       const color = cs.active ? MODES.normal.color : MODES.off.color;
       statusHtml = `<div class="status"><small>Cosa sta facendo questo circuito</small><b style="color:${color}">${esc(cs.title)}</b>${cs.note ? `<span>${esc(cs.note)}</span>` : ""}<span class="fn">Funzione della pompa adesso: ${esc(label)}</span></div>`;
     }
-    const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span><i style="background:${MODES[m].color}">${ICONS[m]}</i>${MODES[m].label}</span>`).join("")}</div>`;
+    const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m === "off" ? "<small>nessun riscaldamento</small>" : T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
+    const temps = T.actual !== null || T.target !== null ? `<div class="temps">${T.actual !== null ? `Temperatura attuale <b>${fmtTemp(T.actual)}</b>` : ""}${T.actual !== null && T.target !== null ? " · " : ""}${T.target !== null ? `obiettivo in questo momento <b>${fmtTemp(T.target)}</b>` : ""}</div>` : "";
     const todayIdx = (new Date().getDay() + 6) % 7;
     const now = new Date().getHours() * 60 + new Date().getMinutes();
     let rows = "";
@@ -271,7 +324,7 @@ class KronotermScheduleCard extends BaseElement {
       const todayIv = week[DAYS[todayIdx][0]] || [];
       rows = `<div class="axisrow"><div></div><div class="axis" aria-hidden="true">${axis}</div></div>${lines}<div class="todaytxt"><b>Oggi (${DAYS[todayIdx][2]}, ore ${fmt(now)}):</b> ${esc(describeDay(todayIv))}</div>`;
     }
-    this._card.innerHTML = `<div class="head"><h2>${esc(this._title())}</h2>${badge}</div>${statusHtml}${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button><div class="ver">Scheda orari Kronoterm v${CARD_VERSION}</div>`;
+    this._card.innerHTML = `<div class="head"><h2>${esc(this._title())}</h2>${badge}</div>${statusHtml}${temps}${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button><div class="ver">Scheda orari Kronoterm v${CARD_VERSION}</div>`;
   }
 
   /* ---------- finestra di modifica ---------- */
@@ -306,7 +359,7 @@ class KronotermScheduleCard extends BaseElement {
     const fasce = d.slots.map((s, i) => `<div class="fascia"><div class="step" style="font-size:14px">Fascia ${i + 1}</div>
       <div class="times"><label>Dalle<input type="time" step="900" data-i="${i}" data-f="start" value="${s.start}"></label>
       <label>Alle<input type="time" step="900" data-i="${i}" data-f="end" value="${s.end === "24:00" ? "00:00" : s.end}"></label></div>
-      <div class="seg" role="group" aria-label="Livello fascia ${i + 1}">${["comfort", "normal", "eco"].map((m) => `<button data-i="${i}" data-m="${m}" aria-pressed="${s.mode === m}" style="${s.mode === m ? "background:" + MODES[m].color : ""}">${MODES[m].label}</button>`).join("")}</div>
+      <div class="seg" role="group" aria-label="Livello fascia ${i + 1}">${["comfort", "normal", "eco"].map((m) => `<button data-i="${i}" data-m="${m}" aria-pressed="${s.mode === m}" style="${s.mode === m ? "background:" + MODES[m].color : ""}">${MODES[m].label}${this._temps().levels[m] !== null ? `<br><small>${fmtTemp(this._temps().levels[m])}</small>` : ""}</button>`).join("")}</div>
       ${d.slots.length > 1 ? `<button class="link" data-del="${i}">Togli questa fascia</button>` : ""}</div>`).join("");
     const slots = this._slotsForService();
     const problem = d.days.size ? validateSlots(slots) : "Scegli almeno un giorno.";
@@ -380,5 +433,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-sche
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp };
 }

@@ -85,3 +85,21 @@ test("describeDay elenca le fasce con livello e orario, o dice spento", () => {
     "Comfort 12:00–18:00, Normal 20:00–23:00");
   assert.strictEqual(L.describeDay([]), "spento tutto il giorno");
 });
+
+test("levelTemps calcola Comfort ed Eco dal valore Normal e dagli offset", () => {
+  assert.deepStrictEqual(L.levelTemps(45, 6, -5), { comfort: 51, normal: 45, eco: 40 });
+  assert.deepStrictEqual(L.levelTemps(21, 0.5, -2), { comfort: 21.5, normal: 21, eco: 19 });
+});
+
+test("levelTemps con dati mancanti restituisce null solo dove non si sa", () => {
+  assert.deepStrictEqual(L.levelTemps(45, null, -5), { comfort: null, normal: 45, eco: 40 });
+  assert.deepStrictEqual(L.levelTemps(null, 6, -5), { comfort: null, normal: null, eco: null });
+  assert.deepStrictEqual(L.levelTemps(45, NaN, undefined), { comfort: null, normal: 45, eco: null });
+});
+
+test("fmtTemp usa la virgola e toglie gli zeri inutili", () => {
+  assert.strictEqual(L.fmtTemp(45), "45 °C");
+  assert.strictEqual(L.fmtTemp(21.5), "21,5 °C");
+  assert.strictEqual(L.fmtTemp(20.04), "20 °C");
+  assert.strictEqual(L.fmtTemp(null), "");
+});

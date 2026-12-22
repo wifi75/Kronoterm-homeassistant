@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-22 — v1.13.0
+
+### Added
+- Schedule card: the real temperature of every level. Normal is the set value, Comfort and Eco are Normal plus the Comfort/Eco offset (for example Comfort 51 °C, Normal 45 °C, Eco 40 °C). It shows in the legend, in "Adesso: Comfort · 51 °C", in the editing window, and the card also shows the current temperature and the target at this moment. The entities are found automatically; `normal_entity`, `comfort_offset_entity`, `eco_offset_entity` and `temperature_entity` can override them.
+
 ## 2026-12-22 — v1.12.0
 
 ### Changed

@@ -87,7 +87,9 @@ entity: sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria
 title: Orari acqua calda sanitaria
 ```
 
-The box *Cosa sta facendo la pompa* uses the sensor **Funzione Operativa**, found automatically. If it does not appear, add `status_entity: sensor.your_function_sensor` to the card.
+The legend shows the real temperature of each level (Normal = the set value; Comfort and Eco = Normal plus their offsets), found automatically from the heat pump entities. If something is missing, point the card to the entities with `normal_entity`, `comfort_offset_entity`, `eco_offset_entity` and `temperature_entity`.
+
+The status box uses the sensor **Funzione Operativa**, found automatically. If it does not appear, add `status_entity: sensor.your_function_sensor` to the card.
 
 **Modifica orari** opens a guided window: 1) choose the days, 2) choose up to three slots (from, to, level), then check the preview and press **Salva su Kronoterm**. The new schedule replaces the old one for the chosen days; outside the slots the circuit stays off.
 
