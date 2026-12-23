@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.24.2";
+const CARD_VERSION = "1.24.3";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -550,6 +550,8 @@ class KronotermControlCard extends BaseElement {
     super();
     this.attachShadow({ mode: "open" });
     this._pending = {};
+    this._sent = {};
+    this._hold = {};
     this._timers = {};
   }
 
@@ -600,12 +602,23 @@ KronotermControlCard.prototype._ents = function () {
 
 /* Valore mostrato: se c'è una modifica in attesa di invio, quella. */
 KronotermControlCard.prototype._value = function (kind, E) {
-  if (this._pending[kind] !== undefined) return this._pending[kind];
+  let actual;
   if (kind === "temp") {
     const v = E.climate && E.climate.attributes ? Number(E.climate.attributes.temperature) : NaN;
-    return Number.isFinite(v) ? v : null;
+    actual = Number.isFinite(v) ? v : null;
+  } else actual = this._num(kind === "comfort" ? E.comfort : E.eco);
+  if (this._pending[kind] !== undefined) {
+    /* Valore già inviato: lo tengo a schermo finché Home Assistant non lo conferma (il cloud può metterci qualche secondo). */
+    if (this._sent[kind] && actual !== null && Math.abs(actual - this._pending[kind]) < 0.05) this._release(kind);
+    else return this._pending[kind];
   }
-  return this._num(kind === "comfort" ? E.comfort : E.eco);
+  return actual;
+};
+
+KronotermControlCard.prototype._release = function (kind) {
+  clearTimeout(this._hold[kind]);
+  delete this._pending[kind];
+  delete this._sent[kind];
 };
 
 KronotermControlCard.prototype._bump = function (kind, dir) {
@@ -618,18 +631,28 @@ KronotermControlCard.prototype._bump = function (kind, dir) {
   const next = clampStep(cur + dir * step, Number(kind === "temp" ? a.min_temp : a.min), Number(kind === "temp" ? a.max_temp : a.max), step);
   if (next === cur) return;
   this._pending[kind] = next;
+  this._sent[kind] = false;
+  clearTimeout(this._hold[kind]);
   this._render();
   clearTimeout(this._timers[kind]);
   this._timers[kind] = setTimeout(async () => {
     const val = this._pending[kind];
+    if (val === undefined) return;
     try {
       if (kind === "temp") await this._hass.callService("climate", "set_temperature", { entity_id: E.climate.entity_id, temperature: val });
       else await this._hass.callService("number", "set_value", { entity_id: src.entity_id, value: val });
-    } finally {
-      delete this._pending[kind];
-      this._render();
+      /* Se nel frattempo hai premuto ancora, il valore più recente ha il suo invio: non tocco niente. */
+      if (this._pending[kind] === val) {
+        this._sent[kind] = true;
+        /* Se la conferma non arriva entro 20 secondi, torno al valore reale. */
+        this._hold[kind] = setTimeout(() => { this._release(kind); this._render(); }, 20000);
+      }
+    } catch (err) {
+      if (this._pending[kind] === val) this._release(kind);
+      console.warn("Kronoterm: scrittura non riuscita", err);
     }
-  }, 900);
+    this._render();
+  }, 700);
 };
 
 KronotermControlCard.prototype._render = function () {

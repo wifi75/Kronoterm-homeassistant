@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-23 — v1.24.3
+
+### Fixed
+- Control card: when the cloud is slow, the value you set stays on screen until Home Assistant confirms it (up to 20 s), instead of jumping back to the old value and then forward again.
+- Control card: pressing the arrow again while the previous value was still being sent no longer cancels the new value. This could send a call without a temperature and fail with "at least one of ['temperature', 'target_temp_high', 'target_temp_low'] is required".
+- Control card: shorter wait before sending (0.7 s instead of 0.9 s). A failed write now shows the real value again and logs a warning in the browser console.
+
 ## 2026-12-23 — v1.24.2
 
 ### Changed
