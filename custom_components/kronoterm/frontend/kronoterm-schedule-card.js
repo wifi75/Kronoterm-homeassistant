@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.24.3";
+const CARD_VERSION = "1.24.4";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -551,6 +551,7 @@ class KronotermControlCard extends BaseElement {
     this.attachShadow({ mode: "open" });
     this._pending = {};
     this._sent = {};
+    this._busy = {};
     this._hold = {};
     this._timers = {};
   }
@@ -635,9 +636,12 @@ KronotermControlCard.prototype._bump = function (kind, dir) {
   clearTimeout(this._hold[kind]);
   this._render();
   clearTimeout(this._timers[kind]);
-  this._timers[kind] = setTimeout(async () => {
+  const send = async () => {
+    /* Un solo invio alla volta per voce: il cloud è lento e invii sovrapposti vengono annullati. Aspetto che finisca quello in corso. */
+    if (this._busy[kind]) { this._timers[kind] = setTimeout(send, 400); return; }
     const val = this._pending[kind];
     if (val === undefined) return;
+    this._busy[kind] = true;
     try {
       if (kind === "temp") await this._hass.callService("climate", "set_temperature", { entity_id: E.climate.entity_id, temperature: val });
       else await this._hass.callService("number", "set_value", { entity_id: src.entity_id, value: val });
@@ -651,8 +655,10 @@ KronotermControlCard.prototype._bump = function (kind, dir) {
       if (this._pending[kind] === val) this._release(kind);
       console.warn("Kronoterm: scrittura non riuscita", err);
     }
+    this._busy[kind] = false;
     this._render();
-  }, 700);
+  };
+  this._timers[kind] = setTimeout(send, 700);
 };
 
 KronotermControlCard.prototype._render = function () {

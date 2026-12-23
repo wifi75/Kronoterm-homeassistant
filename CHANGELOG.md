@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.24.4
+
+### Fixed
+- Control card: one write at a time per control. If you press the arrows again while the previous value is still being sent to the cloud, the new value waits for the first call to finish instead of starting a second one that the slow cloud request would cancel (seen in the log as `CancelledError` on `climate.set_temperature`).
+
 ## 2026-12-23 — v1.24.3
 
 ### Fixed
