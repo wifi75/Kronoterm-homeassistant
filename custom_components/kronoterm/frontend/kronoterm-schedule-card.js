@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.19.0";
+const CARD_VERSION = "1.20.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -28,7 +28,7 @@ function circuitMode(preset) {
   return p === "off" || p === "on" || p === "auto" ? p : null;
 }
 
-const MODE_ORDER = ["comfort", "normal", "eco", "off"];
+const MODE_ORDER = ["comfort", "normal", "eco"];
 
 /* ---------- logica pura (testata con node --test) ---------- */
 
@@ -165,7 +165,7 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 .status b{font-size:16px}
 .status span{font-size:13px;color:var(--primary-text-color)}
 .status span.fn{font-size:12px;color:var(--secondary-text-color)}
-.legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:8px 6px;border-radius:12px;background:var(--secondary-background-color,#f3f4f6)}
+.legend{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;padding:8px 6px;border-radius:12px;background:var(--secondary-background-color,#f3f4f6)}
 .legend>span{display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:600;color:var(--primary-text-color);min-width:0}
 .lt{display:flex;flex-direction:column;line-height:1.15;min-width:0}
 .lt small{font-size:11px;font-weight:600;color:var(--secondary-text-color)}
@@ -177,11 +177,6 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 @keyframes blink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(37,99,235,.0)}50%{opacity:.35;box-shadow:0 0 0 4px rgba(37,99,235,.25)}}
 .legend .cur i{animation:blink 1.4s ease-in-out infinite;outline:2px solid var(--primary-text-color);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.legend .cur i{animation:none}}
-.cmode{display:flex;border:1px solid var(--divider-color,#d1d5db);border-radius:10px;overflow:hidden}
-.cmode button{flex:1;min-height:34px;border:0;background:transparent;color:var(--primary-text-color);font-size:13px;font-weight:600;cursor:pointer}
-.cmode button+button{border-left:1px solid var(--divider-color,#d1d5db)}
-.cmode button[aria-pressed=true]{background:var(--primary-color,#2563eb);color:#fff}
-.week.dim .wbar{opacity:.35}
 .week{display:flex;flex-direction:column;gap:3px}
 .axisrow,.wrow{display:grid;grid-template-columns:48px 1fr;gap:8px;align-items:center}
 .axis{position:relative;height:14px;font-size:11px;color:var(--secondary-text-color)}
@@ -268,8 +263,6 @@ class KronotermScheduleCard extends BaseElement {
     this._card.addEventListener("click", (e) => {
       const b = e.target.closest("button.main");
       if (b) { this._opener = b; this._focused = false; this._openDialog(); return; }
-      const m = e.target.closest("button[data-cm]");
-      if (m) this._setCircuitMode(m.dataset.cm);
     });
     if (this._hass) this._renderMain();
   }
@@ -355,11 +348,7 @@ class KronotermScheduleCard extends BaseElement {
     } else {
       icon = circuitIcon(this._config.circuit, false, "Stato del circuito non disponibile");
     }
-    const cl = this._climate();
-    const cm = cl && cl.attributes ? circuitMode(cl.attributes.preset_mode) : null;
-    const follows = cm === null || cm === "auto";
-    const modeBar = cm ? `<div class="cmode" role="group" aria-label="Modalità del circuito">${CIRCUIT_MODES.map(([k, l]) => `<button data-cm="${k}" aria-pressed="${k === cm}">${l}</button>`).join("")}</div>` : "";
-    const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span class="${m === mode && follows ? "cur" : ""}"${m === mode && follows ? ' title="Livello attivo adesso"' : ""}><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m !== "off" && T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
+    const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span class="${m === mode ? "cur" : ""}"${m === mode ? ' title="Livello attivo adesso"' : ""}><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m !== "off" && T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
     const what = this._config.circuit === "dhw" ? "Temperatura dell'acqua" : "Temperatura ambiente";
     const sub = unavailable || !mode ? `<div class="sub">Non disponibile</div>` : T.actual !== null ? `<div class="sub">${what} <b>${fmtTemp(T.actual)}</b></div>` : "";
     const todayIdx = (new Date().getDay() + 6) % 7;
@@ -377,7 +366,7 @@ class KronotermScheduleCard extends BaseElement {
       }).join("");
       rows = `<div class="axisrow"><div></div><div class="axis" aria-hidden="true">${axis}</div></div>${lines}`;
     }
-    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<div class="tt"><h2>${esc(this._title())}</h2>${sub}</div></div></div>${modeBar}${legend}<div class="week${follows ? "" : " dim"}"${follows ? "" : ' title="Gli orari valgono solo in modalità AUTO"'}>${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
+    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<div class="tt"><h2>${esc(this._title())}</h2>${sub}</div></div></div>${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
   }
 
   /* ---------- finestra di modifica ---------- */
@@ -491,27 +480,28 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-sche
 const CTRL_STYLE = `
 :host{display:block}
 *{box-sizing:border-box}
-ha-card{background:#111418;color:#fff;padding:14px;display:flex;flex-direction:column;gap:10px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
-h2{margin:0;font-size:18px;font-weight:600;letter-spacing:.02em;color:#e5e7eb}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
-.tile{background:#1b1f25;border:1px solid #2b3139;border-radius:14px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;min-height:170px}
-.tile .cap{font-size:12px;color:#9ca3af;line-height:1.25}
-.pair{display:flex;gap:12px;justify-content:space-around;width:100%}
-.pair>div{display:flex;flex-direction:column;align-items:center;gap:6px;flex:1}
-.stepper{display:flex;flex-direction:column;align-items:center;gap:2px}
-.stepper button{background:transparent;border:0;color:#d1d5db;cursor:pointer;padding:6px 18px;min-height:36px;display:flex;justify-content:center}
-.stepper button:disabled{opacity:.3;cursor:default}
-.stepper button svg{width:22px;height:14px}
-.val{font-size:40px;font-weight:300;line-height:1;border-top:1px solid #4b5563;border-bottom:1px solid #4b5563;padding:6px 14px;white-space:nowrap}
-.val small{font-size:16px;vertical-align:top;margin-left:2px}
-.pair .val{font-size:26px;padding:4px 10px}
-.calc{display:flex;align-items:center;gap:8px;color:#38bdf8;font-size:34px;font-weight:300}
-.calc .lv{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;border:2px solid #38bdf8;color:#38bdf8}
-.calc .lv svg{width:18px;height:18px}
-.calc small{font-size:16px}
-.calc .lv .n{font:800 15px system-ui;color:#38bdf8}
-.seg3{display:flex;border:1px solid #2b3139;border-radius:10px;overflow:hidden;width:100%;max-width:300px}
-.seg3 button{flex:1;min-height:48px;border:0;background:#14171c;color:#d1d5db;font-size:15px;font-weight:600;cursor:pointer}
+ha-card{background:#111418;color:#fff;padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
+h2{margin:0;font-size:15px;font-weight:600;letter-spacing:.02em;color:#e5e7eb}
+.grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.tile{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center}
+.tile.wide{grid-column:span 2}
+.tile .cap{font-size:10.5px;color:#9ca3af;line-height:1.2}
+.pair{display:flex;gap:8px;justify-content:space-around;width:100%}
+.pair>div{display:flex;flex-direction:column;align-items:center;gap:2px;flex:1}
+.stepper{display:flex;flex-direction:column;align-items:center}
+.stepper button{background:transparent;border:0;color:#d1d5db;cursor:pointer;padding:2px 14px;min-height:26px;display:flex;justify-content:center}
+.stepper button svg{width:16px;height:10px}
+.val{font-size:26px;font-weight:300;line-height:1;border-top:1px solid #4b5563;border-bottom:1px solid #4b5563;padding:3px 10px;white-space:nowrap}
+.val small{font-size:12px;vertical-align:top;margin-left:2px}
+.pair .val{font-size:20px;padding:2px 8px}
+.ico svg{width:30px;height:30px}
+.calc{display:flex;align-items:center;gap:6px;color:#38bdf8;font-size:26px;font-weight:300;min-height:56px}
+.calc .lv{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;border:2px solid #38bdf8;color:#38bdf8}
+.calc .lv svg{width:14px;height:14px}
+.calc small{font-size:12px}
+.calc .lv .n{font:800 13px system-ui;color:#38bdf8}
+.seg3{display:flex;border:1px solid #2b3139;border-radius:10px;overflow:hidden;width:100%}
+.seg3 button{flex:1;min-height:38px;border:0;background:#14171c;color:#d1d5db;font-size:14px;font-weight:600;cursor:pointer}
 .seg3 button+button{border-left:1px solid #2b3139}
 .seg3 button[aria-pressed=true]{background:#4b5563;color:#fff}
 .warn{font-size:13px;color:#9ca3af;padding:8px 0}
@@ -519,8 +509,8 @@ h2{margin:0;font-size:18px;font-weight:600;letter-spacing:.02em;color:#e5e7eb}
 
 const UP = '<svg viewBox="0 0 22 14" aria-hidden="true"><path d="M2 12L11 2l9 10z" fill="currentColor"/></svg>';
 const DOWN = '<svg viewBox="0 0 22 14" aria-hidden="true"><path d="M2 2l9 10 9-10z" fill="currentColor"/></svg>';
-const HOUSE = '<svg viewBox="0 0 48 48" width="52" height="52" aria-hidden="true"><path d="M6 24L24 8l18 16" fill="none" stroke="#3b82f6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 22v18h24V22" fill="#e5e7eb" stroke="#e5e7eb" stroke-width="2"/><rect x="30" y="28" width="14" height="14" rx="2" fill="#111418" stroke="#e5e7eb" stroke-width="2"/><text x="37" y="39.5" text-anchor="middle" font-size="12" font-weight="800" fill="#fff" font-family="system-ui">1</text></svg>';
-const TAP = '<svg viewBox="0 0 48 48" width="52" height="52" aria-hidden="true"><path d="M12 40V20c0-7 5-12 12-12h10v8H26c-3 0-5 2-5 5v19z" fill="#d1d5db"/><path d="M38 28c-3 4-5 6-5 9a5 5 0 0 0 10 0c0-3-2-5-5-9z" fill="#38bdf8"/></svg>';
+const HOUSE = '<svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><path d="M6 24L24 8l18 16" fill="none" stroke="#3b82f6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 22v18h24V22" fill="#e5e7eb" stroke="#e5e7eb" stroke-width="2"/><rect x="30" y="28" width="14" height="14" rx="2" fill="#111418" stroke="#e5e7eb" stroke-width="2"/><text x="37" y="39.5" text-anchor="middle" font-size="12" font-weight="800" fill="#fff" font-family="system-ui">1</text></svg>';
+const TAP = '<svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><path d="M12 40V20c0-7 5-12 12-12h10v8H26c-3 0-5 2-5 5v19z" fill="#d1d5db"/><path d="M38 28c-3 4-5 6-5 9a5 5 0 0 0 10 0c0-3-2-5-5-9z" fill="#38bdf8"/></svg>';
 
 function clampStep(v, min, max, step) {
   const dec = (String(step).split(".")[1] || "").length;
@@ -637,13 +627,13 @@ KronotermControlCard.prototype._render = function () {
   const sign = (v) => `${v > 0 ? "+" : ""}${nf(v)}<small>°C</small>`;
   const mk = (cmode, label) => `<button data-act="mode:${cmode}" aria-pressed="${cm === cmode}">${label}</button>`;
   this._card.innerHTML = `<h2>${esc(this._title())}</h2><div class="grid">
-<div class="tile">${E.dhw ? TAP : HOUSE}${stepper("temp", temp, deg, "temperatura impostata")}<div class="cap">Temperatura impostata</div></div>
+<div class="tile"><span class="ico">${E.dhw ? TAP : HOUSE}</span>${stepper("temp", temp, deg, "temperatura impostata")}<div class="cap">Temperatura impostata</div></div>
 <div class="tile"><div class="pair">
-<div><span style="color:#f97316">${ICONS.comfort.replace(/width="\d+"/, 'width="34"').replace(/height="\d+"/, 'height="34"')}</span>${stepper("comfort", cmf, sign, "scostamento Comfort")}<div class="cap">Scostamento della temperatura in modo COMFORT</div></div>
-<div><span style="color:#22c55e">${ICONS.eco.replace(/width="\d+"/, 'width="34"').replace(/height="\d+"/, 'height="34"')}</span>${stepper("eco", eco, sign, "scostamento ECO")}<div class="cap">Scostamento della temperatura in modo ECO</div></div>
+<div><span style="color:#f97316">${ICONS.comfort.replace(/width="\d+"/, 'width="26"').replace(/height="\d+"/, 'height="26"')}</span>${stepper("comfort", cmf, sign, "scostamento Comfort")}<div class="cap">Scostamento COMFORT</div></div>
+<div><span style="color:#22c55e">${ICONS.eco.replace(/width="\d+"/, 'width="26"').replace(/height="\d+"/, 'height="26"')}</span>${stepper("eco", eco, sign, "scostamento ECO")}<div class="cap">Scostamento ECO</div></div>
 </div></div>
-<div class="tile"><div class="calc">${calcOff ? "OFF" : `<span class="lv" title="Livello in uso: ${MODES[lvl].label}">${ICONS[lvl]}</span>${nf(calcRaw)}<small>°C</small>`}</div><div class="cap">Temperatura impostata calcolata</div></div>
-<div class="tile"><div class="seg3" role="group" aria-label="Modo di operare del circuito">${mk("off", "OFF")}${mk("auto", "AUTO")}${mk("on", "ON")}</div><div class="cap">Modo di operare del circuito ${E.dhw ? "acqua calda" : "riscaldamento"}</div></div>
+<div class="tile"><div class="calc">${calcOff ? "OFF" : `<span class="lv" title="Livello in uso: ${MODES[lvl].label}">${ICONS[lvl]}</span>${nf(calcRaw)}<small>°C</small>`}</div><div class="cap">Impostata calcolata</div></div>
+<div class="tile"><div class="seg3" role="group" aria-label="Modo di operare del circuito">${mk("off", "OFF")}${mk("auto", "AUTO")}${mk("on", "ON")}</div><div class="cap">Modo del circuito</div></div>
 </div>`;
 };
 

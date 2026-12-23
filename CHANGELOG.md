@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23 — v1.20.0
+
+### Changed
+- Control cards are much more compact (smaller tiles, numbers and arrows, shorter captions).
+- Schedule card: removed the "Pausa" entry from the legend and the OFF / AUTO / ON bar (the mode lives on the control card). The legend now has only Comfort, Normal and Eco, and the card is just the week and "Modifica orari".
+
 ## 2026-12-23 — v1.19.0
 
 ### Added
