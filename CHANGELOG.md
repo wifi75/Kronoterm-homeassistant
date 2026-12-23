@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-23 — v1.22.2
+
+### Changed
+- System card: flow ("Linea di mand.") and return ("Linea di rito.") temperature now use the Cloud sensors `hp_outlet_temperature` / `hp_inlet_temperature` (the card was looking only for names that exist on Modbus), the circuit flow temperature also tries `loop_1_inlet_temp`, and the tank tile also appears when only its set-temperature sensor exists.
+- Control card: the "Impostata calcolata" value and its level marker take the colour of the level in use (Comfort orange, Eco green, Normal blue).
+- Control and system cards: new colourful icons for the floor (heat waves, red to yellow gradient) and for hot water (faucet, blue gradient; in the system card the drop keeps animating while the water is being heated).
+- System card: the top banner is closer to the portal: text without the colon ("Pompa in funzione produzione acqua calda sanitaria") and flow / return / pressure shown in one row, each with its round marker (red up, blue down, grey gauge).
+
 ## 2026-12-23 — v1.22.1
 
 ### Changed

@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.22.1";
+const CARD_VERSION = "1.22.2";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -497,11 +497,11 @@ h2{margin:0;font-size:15px;font-weight:600;letter-spacing:.02em;color:#e5e7eb}
 .val small{font-size:12px;vertical-align:top;margin-left:2px}
 .pair .val{font-size:20px;padding:2px 8px}
 .ico svg{width:30px;height:30px}
-.calc{display:flex;align-items:center;gap:6px;color:#38bdf8;font-size:26px;font-weight:300;min-height:56px}
-.calc .lv{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;border:2px solid #38bdf8;color:#38bdf8}
+.calc{display:flex;align-items:center;gap:6px;color:var(--lvc,#38bdf8);font-size:26px;font-weight:300;min-height:56px}
+.calc .lv{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:7px;border:2px solid var(--lvc,#38bdf8);color:var(--lvc,#38bdf8)}
 .calc .lv svg{width:14px;height:14px}
 .calc small{font-size:12px}
-.calc .lv .n{font:800 13px system-ui;color:#38bdf8}
+.calc .lv .n{font:800 13px system-ui;color:var(--lvc,#38bdf8)}
 .seg3{display:flex;border:1px solid #2b3139;border-radius:10px;overflow:hidden;width:100%}
 .seg3 button{flex:1;min-height:38px;border:0;background:#14171c;color:#d1d5db;font-size:14px;font-weight:600;cursor:pointer}
 .seg3 button+button{border-left:1px solid #2b3139}
@@ -511,8 +511,16 @@ h2{margin:0;font-size:15px;font-weight:600;letter-spacing:.02em;color:#e5e7eb}
 
 const UP = '<svg viewBox="0 0 22 14" aria-hidden="true"><path d="M2 12L11 2l9 10z" fill="currentColor"/></svg>';
 const DOWN = '<svg viewBox="0 0 22 14" aria-hidden="true"><path d="M2 2l9 10 9-10z" fill="currentColor"/></svg>';
-const HOUSE = '<svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><path d="M6 24L24 8l18 16" fill="none" stroke="#3b82f6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 22v18h24V22" fill="#e5e7eb" stroke="#e5e7eb" stroke-width="2"/><rect x="30" y="28" width="14" height="14" rx="2" fill="#111418" stroke="#e5e7eb" stroke-width="2"/><text x="37" y="39.5" text-anchor="middle" font-size="12" font-weight="800" fill="#fff" font-family="system-ui">1</text></svg>';
-const TAP = '<svg viewBox="0 0 48 48" width="34" height="34" aria-hidden="true"><path d="M12 40V20c0-7 5-12 12-12h10v8H26c-3 0-5 2-5 5v19z" fill="#d1d5db"/><path d="M38 28c-3 4-5 6-5 9a5 5 0 0 0 10 0c0-3-2-5-5-9z" fill="#38bdf8"/></svg>';
+/* Icone colorate (forme Material Design Icons, licenza Apache 2.0). Ogni istanza ha un id di gradiente proprio. */
+let _gid = 0;
+function houseIcon(size) {
+  const id = `kg${++_gid}`;
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#ef4444"/><stop offset=".55" stop-color="#f97316"/><stop offset="1" stop-color="#fbbf24"/></linearGradient></defs><path fill="url(#${id})" d="M8.5 4.5L5.4 9.5L8.5 14.7L5.2 20.5L3.4 19.6L6.1 14.7L3 9.5L6.7 3.6L8.5 4.5M14.7 4.4L11.6 9.5L14.7 14.5L11.4 20.3L9.6 19.4L12.3 14.5L9.2 9.5L12.9 3.5L14.7 4.4M21 4.4L17.9 9.5L21 14.5L17.7 20.3L15.9 19.4L18.6 14.5L15.5 9.5L19.2 3.5L21 4.4"/></svg>`;
+}
+function faucetIcon(size, dropClass) {
+  const id = `kg${++_gid}`;
+  return `<svg viewBox="0 0 24 24" width="${size}" height="${size}" aria-hidden="true"><defs><linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#2563eb"/></linearGradient></defs><path fill="url(#${id})" d="M19 14V16H16V14.28L19 14M19 13C19 11.9 18 11 16.8 11H10V10H5V21H10V13.91L19 13M5 9H10V7L15.36 5.21C15.74 5.09 16 4.73 16 4.33C16 3.68 15.36 3.23 14.75 3.45L5 7V9Z"/><path class="${dropClass || ""}" d="M17.5 15.2c-.9 1.2-1.5 1.8-1.5 2.7a1.5 1.5 0 0 0 3 0c0-.9-.6-1.5-1.5-2.7z" fill="#38bdf8" stroke="#0ea5e9" stroke-width=".4"/></svg>`;
+}
 
 function clampStep(v, min, max, step) {
   const dec = (String(step).split(".")[1] || "").length;
@@ -635,12 +643,12 @@ KronotermControlCard.prototype._render = function () {
   const sign = (v) => `${v > 0 ? "+" : ""}${nf(v)}<small>°C</small>`;
   const mk = (cmode, label) => `<button data-act="mode:${cmode}" aria-pressed="${cm === cmode}">${label}</button>`;
   this._card.innerHTML = `<h2>${esc(this._title())}</h2><div class="grid">
-<div class="tile"><span class="ico">${E.dhw ? TAP : HOUSE}</span>${stepper("temp", temp, deg, "temperatura impostata")}<div class="cap">Temperatura impostata</div></div>
+<div class="tile"><span class="ico">${E.dhw ? faucetIcon(34) : houseIcon(34)}</span>${stepper("temp", temp, deg, "temperatura impostata")}<div class="cap">Temperatura impostata</div></div>
 <div class="tile"><div class="pair">
 <div><span style="color:#f97316">${ICONS.comfort.replace(/width="\d+"/, 'width="26"').replace(/height="\d+"/, 'height="26"')}</span>${stepper("comfort", cmf, sign, "scostamento Comfort")}<div class="cap">Scostamento COMFORT</div></div>
 <div><span style="color:#22c55e">${ICONS.eco.replace(/width="\d+"/, 'width="26"').replace(/height="\d+"/, 'height="26"')}</span>${stepper("eco", eco, sign, "scostamento ECO")}<div class="cap">Scostamento ECO</div></div>
 </div></div>
-<div class="tile"><div class="calc">${calcOff ? "OFF" : `<span class="lv" title="Livello in uso: ${MODES[lvl].label}">${ICONS[lvl]}</span>${nf(calcRaw)}<small>°C</small>`}</div><div class="cap">Impostata calcolata</div></div>
+<div class="tile"><div class="calc" style="--lvc:${calcOff ? "#38bdf8" : ({ comfort: "#f97316", eco: "#22c55e" }[lvl] || "#38bdf8")}">${calcOff ? "OFF" : `<span class="lv" title="Livello in uso: ${MODES[lvl].label}">${ICONS[lvl]}</span>${nf(calcRaw)}<small>°C</small>`}</div><div class="cap">Impostata calcolata</div></div>
 <div class="tile"><div class="seg3" role="group" aria-label="Modo di operare del circuito">${mk("off", "OFF")}${mk("auto", "AUTO")}${mk("on", "ON")}</div><div class="cap">Modo del circuito</div></div>
 </div>`;
 };
@@ -667,15 +675,15 @@ const SYS_TEXT = {
 };
 
 function systemStatus(fn) {
-  if (SYS_TEXT[fn]) return { active: true, circuit: SYS_TEXT[fn][0], text: `Pompa in funzione: ${SYS_TEXT[fn][1]}` };
+  if (SYS_TEXT[fn]) return { active: true, circuit: SYS_TEXT[fn][0], text: `Pompa in funzione ${SYS_TEXT[fn][1]}` };
   if (fn === "remote_deactivation") return { active: false, circuit: "floor", text: "Pompa disattivata a distanza" };
   return { active: false, circuit: "floor", text: "Pompa in attesa" };
 }
 
 /* Rubinetto con goccia che cade: si anima solo quando l'acqua sanitaria è in produzione. */
 function tapIcon(active, label, size) {
-  const drop = active ? "#38bdf8" : IDLE;
-  return `<svg class="cicon" viewBox="0 0 48 48" width="${size}" height="${size}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><path d="M10 42V22c0-8 6-14 14-14h12v8H26c-3 0-6 3-6 6v20z" fill="${active ? "#e5e7eb" : IDLE}"/><path class="drip${active ? " on" : ""}" d="M36 24c-3 4-5 6-5 9a5 5 0 0 0 10 0c0-3-2-5-5-9z" fill="${drop}"/></svg>`;
+  const svg = faucetIcon(size, `drip${active ? " on" : ""}`);
+  return svg.replace("<svg ", `<svg class="cicon${active ? "" : " idle"}" role="img" aria-label="${esc(label)}" `).replace('aria-hidden="true">', `><title>${esc(label)}</title>`);
 }
 
 const SYS_STYLE = `
@@ -685,10 +693,12 @@ ha-card{background:#111418;color:#fff;padding:10px;display:flex;flex-direction:c
 h2{margin:0;font-size:15px;font-weight:600;color:#e5e7eb}
 .banner{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
 .btop{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
-.chips{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:#d1d5db}
-.chips span{display:flex;flex-direction:column;line-height:1.2}
-.chips small{font-size:10.5px;color:#9ca3af}
-.chips b{font-size:14px;color:#fff}
+.chips{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:#d1d5db}
+.chips span{display:flex;align-items:center;gap:6px}
+.chips em{display:flex;flex-direction:column;line-height:1.15;font-style:normal}
+.chips small{font-size:10px;color:#9ca3af}
+.chips b{font-size:13px;color:#fff}
+.dot{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:800;background:#0f1216}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
 .t{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:6px 6px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
 .t .nm{font-size:12px;color:#d1d5db;font-weight:600}
@@ -703,6 +713,7 @@ h2{margin:0;font-size:15px;font-weight:600;color:#e5e7eb}
 .t .cal{font-size:24px;font-weight:300;line-height:1.1;color:#38bdf8}
 .t .cal small{font-size:12px;vertical-align:top}
 .t .cal svg{width:12px;height:14px;margin-right:3px}
+.cicon.idle{filter:grayscale(1) opacity(.7)}
 .pump{color:#38bdf8}
 .pump.off{color:#4b5563}
 @keyframes drip{0%{transform:translateY(-6px);opacity:0}25%{opacity:1}100%{transform:translateY(8px);opacity:0}}
@@ -745,14 +756,16 @@ KronotermSystemCard.prototype._num = KronotermScheduleCard.prototype._num;
 KronotermSystemCard.prototype._statusEntity = KronotermScheduleCard.prototype._statusEntity;
 
 KronotermSystemCard.prototype._render = function () {
-  const f = (d, k) => this._find(d, k);
+  /* Cerca la prima entità esistente tra più nomi possibili (cloud e Modbus li chiamano in modo diverso). */
+  const f = (d, k) => { for (const key of Array.isArray(k) ? k : [k]) { const st = this._find(d, key); if (st) return st; } return null; };
   const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
   const val = (st) => this._num(st);
   const fnSt = this._statusEntity();
   const sys = systemStatus(fnSt ? fnSt.state : "standby");
   const bannerIcon = sys.circuit === "dhw" ? tapIcon(sys.active, sys.text, 36) : circuitIcon("floor", sys.active, sys.text);
-  const chip = (label, st, unit) => { const v = val(st); return v === null ? "" : `<span><small>${label}</small><b>${nf(v)} ${(st.attributes && st.attributes.unit_of_measurement) || unit}</b></span>`; };
-  const chips = chip("Linea di mand.", f("sensor", "supply_temperature"), "°C") + chip("Linea di rito.", f("sensor", "return_temperature"), "°C") + chip("Pressione del sistema", f("sensor", "heating_system_pressure"), "bar");
+  const dot = (color, glyph) => `<i class="dot" style="border-color:${color};color:${color}" aria-hidden="true">${glyph}</i>`;
+  const chip = (icon, label, st, unit) => { const v = val(st); return v === null ? "" : `<span>${icon}<em><small>${label}</small><b>${nf(v)} ${(st.attributes && st.attributes.unit_of_measurement) || unit}</b></em></span>`; };
+  const chips = chip(dot("#ef4444", "↑"), "Linea di mand.", f("sensor", ["supply_temperature", "hp_outlet_temperature"]), "°C") + chip(dot("#38bdf8", "↓"), "Linea di rito.", f("sensor", ["return_temperature", "hp_inlet_temperature"]), "°C") + chip(dot("#9ca3af", "◔"), "Pressione del sistema", f("sensor", "heating_system_pressure"), "bar");
 
   const tile = (name, icon, o) => {
     const cm = o.climate && o.climate.attributes ? circuitMode(o.climate.attributes.preset_mode) : null;
@@ -772,15 +785,16 @@ KronotermSystemCard.prototype._render = function () {
   const dhwCl = f("climate", "dhw_temperature");
   const resCl = f("climate", "reservoir_temperature");
   const tiles = [];
-  if (this._config.show_reservoir !== false && resCl) {
-    tiles.push(tile("Serbatoio", TANK, { climate: resCl, calc: f("sensor", "reservoir_current_setpoint"), actual: this._num({ state: resCl.attributes.current_temperature }) }));
+  const resCalc = f("sensor", "reservoir_current_setpoint");
+  if (this._config.show_reservoir !== false && (resCl || resCalc)) {
+    tiles.push(tile("Serbatoio", TANK, { climate: resCl, calc: resCalc, actual: resCl ? this._num({ state: resCl.attributes.current_temperature }) : null }));
   }
   if (floorCl) {
-    tiles.push(tile("Risc. pavimento", HOUSE.replace('width="34" height="34"', 'width="40" height="40"'), {
+    tiles.push(tile("Risc. pavimento", houseIcon(40), {
       climate: floorCl, sched: f("sensor", "schedule_floor"),
       calc: f("sensor", "loop_1_room_current_setpoint") || f("sensor", "loop_1_current_setpoint"),
       actual: this._num({ state: floorCl.attributes.current_temperature }),
-      side: val(f("sensor", "loop_1_inlet_temperature")), pump: isOn(f("binary_sensor", "circulation_loop_1")),
+      side: val(f("sensor", ["loop_1_inlet_temperature", "loop_1_inlet_temp"])), pump: isOn(f("binary_sensor", "circulation_loop_1")),
     }));
   }
   if (dhwCl) {
