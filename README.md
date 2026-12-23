@@ -71,6 +71,8 @@ After installing or updating, **restart Home Assistant** and reload the browser 
 
 **Floor heating (Riscaldamento a pavimento):**
 
+![Schedule card - floor heating](docs/images/schedule-floor.png)
+
 ```yaml
 type: custom:kronoterm-schedule-card
 circuit: floor
@@ -80,12 +82,18 @@ title: Orari riscaldamento a pavimento
 
 **Domestic hot water (Acqua calda sanitaria):**
 
+![Schedule card - hot water](docs/images/schedule-dhw.png)
+
 ```yaml
 type: custom:kronoterm-schedule-card
 circuit: dhw
 entity: sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria
 title: Orari acqua calda sanitaria
 ```
+
+The **Modifica orari** button opens the guided editing window:
+
+<img src="docs/images/schedule-edit.png" alt="Schedule editing window" width="320">
 
 The legend shows the real temperature of each level (Normal = the set value; Comfort and Eco = Normal plus their offsets), found automatically from the heat pump entities. If something is missing, point the card to the entities with `normal_entity`, `comfort_offset_entity`, `eco_offset_entity` and `temperature_entity`.
 
@@ -101,10 +109,18 @@ After a restart the schedules are read from the portal in the background (about 
 
 Two more cards reproduce the portal page of each circuit: set temperature (up/down), Comfort and ECO offsets, the calculated set temperature, and the circuit mode **OFF / AUTO / ON**.
 
+**Floor heating:**
+
+![Control card - floor heating](docs/images/control-floor.png)
+
 ```yaml
 type: custom:kronoterm-control-card
 circuit: floor
 ```
+
+**Domestic hot water:**
+
+![Control card - hot water](docs/images/control-dhw.png)
 
 ```yaml
 type: custom:kronoterm-control-card
