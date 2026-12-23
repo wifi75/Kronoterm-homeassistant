@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.17.0
+
+### Changed
+- Schedule card: removed the "Adesso: Normal" badge; the level in force now blinks in the legend (with an outline, still visible with "reduce motion"). The measured value is now a clear line under the title: "Temperatura ambiente" (floor) or "Temperatura dell'acqua" (hot water). The legend is on a single row of four (Comfort, Normal, Eco, Spento).
+
 ## 2026-12-23 — v1.16.0
 
 ### Changed

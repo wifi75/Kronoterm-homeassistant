@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.16.0";
+const CARD_VERSION = "1.17.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -158,16 +158,18 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 .status b{font-size:16px}
 .status span{font-size:13px;color:var(--primary-text-color)}
 .status span.fn{font-size:12px;color:var(--secondary-text-color)}
-.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px 12px;padding:8px 10px;border-radius:12px;background:var(--secondary-background-color,#f3f4f6)}
-.legend>span{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--primary-text-color)}
-.lt{display:flex;flex-direction:column;line-height:1.15}
+.legend{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px;padding:8px 6px;border-radius:12px;background:var(--secondary-background-color,#f3f4f6)}
+.legend>span{display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:600;color:var(--primary-text-color);min-width:0}
+.lt{display:flex;flex-direction:column;line-height:1.15;min-width:0}
 .lt small{font-size:11px;font-weight:600;color:var(--secondary-text-color)}
-.nowrow{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px}
-.tmp{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
-.tmp small{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--secondary-text-color)}
-.tmp b{font-size:24px;font-weight:700;color:var(--primary-text-color)}
-.legend i{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;color:#fff;font-style:normal}
+.tt{min-width:0}
+.sub{font-size:13px;color:var(--secondary-text-color);margin-top:2px}
+.sub b{font-size:15px;color:var(--primary-text-color)}
+.legend i{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;color:#fff;font-style:normal}
 .legend i .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
+@keyframes blink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(37,99,235,.0)}50%{opacity:.35;box-shadow:0 0 0 4px rgba(37,99,235,.25)}}
+.legend .cur i{animation:blink 1.4s ease-in-out infinite;outline:2px solid var(--primary-text-color);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){.legend .cur i{animation:none}}
 .week{display:flex;flex-direction:column;gap:3px}
 .axisrow,.wrow{display:grid;grid-template-columns:48px 1fr;gap:8px;align-items:center}
 .axis{position:relative;height:14px;font-size:11px;color:var(--secondary-text-color)}
@@ -316,7 +318,6 @@ class KronotermScheduleCard extends BaseElement {
     const unavailable = st.state === "unavailable" || st.state === "unknown" || !week;
     const mode = MODES[st.state] ? st.state : null;
     const T = this._temps();
-    const badge = unavailable || !mode ? `<span class="pill big" style="background:#4b5563">Non disponibile</span>` : pill(mode, "Adesso: " + MODES[mode].label, true);
     const fnState = this._statusEntity();
     let icon = "";
     if (fnState) {
@@ -325,8 +326,9 @@ class KronotermScheduleCard extends BaseElement {
     } else {
       icon = circuitIcon(this._config.circuit, false, "Stato del circuito non disponibile");
     }
-    const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m === "off" ? "<small>disattivato</small>" : T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
-    const temps = T.actual !== null ? `<div class="tmp"><small>Misurata</small><b>${fmtTemp(T.actual)}</b></div>` : "";
+    const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span class="${m === mode ? "cur" : ""}"${m === mode ? ' title="Livello attivo adesso"' : ""}><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m !== "off" && T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
+    const what = this._config.circuit === "dhw" ? "Temperatura dell'acqua" : "Temperatura ambiente";
+    const sub = unavailable || !mode ? `<div class="sub">Non disponibile</div>` : T.actual !== null ? `<div class="sub">${what} <b>${fmtTemp(T.actual)}</b></div>` : "";
     const todayIdx = (new Date().getDay() + 6) % 7;
     const now = new Date().getHours() * 60 + new Date().getMinutes();
     let rows = "";
@@ -342,7 +344,7 @@ class KronotermScheduleCard extends BaseElement {
       }).join("");
       rows = `<div class="axisrow"><div></div><div class="axis" aria-hidden="true">${axis}</div></div>${lines}`;
     }
-    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<h2>${esc(this._title())}</h2></div></div><div class="nowrow">${badge}${temps}</div>${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
+    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<div class="tt"><h2>${esc(this._title())}</h2>${sub}</div></div></div>${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
   }
 
   /* ---------- finestra di modifica ---------- */
