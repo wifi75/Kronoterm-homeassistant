@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [Italiano](README.it.md) · **Deutsch** · [Slovenščina](README.sl.md)
 
-Die Integration enthält **fünf Karten**. Sie sind dem Kronoterm-Portal nachempfunden, sodass Sie alles an den gewohnten Stellen finden. Es muss nichts heruntergeladen und keine Ressource hinzugefügt werden: Die Karten werden zusammen mit der Integration installiert.
+Die Integration enthält **sechs Karten**. Sie sind dem Kronoterm-Portal nachempfunden, sodass Sie alles an den gewohnten Stellen finden. Es muss nichts heruntergeladen und keine Ressource hinzugefügt werden: Die Karten werden zusammen mit der Integration installiert.
 
 ## Vorbereitung
 
@@ -147,6 +147,29 @@ type: custom:kronoterm-shortcuts-card
 **Optionale Schlüssel:**
 
 - `title` - Titel der Karte
+
+## 6. Kompressorkarte
+
+Wie stark der Kompressor arbeitet und was er verbraucht, auf einen Blick:
+
+- grüner Punkt und **Kompressor läuft** (oder *steht*), mit der aktuellen Funktion
+- **Kompressorlast** in Prozent, mit Balken
+- **Momentaner Verbrauch** (elektrisch), **Heizleistung** (erzeugte Wärme) und **momentaner COP**
+- Ein- und Austrittstemperatur des Kompressors, Betriebsstunden und Starts in den letzten 24 Stunden
+
+> **Woher der Verbrauch kommt.** Bei der Cloud-Verbindung misst die Pumpe keine Watt: die Integration berechnet sie als *Heizleistung ÷ COP*. Das ist eine Schätzung, kein Zählerwert. Der Kompressor hat keinen Ein/Aus-Sensor: die Karte betrachtet ihn als laufend, wenn die Last über 0 % liegt. Fehlende Daten Ihrer Anlage werden nicht angezeigt.
+
+![Kompressorkarte](../images/compressor.png)
+
+```yaml
+type: custom:kronoterm-compressor-card
+```
+
+**Optionale Schlüssel:**
+
+- `title` - Titel der Karte
+- `status_entity` - Sensor *Aktuelle Funktion* (falls die laufende Funktion nicht erscheint)
+- `power_entity` - Ihr eigener Leistungssensor (Zähler oder Messsteckdose): hat Vorrang vor dem berechneten Verbrauch
 
 ## Wenn etwas nicht erscheint
 

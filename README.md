@@ -48,7 +48,7 @@ A maintained fork by **Tiziano Cassone** ([@wifi75](https://github.com/wifi75)) 
 
 The weekly schedules you see in the Kronoterm portal (page **Orari**) are available in Home Assistant for **floor heating** and **domestic hot water**. They work with the **Cloud API** only: Modbus has no registers for time slots.
 
-> **Full guide to all five cards, with screenshots, YAML and options:** [English](docs/cards/README.en.md) · [Italiano](docs/cards/README.it.md) · [Deutsch](docs/cards/README.de.md) · [Slovenščina](docs/cards/README.sl.md)
+> **Full guide to all six cards, with screenshots, YAML and options:** [English](docs/cards/README.en.md) · [Italiano](docs/cards/README.it.md) · [Deutsch](docs/cards/README.de.md) · [Slovenščina](docs/cards/README.sl.md)
 
 What you get:
 
@@ -147,6 +147,15 @@ type: custom:kronoterm-system-card
 
 ```yaml
 type: custom:kronoterm-shortcuts-card
+```
+
+**Compressor** - load, instant consumption, heat output and COP, with compressor temperatures, operating hours and starts. With the Cloud connection the consumption is an estimate (heat output / COP), not a meter reading.
+
+![Compressor card](docs/images/compressor.png)
+
+```yaml
+type: custom:kronoterm-compressor-card
+# power_entity: sensor.your_power_meter   (optional: a real electric power sensor)
 ```
 
 ### Use the current level in automations

@@ -2,7 +2,7 @@
 
 [English](README.en.md) · **Italiano** · [Deutsch](README.de.md) · [Slovenščina](README.sl.md)
 
-L'integrazione include **cinque schede**. Sono fatte come il portale Kronoterm, così trovi le stesse cose negli stessi posti. Non devi scaricare niente né aggiungere risorse: si installano insieme all'integrazione.
+L'integrazione include **sei schede**. Sono fatte come il portale Kronoterm, così trovi le stesse cose negli stessi posti. Non devi scaricare niente né aggiungere risorse: si installano insieme all'integrazione.
 
 ## Prima di iniziare
 
@@ -147,6 +147,29 @@ type: custom:kronoterm-shortcuts-card
 **Chiavi facoltative:**
 
 - `title` - titolo della scheda
+
+## 6. Scheda compressore
+
+Quanto lavora il compressore e quanto consuma, in un colpo d'occhio:
+
+- pallina verde e scritta **Compressore in funzione** (o *fermo*), con la funzione in corso
+- **Carico del compressore** in percentuale, con barra
+- **Consumo istantaneo** (elettrico), **potenza resa** (calore prodotto) e **COP istantaneo**
+- temperature di ingresso e uscita del compressore, ore di funzionamento e avvii nelle ultime 24 ore
+
+> **Da dove arriva il consumo.** Con la connessione Cloud la pompa non misura i watt: l'integrazione li calcola come *potenza resa ÷ COP*. È una stima, non il valore di un contatore. Il compressore non ha un sensore acceso/spento: la scheda lo considera acceso quando il carico è sopra 0 %. I dati che mancano nel tuo impianto non vengono mostrati.
+
+![Scheda compressore](../images/compressor.png)
+
+```yaml
+type: custom:kronoterm-compressor-card
+```
+
+**Chiavi facoltative:**
+
+- `title` - titolo della scheda
+- `status_entity` - sensore *Funzione della pompa adesso* (se la funzione in corso non compare)
+- `power_entity` - tuo sensore di potenza elettrica (contatore o presa misuratrice): ha la precedenza sul consumo calcolato
 
 ## Se qualcosa non compare
 

@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.23.0";
+const CARD_VERSION = "1.24.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -837,6 +837,134 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-syst
 }
 
 
+/* ---------- scheda compressore: carico, consumo istantaneo, potenza resa, COP ---------- */
+
+/* Potenza in W o kW -> testo leggibile: sotto 1 kW in watt, sopra in kW. */
+function fmtPower(v, unit) {
+  if (v === null || v === undefined || !Number.isFinite(v)) return null;
+  const w = String(unit || "W").toLowerCase() === "kw" ? v * 1000 : v;
+  if (Math.abs(w) < 1000) return { n: String(Math.round(w)), u: "W" };
+  return { n: (w / 1000).toFixed(2).replace(".", ","), u: "kW" };
+}
+
+/* Il compressore non ha un sensore acceso/spento: è acceso se il carico è sopra 0 %. */
+function compressorStatus(load, fn) {
+  if (load === null || load === undefined || !Number.isFinite(load)) return { known: false, on: false, text: "Compressore: stato non disponibile", fn: "" };
+  if (load > 0) return { known: true, on: true, text: "Compressore in funzione", fn: SYS_TEXT[fn] ? SYS_TEXT[fn][1] : "" };
+  return { known: true, on: false, text: "Compressore fermo", fn: "" };
+}
+
+const CMP_STYLE = `
+:host{display:block}
+*{box-sizing:border-box}
+ha-card{background:#111418;color:#fff;padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
+h2{margin:0;font-size:15px;font-weight:600;color:#e5e7eb}
+.box{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 10px}
+.btop{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:700}
+.btop small{display:block;font-size:12px;font-weight:400;color:#9ca3af}
+.led{flex:none;width:14px;height:14px;border-radius:50%;background:#4b5563}
+.led.on{background:#22c55e;box-shadow:0 0 10px #22c55e}
+.row{display:flex;flex-wrap:wrap;justify-content:space-around;gap:6px 12px;margin-top:8px;font-size:11px;color:#9ca3af;text-align:center}
+.row b{display:block;font-size:14px;color:#e5e7eb;font-weight:600}
+.row.solo{margin-top:0}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.t{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 8px 10px;text-align:center}
+.t h4{margin:0 0 4px;font-size:13px;font-weight:600;color:#d1d5db}
+.t .v{font-size:32px;font-weight:300;line-height:1.15}
+.t .v small{font-size:14px;color:#9ca3af;margin-left:3px}
+.t .lab{font-size:10px;color:#6b7280;margin-top:2px}
+.blue{color:#38bdf8}.or{color:#f97316}
+.bar{height:9px;border-radius:6px;background:#2b3139;margin:8px 4px 0;overflow:hidden}
+.bar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#f97316)}
+.warn{font-size:13px;color:#9ca3af}
+@media (prefers-reduced-motion:no-preference){.led.on{animation:ledp 2s ease-in-out infinite}}
+@keyframes ledp{50%{box-shadow:0 0 3px #22c55e}}
+`;
+
+class KronotermCompressorCard extends BaseElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+  }
+
+  static getStubConfig() { return {}; }
+
+  setConfig(config) {
+    this._config = config || {};
+    this.shadowRoot.innerHTML = `<style>${CMP_STYLE}</style><ha-card></ha-card>`;
+    this._card = this.shadowRoot.querySelector("ha-card");
+    if (this._hass) this._render();
+  }
+
+  getCardSize() { return 4; }
+
+  set hass(h) { this._hass = h; if (this._config) this._render(); }
+}
+KronotermCompressorCard.prototype._find = KronotermScheduleCard.prototype._find;
+KronotermCompressorCard.prototype._num = KronotermScheduleCard.prototype._num;
+KronotermCompressorCard.prototype._statusEntity = KronotermScheduleCard.prototype._statusEntity;
+
+KronotermCompressorCard.prototype._render = function () {
+  const f = (k) => { for (const key of Array.isArray(k) ? k : [k]) { const st = this._find("sensor", key); if (st) return st; } return null; };
+  const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
+  const unitOf = (st, d) => (st && st.attributes && st.attributes.unit_of_measurement) || d;
+  const loadSt = f("hp_load");
+  const load = this._num(loadSt);
+  const fnSt = this._statusEntity();
+  const st = compressorStatus(load, fnSt ? fnSt.state : "");
+
+  const capSt = f("current_heating_cooling_capacity");
+  const cap = this._num(capSt);
+  const copSt = f("cop_value");
+  let cop = this._num(copSt);
+  /* Consumo: il sensore della pompa; se manca lo ricavo da potenza resa / COP. Nel cloud il sensore è già calcolato così dall'integrazione. */
+  const pwSt = (this._config.power_entity && this._hass.states[this._config.power_entity]) || f(["current_heating_cooling_power", "calculated_power_capacity_cop"]);
+  let pw = this._num(pwSt);
+  let pwUnit = unitOf(pwSt, "W");
+  if (pw === null && cap !== null && cop !== null) {
+    pw = cop > 0 ? (String(unitOf(capSt, "W")).toLowerCase() === "kw" ? cap * 1000 : cap) / cop : 0;
+    pwUnit = "W";
+  }
+  if (cop === null && cap !== null && pw !== null && pw > 0) {
+    const capW = String(unitOf(capSt, "W")).toLowerCase() === "kw" ? cap * 1000 : cap;
+    const pwW = String(pwUnit).toLowerCase() === "kw" ? pw * 1000 : pw;
+    cop = capW / pwW;
+  }
+  const pwT = fmtPower(pw, pwUnit);
+  const capT = fmtPower(cap, unitOf(capSt, "W"));
+
+  const small = (label, v, unit) => (v === null ? "" : `<div>${label}<b>${nf(v)}${unit ? " " + unit : ""}</b></div>`);
+  const tIn = this._num(f("temperature_compressor_inlet"));
+  const tOut = this._num(f("temperature_compressor_outlet"));
+  const top = small("Temp. ingresso", tIn, "°C") + small("Temp. uscita", tOut, "°C");
+  const hrH = this._num(f("operating_hours_compressor_heating"));
+  const hrD = this._num(f("operating_hours_compressor_dhw"));
+  const act = this._num(f("compressor_activations_heating"));
+  const bottom = small("Ore comp. risc.", hrH, "h") + small("Ore comp. acs", hrD, "h") + small("Avvii (24 h)", act, "");
+
+  const tile = (name, body, lab) => `<div class="t"><h4>${name}</h4>${body}${lab ? `<div class="lab">${lab}</div>` : ""}</div>`;
+  const val = (x, cls) => (x ? `<div class="v ${cls || ""}">${x.n}<small>${x.u}</small></div>` : `<div class="v">N/A</div>`);
+  const tiles = [
+    tile("Carico compressore", load === null ? `<div class="v">N/A</div>` : `<div class="v blue">${nf(load)}<small>%</small></div><div class="bar"><i style="width:${Math.max(0, Math.min(100, load))}%"></i></div>`, ""),
+    tile("Consumo istantaneo", val(pwT, "or"), "potenza elettrica ora"),
+    tile("Potenza resa", val(capT), "calore prodotto ora"),
+    tile("COP istantaneo", cop === null ? `<div class="v">N/A</div>` : `<div class="v">${nf(cop)}</div>`, "resa ÷ consumo"),
+  ];
+  const any = loadSt || capSt || copSt || pwSt;
+  this._card.innerHTML = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}${any ? `<div class="box"><div class="btop"><i class="led${st.on ? " on" : ""}" aria-hidden="true"></i><div>${esc(st.text)}${st.fn ? `<small>${esc(st.fn)}</small>` : ""}</div></div>${top ? `<div class="row">${top}</div>` : ""}</div><div class="grid">${tiles.join("")}</div>${bottom ? `<div class="box"><div class="row solo">${bottom}</div></div>` : ""}` : `<div class="warn">Non trovo i sensori del compressore Kronoterm.</div>`}`;
+};
+
+if (typeof customElements !== "undefined" && !customElements.get("kronoterm-compressor-card")) {
+  customElements.define("kronoterm-compressor-card", KronotermCompressorCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "kronoterm-compressor-card",
+    name: "Kronoterm - compressore",
+    description: "Carico del compressore, consumo istantaneo, potenza resa e COP, con temperature, ore di funzionamento e avvii.",
+  });
+}
+
+
 /* ---------- scheda scorciatoie (come "Scorciatoie" del portale) ---------- */
 
 const SC_ICON = {
@@ -954,5 +1082,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-shor
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon, fmtPower, compressorStatus };
 }

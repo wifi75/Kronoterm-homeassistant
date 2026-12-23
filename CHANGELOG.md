@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.24.0
+
+### Added
+- New card `custom:kronoterm-compressor-card`: compressor load with bar, instant consumption, heat output, instant COP, compressor inlet/outlet temperature, operating hours and starts. Found automatically, no entities to write. With the Cloud connection the consumption is the integration's estimate (heat output / COP). Guides in four languages and screenshot included.
+
 ## 2026-12-23 — v1.23.0
 
 ### Changed

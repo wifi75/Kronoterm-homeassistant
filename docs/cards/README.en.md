@@ -2,7 +2,7 @@
 
 **English** · [Italiano](README.it.md) · [Deutsch](README.de.md) · [Slovenščina](README.sl.md)
 
-The integration ships **five cards**. They look like the Kronoterm portal, so you find the same things in the same places. Nothing to download and no resource to add: they are installed together with the integration.
+The integration ships **six cards**. They look like the Kronoterm portal, so you find the same things in the same places. Nothing to download and no resource to add: they are installed together with the integration.
 
 ## Before you start
 
@@ -147,6 +147,29 @@ type: custom:kronoterm-shortcuts-card
 **Optional keys:**
 
 - `title` - card title
+
+## 6. Compressor card
+
+How hard the compressor works and what it uses, at a glance:
+
+- a green dot and **Compressor running** (or *stopped*), with the current function
+- **Compressor load** in percent, with a bar
+- **Instant consumption** (electric), **heat output** and **instant COP**
+- compressor inlet and outlet temperature, operating hours and starts in the last 24 hours
+
+> **Where the consumption comes from.** With the Cloud connection the pump does not measure watts: the integration computes them as *heat output ÷ COP*. It is an estimate, not a meter reading. The compressor has no on/off sensor: the card treats it as running when the load is above 0 %. Data missing on your system is simply not shown.
+
+![Compressor card](../images/compressor.png)
+
+```yaml
+type: custom:kronoterm-compressor-card
+```
+
+**Optional keys:**
+
+- `title` - card title
+- `status_entity` - *Working function* sensor (if the current function does not show)
+- `power_entity` - your own electric power sensor (meter or smart plug): takes precedence over the calculated consumption
 
 ## If something does not show
 

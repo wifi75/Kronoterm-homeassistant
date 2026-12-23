@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [Italiano](README.it.md) · [Deutsch](README.de.md) · **Slovenščina**
 
-Integracija vključuje **pet kartic**. Zasnovane so po vzoru portala Kronoterm, zato vse najdete na znanih mestih. Ničesar ni treba prenesti ali dodati kot vir: kartice se namestijo skupaj z integracijo.
+Integracija vključuje **šest kartic**. Zasnovane so po vzoru portala Kronoterm, zato vse najdete na znanih mestih. Ničesar ni treba prenesti ali dodati kot vir: kartice se namestijo skupaj z integracijo.
 
 ## Pred začetkom
 
@@ -147,6 +147,29 @@ type: custom:kronoterm-shortcuts-card
 **Neobvezni ključi:**
 
 - `title` - naslov kartice
+
+## 6. Kartica kompresorja
+
+Kako močno dela kompresor in koliko porabi, na prvi pogled:
+
+- zelena pika in **Kompresor deluje** (ali *stoji*), s trenutno funkcijo
+- **Obremenitev kompresorja** v odstotkih, s trakom
+- **Trenutna poraba** (električna), **oddana moč** (proizvedena toplota) in **trenutni COP**
+- vstopna in izstopna temperatura kompresorja, obratovalne ure in zagoni v zadnjih 24 urah
+
+> **Od kod poraba.** Pri povezavi Cloud toplotna črpalka ne meri vatov: integracija jih izračuna kot *oddana moč ÷ COP*. To je ocena, ne vrednost merilnika. Kompresor nima senzorja vklop/izklop: kartica ga šteje za delujočega, ko je obremenitev nad 0 %. Podatki, ki jih vaš sistem nima, se ne prikažejo.
+
+![Kartica kompresorja](../images/compressor.png)
+
+```yaml
+type: custom:kronoterm-compressor-card
+```
+
+**Neobvezni ključi:**
+
+- `title` - naslov kartice
+- `status_entity` - senzor *Trenutna funkcija* (če se trenutna funkcija ne prikaže)
+- `power_entity` - vaš senzor električne moči (merilnik ali pametna vtičnica): ima prednost pred izračunano porabo
 
 ## Če se kaj ne prikaže
 

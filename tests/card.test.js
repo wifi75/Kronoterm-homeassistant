@@ -139,3 +139,18 @@ test("systemStatus descrive cosa sta facendo la pompa", () => {
   assert.equal(L.systemStatus("standby").active, false);
   assert.match(L.systemStatus("sconosciuto").text, /attesa/);
 });
+
+test("fmtPower usa watt sotto 1 kW e kW sopra, accetta anche kW", () => {
+  assert.deepEqual(L.fmtPower(820, "W"), { n: "820", u: "W" });
+  assert.deepEqual(L.fmtPower(1340, "W"), { n: "1,34", u: "kW" });
+  assert.deepEqual(L.fmtPower(5.6, "kW"), { n: "5,60", u: "kW" });
+  assert.equal(L.fmtPower(null, "W"), null);
+});
+
+test("compressorStatus: acceso se il carico è sopra 0, sconosciuto se manca", () => {
+  assert.equal(L.compressorStatus(62, "dhw").on, true);
+  assert.match(L.compressorStatus(62, "dhw").fn, /acqua calda/);
+  assert.equal(L.compressorStatus(0, "dhw").on, false);
+  assert.match(L.compressorStatus(0, "dhw").text, /fermo/);
+  assert.equal(L.compressorStatus(null, "dhw").known, false);
+});
