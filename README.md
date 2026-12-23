@@ -48,10 +48,12 @@ A maintained fork by **Tiziano Cassone** ([@wifi75](https://github.com/wifi75)) 
 
 The weekly schedules you see in the Kronoterm portal (page **Orari**) are available in Home Assistant for **floor heating** and **domestic hot water**. They work with the **Cloud API** only: Modbus has no registers for time slots.
 
+> **Full guide to all five cards, with screenshots, YAML and options:** [English](docs/cards/README.en.md) · [Italiano](docs/cards/README.it.md) · [Deutsch](docs/cards/README.de.md) · [Slovenščina](docs/cards/README.sl.md)
+
 What you get:
 
 - one sensor per circuit (`Orario riscaldamento pavimento`, `Orario acqua calda sanitaria`) whose state is the level active right now: `off`, `normal`, `eco` or `comfort`; the attribute `schedule` holds the whole week;
-- a **graphical card** shipped with the integration (nothing to download, no resource to add): current level, *what the heat pump is doing right now*, legend, a 24-hour bar for every day and a guided **Modifica orari** window;
+- **graphical cards** shipped with the integration (nothing to download, no resource to add): schedules, controls, system overview and shortcuts, modelled on the Kronoterm portal;
 - the service `kronoterm.set_schedule`, which **replaces the whole schedule of the chosen days**.
 
 | Level | Meaning |

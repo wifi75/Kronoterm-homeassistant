@@ -1,0 +1,161 @@
+# Kronoterm cards for Home Assistant
+
+**English** · [Italiano](README.it.md) · [Deutsch](README.de.md) · [Slovenščina](README.sl.md)
+
+The integration ships **five cards**. They look like the Kronoterm portal, so you find the same things in the same places. Nothing to download and no resource to add: they are installed together with the integration.
+
+## Before you start
+
+1. Update the integration to the latest version in HACS.
+2. **Restart Home Assistant.**
+3. Reload the browser page with **Ctrl+F5** (otherwise the browser may keep showing the old card).
+4. Edit the dashboard, **Add card → Manual** and paste the YAML of the card you want.
+
+> Schedules work with the **Cloud API** only (Modbus has no registers for time slots). The other cards work with both connections.
+
+The entities (temperatures, offsets, modes, switches) are **found automatically**. Every card also accepts optional keys to point at a specific entity if the automatic search fails.
+
+## 1. Schedule card (floor heating and hot water)
+
+Shows the weekly schedule of one circuit and lets you change it.
+
+- **Title row:** animated icon + temperatures. The icon moves only while that circuit is working (floor: rising heat; hot water: rising steam). Grey and still otherwise.
+- **Measured and calculated temperature:** e.g. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: the temperature measured now and the temperature the heat pump is aiming at right now (OFF in a pause).
+- **Legend:** Comfort, Normal and Eco with their **real temperature** (Normal = the set value; Comfort/Eco = Normal plus the offset). The level in use right now blinks.
+- **Seven 24-hour bars**, one per day, with today highlighted and a marker at the current time.
+- **Modifica orari** button: opens the guided editing window.
+
+**Floor heating**
+
+![Floor heating schedule card](../images/schedule-floor.png)
+
+```yaml
+type: custom:kronoterm-schedule-card
+circuit: floor
+entity: sensor.pompa_di_calore_kronoterm_orario_riscaldamento_pavimento
+title: Orari riscaldamento a pavimento
+```
+
+**Hot water**
+
+![Hot water schedule card](../images/schedule-dhw.png)
+
+```yaml
+type: custom:kronoterm-schedule-card
+circuit: dhw
+entity: sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria
+title: Orari acqua calda sanitaria
+```
+
+**Optional keys:**
+
+- `title` - card title
+- `status_entity` - sensor *Funzione della pompa adesso* (for the animated icon)
+- `normal_entity` - climate entity of the circuit (set temperature)
+- `comfort_offset_entity` - Comfort offset entity
+- `eco_offset_entity` - Eco offset entity
+- `temperature_entity` - measured temperature entity
+
+## 2. Editing window
+
+Opened by **Modifica orari**. Steps: choose the days (quick buttons *Lun–Ven*, *Sab–Dom*, *Tutti*), set up to 3 time slots (from, to, level with its temperature), check the preview and press **Salva su Kronoterm**.
+
+<img src="../images/schedule-edit.png" alt="Editing window" width="320">
+
+- What you save **replaces the whole schedule of the chosen days**; times not covered by a slot stay **off**.
+- 15-minute steps; the portal allows a maximum number of changes per day: the card refuses anything the portal would not accept before sending it.
+- End time *00:00* means midnight (24:00).
+
+## 3. Control card (like the portal *Base* page)
+
+One card per circuit, same four tiles as the portal:
+
+- **Set temperature** with up/down arrows (0.5 °C floor, 1 °C hot water).
+- **Comfort and ECO offsets** with arrows.
+- **Calculated set temperature:** the value the pump is aiming at now, with the level in use (N, crown, leaf) or OFF.
+- **Mode OFF / AUTO / ON.**
+
+**What OFF / AUTO / ON mean**
+
+- **AUTO** - the circuit follows the schedules and applies the Comfort/ECO offsets to the set temperature.
+- **ON** - always on, at the set temperature (schedules ignored).
+- **OFF** - always off.
+
+Changes are sent about one second after your last tap (so many taps send one command). Switching to OFF asks for confirmation.
+
+**Floor heating**
+
+![Floor heating control card](../images/control-floor.png)
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: floor
+```
+
+**Hot water**
+
+![Hot water control card](../images/control-dhw.png)
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: dhw
+```
+
+**Optional keys:**
+
+- `title` - card title
+- `normal_entity` - climate entity of the circuit
+- `comfort_offset_entity` - Comfort offset (number)
+- `eco_offset_entity` - Eco offset (number)
+- `current_setpoint_entity` - calculated set temperature sensor
+- `schedule_entity` - schedule sensor (to know the level in use)
+
+## 4. System card (like the portal *Controllo del sistema*)
+
+- **Banner:** what the pump is doing, with an animated icon: tap with a **falling drop** for hot water, floor with rising heat for heating. Plus flow temperature, return temperature and system pressure.
+- **Tiles** (tank, floor heating, hot water): mode, level in use, circulation pump (turns when running), measured and calculated temperature. Floor heating also shows the circuit flow temperature. The tank shows *N/A* when it has no measured temperature, like the portal.
+
+![System card](../images/system.png)
+
+```yaml
+type: custom:kronoterm-system-card
+```
+
+**Optional keys:**
+
+- `title` - card title
+- `show_reservoir` - `false` hides the tank tile
+- `status_entity` - sensor *Funzione della pompa adesso*
+
+## 5. Shortcuts card (like the portal *Scorciatoie*)
+
+Round buttons, blue when active. A button appears **only if the matching entity exists** on your system:
+
+- Heat pump on/off (asks before switching off)
+- Antilegionella
+- Fast hot water heating
+- Hot water circulation
+- Holiday mode
+- Additional source and reserve source
+- Heating / OFF / cooling regime (if the selector exists)
+
+![Shortcuts card](../images/shortcuts.png)
+
+```yaml
+type: custom:kronoterm-shortcuts-card
+```
+
+**Optional keys:**
+
+- `title` - card title
+
+## If something does not show
+
+- Old look or missing card: update in HACS, restart Home Assistant, **Ctrl+F5**.
+- The animated icon stays grey: add `status_entity: sensor.…` pointing to the sensor *Funzione della pompa adesso*.
+- A temperature is missing: add the matching `*_entity` key (see optional keys).
+- A shortcut button is missing: your system does not expose that entity (for example holiday mode exists only on hot-water-only systems).
+
+## Service for automations
+
+The schedule can also be written from automations with the service `kronoterm.set_schedule` (see the main README for examples).

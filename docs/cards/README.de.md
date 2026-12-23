@@ -1,0 +1,161 @@
+# Kronoterm-Karten für Home Assistant
+
+[English](README.en.md) · [Italiano](README.it.md) · **Deutsch** · [Slovenščina](README.sl.md)
+
+Die Integration enthält **fünf Karten**. Sie sind dem Kronoterm-Portal nachempfunden, sodass Sie alles an den gewohnten Stellen finden. Es muss nichts heruntergeladen und keine Ressource hinzugefügt werden: Die Karten werden zusammen mit der Integration installiert.
+
+## Vorbereitung
+
+1. Aktualisieren Sie die Integration in HACS auf die neueste Version.
+2. **Home Assistant neu starten.**
+3. Browserseite mit **Strg+F5** neu laden (sonst zeigt der Browser evtl. noch die alte Karte).
+4. Dashboard bearbeiten, **Karte hinzufügen → Manuell** und den YAML-Code der gewünschten Karte einfügen.
+
+> Zeitpläne funktionieren **nur mit der Cloud-API** (Modbus hat keine Register für Zeitfenster). Die anderen Karten funktionieren mit beiden Verbindungen.
+
+Die Entitäten (Temperaturen, Offsets, Modi, Schalter) werden **automatisch gefunden**. Jede Karte akzeptiert außerdem optionale Schlüssel, um eine bestimmte Entität anzugeben, falls die automatische Suche nicht reicht.
+
+## 1. Zeitplan-Karte (Fußbodenheizung und Warmwasser)
+
+Zeigt den Wochenplan eines Kreises und erlaubt, ihn zu ändern.
+
+- **Titelzeile:** animiertes Symbol + Temperaturen. Das Symbol bewegt sich nur, solange dieser Kreis arbeitet (Fußboden: aufsteigende Wärme; Warmwasser: aufsteigender Dampf). Sonst grau und still.
+- **Gemessene und berechnete Temperatur:** z. B. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: die jetzt gemessene Temperatur und die Temperatur, die die Wärmepumpe gerade anstrebt (OFF in einer Pause).
+- **Legende:** Comfort, Normal und Eco mit ihrer **echten Temperatur** (Normal = eingestellter Wert; Comfort/Eco = Normal plus Offset). Die aktuell aktive Stufe blinkt.
+- **Sieben 24-Stunden-Balken**, einer pro Tag, heute hervorgehoben, mit Markierung der aktuellen Uhrzeit.
+- Schaltfläche **Modifica orari**: öffnet das geführte Bearbeitungsfenster.
+
+**Fußbodenheizung**
+
+![Zeitplan-Karte - Fußbodenheizung](../images/schedule-floor.png)
+
+```yaml
+type: custom:kronoterm-schedule-card
+circuit: floor
+entity: sensor.pompa_di_calore_kronoterm_orario_riscaldamento_pavimento
+title: Orari riscaldamento a pavimento
+```
+
+**Warmwasser**
+
+![Zeitplan-Karte - Warmwasser](../images/schedule-dhw.png)
+
+```yaml
+type: custom:kronoterm-schedule-card
+circuit: dhw
+entity: sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria
+title: Orari acqua calda sanitaria
+```
+
+**Optionale Schlüssel:**
+
+- `title` - Titel der Karte
+- `status_entity` - Sensor *Funzione della pompa adesso* (für das animierte Symbol)
+- `normal_entity` - Climate-Entität des Kreises (Solltemperatur)
+- `comfort_offset_entity` - Entität des Comfort-Offsets
+- `eco_offset_entity` - Entität des Eco-Offsets
+- `temperature_entity` - Entität der gemessenen Temperatur
+
+## 2. Bearbeitungsfenster
+
+Öffnet sich mit **Modifica orari**. Schritte: Tage wählen (Schnellwahl *Lun–Ven*, *Sab–Dom*, *Tutti*), bis zu 3 Zeitfenster festlegen (von, bis, Stufe mit Temperatur), Vorschau prüfen und **Salva su Kronoterm** drücken.
+
+<img src="../images/schedule-edit.png" alt="Bearbeitungsfenster" width="320">
+
+- Was Sie speichern, **ersetzt den gesamten Zeitplan der gewählten Tage**; nicht abgedeckte Zeiten bleiben **aus**.
+- 15-Minuten-Schritte; das Portal erlaubt nur eine maximale Zahl von Wechseln pro Tag: Die Karte lehnt vor dem Senden ab, was das Portal nicht akzeptieren würde.
+- Endzeit *00:00* bedeutet Mitternacht (24:00).
+
+## 3. Bedienkarte (wie die Seite *Base* des Portals)
+
+Eine Karte pro Kreis, mit denselben vier Feldern wie im Portal:
+
+- **Solltemperatur** mit Pfeilen auf/ab (0,5 °C Fußboden, 1 °C Warmwasser).
+- **Comfort- und ECO-Offsets** mit Pfeilen.
+- **Berechnete Solltemperatur:** der Wert, den die Pumpe jetzt anstrebt, mit der aktiven Stufe (N, Krone, Blatt) oder OFF.
+- **Modus OFF / AUTO / ON.**
+
+**Bedeutung von OFF / AUTO / ON**
+
+- **AUTO** - der Kreis folgt den Zeitplänen und wendet die Comfort-/ECO-Offsets auf die Solltemperatur an.
+- **ON** - immer an, mit der Solltemperatur (Zeitpläne werden ignoriert).
+- **OFF** - immer aus.
+
+Änderungen werden etwa eine Sekunde nach dem letzten Tippen gesendet (viele Tipper senden nur einen Befehl). Das Umschalten auf OFF fragt nach.
+
+**Fußbodenheizung**
+
+![Bedienkarte - Fußboden](../images/control-floor.png)
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: floor
+```
+
+**Warmwasser**
+
+![Bedienkarte - Warmwasser](../images/control-dhw.png)
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: dhw
+```
+
+**Optionale Schlüssel:**
+
+- `title` - Titel der Karte
+- `normal_entity` - Climate-Entität des Kreises
+- `comfort_offset_entity` - Comfort-Offset (number)
+- `eco_offset_entity` - Eco-Offset (number)
+- `current_setpoint_entity` - Sensor der berechneten Solltemperatur
+- `schedule_entity` - Zeitplan-Sensor (um die aktive Stufe zu kennen)
+
+## 4. Systemkarte (wie *Controllo del sistema* im Portal)
+
+- **Banner:** was die Pumpe gerade tut, mit animiertem Symbol: Wasserhahn mit **fallendem Tropfen** für Warmwasser, Fußboden mit aufsteigender Wärme für Heizen. Dazu Vorlauf-, Rücklauftemperatur und Systemdruck.
+- **Kacheln** (Speicher, Fußbodenheizung, Warmwasser): Modus, aktive Stufe, Umwälzpumpe (dreht sich im Betrieb), gemessene und berechnete Temperatur. Die Fußbodenheizung zeigt auch die Vorlauftemperatur des Kreises. Der Speicher zeigt *N/A*, wenn er keine gemessene Temperatur hat, wie das Portal.
+
+![Systemkarte](../images/system.png)
+
+```yaml
+type: custom:kronoterm-system-card
+```
+
+**Optionale Schlüssel:**
+
+- `title` - Titel der Karte
+- `show_reservoir` - `false` blendet den Speicher aus
+- `status_entity` - Sensor *Funzione della pompa adesso*
+
+## 5. Verknüpfungskarte (wie *Scorciatoie* im Portal)
+
+Runde Tasten, blau wenn aktiv. Eine Taste erscheint **nur, wenn die passende Entität** in Ihrem System existiert:
+
+- Wärmepumpe ein/aus (fragt vor dem Ausschalten)
+- Antilegionellen-Funktion
+- Schnelle Warmwasserbereitung
+- Warmwasser-Zirkulation
+- Urlaubsmodus
+- Zusatz- und Reservequelle
+- Regime Heizen / OFF / Kühlen (wenn die Auswahl existiert)
+
+![Verknüpfungskarte](../images/shortcuts.png)
+
+```yaml
+type: custom:kronoterm-shortcuts-card
+```
+
+**Optionale Schlüssel:**
+
+- `title` - Titel der Karte
+
+## Wenn etwas nicht erscheint
+
+- Altes Aussehen oder Karte fehlt: in HACS aktualisieren, Home Assistant neu starten, **Strg+F5**.
+- Das animierte Symbol bleibt grau: `status_entity: sensor.…` mit dem Sensor *Funzione della pompa adesso* ergänzen.
+- Eine Temperatur fehlt: den passenden `*_entity`-Schlüssel ergänzen (siehe optionale Schlüssel).
+- Eine Verknüpfungstaste fehlt: Ihr System stellt diese Entität nicht bereit (z. B. gibt es den Urlaubsmodus nur bei reinen Warmwassersystemen).
+
+## Dienst für Automatisierungen
+
+Der Zeitplan kann auch aus Automatisierungen mit dem Dienst `kronoterm.set_schedule` geschrieben werden (Beispiele in der Haupt-README).

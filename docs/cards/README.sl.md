@@ -1,0 +1,161 @@
+# Kartice Kronoterm za Home Assistant
+
+[English](README.en.md) · [Italiano](README.it.md) · [Deutsch](README.de.md) · **Slovenščina**
+
+Integracija vključuje **pet kartic**. Zasnovane so po vzoru portala Kronoterm, zato vse najdete na znanih mestih. Ničesar ni treba prenesti ali dodati kot vir: kartice se namestijo skupaj z integracijo.
+
+## Pred začetkom
+
+1. V HACS posodobite integracijo na najnovejšo različico.
+2. **Znova zaženite Home Assistant.**
+3. Stran v brskalniku osvežite s **Ctrl+F5** (sicer brskalnik morda še kaže staro kartico).
+4. Uredite nadzorno ploščo, **Dodaj kartico → Ročno** in prilepite YAML kodo želene kartice.
+
+> Urniki delujejo **samo prek oblaka (Cloud API)** (Modbus nima registrov za časovne okvire). Druge kartice delujejo z obema povezavama.
+
+Entitete (temperature, odmiki, načini, stikala) se **najdejo samodejno**. Vsaka kartica sprejme tudi neobvezne ključe za določitev posamezne entitete, če samodejno iskanje ne zadošča.
+
+## 1. Kartica urnika (talno ogrevanje in topla voda)
+
+Prikaže tedenski urnik enega kroga in omogoča njegovo spreminjanje.
+
+- **Naslovna vrstica:** animirana ikona + temperature. Ikona se premika samo, ko ta krog deluje (tla: dvigajoča se toplota; topla voda: dvigajoča se para). Sicer je siva in mirna.
+- **Izmerjena in izračunana temperatura:** npr. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: trenutno izmerjena temperatura in temperatura, ki jo toplotna črpalka trenutno dosega (OFF med premorom).
+- **Legenda:** Comfort, Normal in Eco z njihovo **dejansko temperaturo** (Normal = nastavljena vrednost; Comfort/Eco = Normal plus odmik). Trenutno veljavna stopnja utripa.
+- **Sedem 24-urnih palic**, po ena na dan, današnji dan je poudarjen, trenutni čas je označen.
+- Gumb **Modifica orari**: odpre vodeno okno za urejanje.
+
+**Talno ogrevanje**
+
+![Kartica urnika - talno ogrevanje](../images/schedule-floor.png)
+
+```yaml
+type: custom:kronoterm-schedule-card
+circuit: floor
+entity: sensor.pompa_di_calore_kronoterm_orario_riscaldamento_pavimento
+title: Orari riscaldamento a pavimento
+```
+
+**Topla sanitarna voda**
+
+![Kartica urnika - topla voda](../images/schedule-dhw.png)
+
+```yaml
+type: custom:kronoterm-schedule-card
+circuit: dhw
+entity: sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria
+title: Orari acqua calda sanitaria
+```
+
+**Neobvezni ključi:**
+
+- `title` - naslov kartice
+- `status_entity` - senzor *Funzione della pompa adesso* (za animirano ikono)
+- `normal_entity` - entiteta climate kroga (nastavljena temperatura)
+- `comfort_offset_entity` - entiteta odmika Comfort
+- `eco_offset_entity` - entiteta odmika Eco
+- `temperature_entity` - entiteta izmerjene temperature
+
+## 2. Okno za urejanje
+
+Odpre se z gumbom **Modifica orari**. Koraki: izberite dneve (hitri gumbi *Lun–Ven*, *Sab–Dom*, *Tutti*), nastavite do 3 časovne okvire (od, do, stopnja z njeno temperaturo), preverite predogled in pritisnite **Salva su Kronoterm**.
+
+<img src="../images/schedule-edit.png" alt="Okno za urejanje" width="320">
+
+- Kar shranite, **nadomesti ves urnik izbranih dni**; ure, ki jih okvir ne pokriva, ostanejo **izklopljene**.
+- Koraki po 15 minut; portal dovoljuje največje število menjav na dan: kartica pred pošiljanjem zavrne tisto, česar portal ne bi sprejel.
+- Končni čas *00:00* pomeni polnoč (24:00).
+
+## 3. Kartica upravljanja (kot stran *Base* na portalu)
+
+Ena kartica na krog z enakimi štirimi polji kot na portalu:
+
+- **Nastavljena temperatura** s puščicama gor/dol (0,5 °C tla, 1 °C topla voda).
+- **Odmika Comfort in ECO** s puščicami.
+- **Izračunana nastavljena temperatura:** vrednost, ki jo črpalka trenutno dosega, s stopnjo v uporabi (N, krona, list) ali OFF.
+- **Način OFF / AUTO / ON.**
+
+**Kaj pomenijo OFF / AUTO / ON**
+
+- **AUTO** - krog sledi urnikom in uporablja odmika Comfort/ECO na nastavljeni temperaturi.
+- **ON** - vedno vklopljen pri nastavljeni temperaturi (urniki se ne upoštevajo).
+- **OFF** - vedno izklopljen.
+
+Spremembe se pošljejo približno sekundo po zadnjem dotiku (več dotikov pošlje en sam ukaz). Preklop na OFF zahteva potrditev.
+
+**Talno ogrevanje**
+
+![Kartica upravljanja - tla](../images/control-floor.png)
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: floor
+```
+
+**Topla sanitarna voda**
+
+![Kartica upravljanja - topla voda](../images/control-dhw.png)
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: dhw
+```
+
+**Neobvezni ključi:**
+
+- `title` - naslov kartice
+- `normal_entity` - entiteta climate kroga
+- `comfort_offset_entity` - odmik Comfort (number)
+- `eco_offset_entity` - odmik Eco (number)
+- `current_setpoint_entity` - senzor izračunane temperature
+- `schedule_entity` - senzor urnika (za stopnjo v uporabi)
+
+## 4. Sistemska kartica (kot *Controllo del sistema* na portalu)
+
+- **Pas na vrhu:** kaj trenutno dela črpalka, z animirano ikono: pipa s **padajočo kapljico** za toplo vodo, tla z dvigajočo se toploto za ogrevanje. Poleg tega temperatura dvižnega in povratnega voda ter tlak sistema.
+- **Ploščice** (zalogovnik, talno ogrevanje, topla voda): način, stopnja v uporabi, obtočna črpalka (se vrti, ko deluje), izmerjena in izračunana temperatura. Talno ogrevanje kaže tudi temperaturo dvižnega voda kroga. Zalogovnik kaže *N/A*, če nima izmerjene temperature, kot portal.
+
+![Sistemska kartica](../images/system.png)
+
+```yaml
+type: custom:kronoterm-system-card
+```
+
+**Neobvezni ključi:**
+
+- `title` - naslov kartice
+- `show_reservoir` - `false` skrije zalogovnik
+- `status_entity` - senzor *Funzione della pompa adesso*
+
+## 5. Kartica bližnjic (kot *Scorciatoie* na portalu)
+
+Okrogli gumbi, modri, ko so aktivni. Gumb se pojavi **samo, če ustrezna entiteta obstaja** v vašem sistemu:
+
+- Vklop/izklop toplotne črpalke (pred izklopom vpraša)
+- Antilegionela
+- Hitro segrevanje tople vode
+- Cirkulacija tople vode
+- Način dopusta
+- Dodatni in rezervni vir
+- Režim ogrevanje / OFF / hlajenje (če izbirnik obstaja)
+
+![Kartica bližnjic](../images/shortcuts.png)
+
+```yaml
+type: custom:kronoterm-shortcuts-card
+```
+
+**Neobvezni ključi:**
+
+- `title` - naslov kartice
+
+## Če se kaj ne prikaže
+
+- Star videz ali manjkajoča kartica: posodobite v HACS, znova zaženite Home Assistant, **Ctrl+F5**.
+- Animirana ikona ostaja siva: dodajte `status_entity: sensor.…` s senzorjem *Funzione della pompa adesso*.
+- Manjka temperatura: dodajte ustrezen ključ `*_entity` (glej neobvezne ključe).
+- Manjka gumb bližnjice: vaš sistem te entitete ne ponuja (npr. način dopusta obstaja samo pri sistemih samo s toplo vodo).
+
+## Storitev za avtomatizacije
+
+Urnik lahko zapišete tudi iz avtomatizacij s storitvijo `kronoterm.set_schedule` (primeri v glavnem README).
