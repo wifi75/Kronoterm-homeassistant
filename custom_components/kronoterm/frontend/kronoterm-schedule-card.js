@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.20.0";
+const CARD_VERSION = "1.20.1";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -568,7 +568,7 @@ KronotermControlCard.prototype._ents = function () {
     climate: this._climate(),
     comfort: ovr("comfort_offset_entity") || this._find("number", `${prefix}_comfort_offset`),
     eco: ovr("eco_offset_entity") || this._find("number", `${prefix}_eco_offset`),
-    calc: ovr("current_setpoint_entity") || this._find("sensor", dhw ? "dhw_current_setpoint" : "loop_1_room_current_setpoint"),
+    calc: ovr("current_setpoint_entity") || (dhw ? this._find("sensor", "dhw_current_setpoint") : this._find("sensor", "loop_1_room_current_setpoint") || this._find("sensor", "loop_1_current_setpoint")),
     sched: ovr("schedule_entity") || this._find("sensor", dhw ? "schedule_dhw" : "schedule_floor"),
   };
 };
@@ -618,9 +618,15 @@ KronotermControlCard.prototype._render = function () {
   const temp = this._value("temp", E);
   const cmf = this._value("comfort", E);
   const eco = this._value("eco", E);
-  const calcRaw = this._num(E.calc);
   const lvl = cm === "auto" ? (E.sched && MODES[E.sched.state] ? E.sched.state : "normal") : "normal";
-  const calcOff = cm === "off" || calcRaw === null || calcRaw >= 500 || (cm === "auto" && lvl === "off");
+  /* Valore del sensore della pompa; se manca, lo calcolo: AUTO = livello in uso (Normal ± scostamento), ON = temperatura impostata. */
+  let calcRaw = this._num(E.calc);
+  if (calcRaw !== null && calcRaw >= 500) calcRaw = null;
+  if (calcRaw === null && cm !== "off" && lvl !== "off") {
+    const lv = levelTemps(temp, cmf, eco);
+    calcRaw = lv[lvl] !== undefined ? lv[lvl] : null;
+  }
+  const calcOff = cm === "off" || calcRaw === null || (cm === "auto" && lvl === "off");
   const stepper = (kind, value, fmtv, label) => `<div class="stepper"><button data-act="${kind}:1" aria-label="Aumenta ${label}">${UP}</button><div class="val">${value === null ? "–" : fmtv(value)}</div><button data-act="${kind}:-1" aria-label="Diminuisci ${label}">${DOWN}</button></div>`;
   const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
   const deg = (v) => `${nf(v)}<small>°C</small>`;

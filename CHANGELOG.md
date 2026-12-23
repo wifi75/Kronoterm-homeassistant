@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.20.1
+
+### Fixed
+- Control card: the "Impostata calcolata" tile now always shows a value. If the pump sensor for the current set temperature is missing, it is calculated from the level in use (AUTO: Normal plus Comfort/ECO offset; ON: the set temperature), and it shows OFF only when the circuit is off or in a pause. The floor card also looks for the alternative sensor `loop_1_current_setpoint`.
+
 ## 2026-12-23 — v1.20.0
 
 ### Changed
