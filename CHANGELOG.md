@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.22.1
+
+### Changed
+- Schedule card: the level in use blinks with a soft glow only; the heavy outline (which squashed the "N" icon) is now used only when the system asks to reduce motion.
+
 ## 2026-12-23 — v1.22.0
 
 ### Added

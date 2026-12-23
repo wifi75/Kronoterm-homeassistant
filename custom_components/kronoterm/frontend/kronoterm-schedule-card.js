@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.22.0";
+const CARD_VERSION = "1.22.1";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -175,8 +175,8 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 .legend i{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;color:#fff;font-style:normal}
 .legend i .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
 @keyframes blink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(37,99,235,.0)}50%{opacity:.35;box-shadow:0 0 0 4px rgba(37,99,235,.25)}}
-.legend .cur i{animation:blink 1.4s ease-in-out infinite;outline:2px solid var(--primary-text-color);outline-offset:2px}
-@media (prefers-reduced-motion:reduce){.legend .cur i{animation:none}}
+.legend .cur i{animation:blink 1.4s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.legend .cur i{animation:none;outline:2px solid var(--primary-text-color);outline-offset:2px}}
 .week{display:flex;flex-direction:column;gap:3px}
 .axisrow,.wrow{display:grid;grid-template-columns:48px 1fr;gap:8px;align-items:center}
 .axis{position:relative;height:14px;font-size:11px;color:var(--secondary-text-color)}
