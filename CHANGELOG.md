@@ -1,5 +1,11 @@
 # Changelog
 
+## 2026-12-23 — v1.22.0
+
+### Added
+- New card `custom:kronoterm-system-card` ("Controllo del sistema"): banner with what the pump is doing (animated tap with a falling drop for hot water, animated floor for heating), flow/return temperature and pressure, and compact tiles for tank, floor heating and hot water (mode, level in use, circulation pump, measured and calculated temperature).
+- New card `custom:kronoterm-shortcuts-card` ("Scorciatoie"): heat pump on/off (asks before switching off), antilegionella, fast hot water heating, DHW circulation, holiday mode, additional and reserve source, and the heating/OFF/cooling regime. Each button shows only if its entity exists.
+
 ## 2026-12-23 — v1.21.0
 
 ### Added

@@ -130,3 +130,12 @@ test("clampStep arrotonda al passo e rispetta minimo e massimo", () => {
   assert.equal(L.clampStep(5, 10, 90, 1), 10);
   assert.equal(L.clampStep(-5.5, -10, 0, 0.5), -5.5);
 });
+
+test("systemStatus descrive cosa sta facendo la pompa", () => {
+  assert.equal(L.systemStatus("dhw").circuit, "dhw");
+  assert.equal(L.systemStatus("dhw").active, true);
+  assert.match(L.systemStatus("dhw").text, /acqua calda sanitaria/);
+  assert.equal(L.systemStatus("heating").circuit, "floor");
+  assert.equal(L.systemStatus("standby").active, false);
+  assert.match(L.systemStatus("sconosciuto").text, /attesa/);
+});

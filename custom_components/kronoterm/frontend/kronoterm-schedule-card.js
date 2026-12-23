@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.21.0";
+const CARD_VERSION = "1.22.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -655,6 +655,270 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-cont
   });
 }
 
+
+/* ---------- scheda sistema (come "Controllo del sistema" del portale) ---------- */
+
+const SYS_TEXT = {
+  heating: ["floor", "riscaldamento"],
+  dhw: ["dhw", "produzione acqua calda sanitaria"],
+  cooling: ["floor", "raffrescamento"],
+  pool_heating: ["floor", "riscaldamento piscina"],
+  thermal_disinfection: ["dhw", "disinfezione termica dell'acqua"],
+};
+
+function systemStatus(fn) {
+  if (SYS_TEXT[fn]) return { active: true, circuit: SYS_TEXT[fn][0], text: `Pompa in funzione: ${SYS_TEXT[fn][1]}` };
+  if (fn === "remote_deactivation") return { active: false, circuit: "floor", text: "Pompa disattivata a distanza" };
+  return { active: false, circuit: "floor", text: "Pompa in attesa" };
+}
+
+/* Rubinetto con goccia che cade: si anima solo quando l'acqua sanitaria è in produzione. */
+function tapIcon(active, label, size) {
+  const drop = active ? "#38bdf8" : IDLE;
+  return `<svg class="cicon" viewBox="0 0 48 48" width="${size}" height="${size}" role="img" aria-label="${esc(label)}"><title>${esc(label)}</title><path d="M10 42V22c0-8 6-14 14-14h12v8H26c-3 0-6 3-6 6v20z" fill="${active ? "#e5e7eb" : IDLE}"/><path class="drip${active ? " on" : ""}" d="M36 24c-3 4-5 6-5 9a5 5 0 0 0 10 0c0-3-2-5-5-9z" fill="${drop}"/></svg>`;
+}
+
+const SYS_STYLE = `
+:host{display:block}
+*{box-sizing:border-box}
+ha-card{background:#111418;color:#fff;padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
+h2{margin:0;font-size:15px;font-weight:600;color:#e5e7eb}
+.banner{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.btop{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
+.chips{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:12px;color:#d1d5db}
+.chips span{display:flex;flex-direction:column;line-height:1.2}
+.chips small{font-size:10.5px;color:#9ca3af}
+.chips b{font-size:14px;color:#fff}
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
+.t{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:6px 6px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
+.t .nm{font-size:12px;color:#d1d5db;font-weight:600}
+.t .mid{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px}
+.t .md{display:flex;flex-direction:column;align-items:center;gap:2px;font-size:11px;font-weight:700;color:#38bdf8;line-height:1}
+.t .md .lv{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:6px;border:2px solid #38bdf8}
+.t .md .lv svg{width:12px;height:12px}
+.t .md .lv .n{font:800 12px system-ui;color:#38bdf8}
+.t .md small{font-size:10px;color:#9ca3af;font-weight:600;white-space:nowrap}
+.t .cur{font-size:26px;font-weight:300;line-height:1.1;border-top:1px solid #2b3139;width:100%;padding-top:4px}
+.t .cur small{font-size:12px;vertical-align:top}
+.t .cal{font-size:24px;font-weight:300;line-height:1.1;color:#38bdf8}
+.t .cal small{font-size:12px;vertical-align:top}
+.t .cal svg{width:12px;height:14px;margin-right:3px}
+.pump{color:#38bdf8}
+.pump.off{color:#4b5563}
+@keyframes drip{0%{transform:translateY(-6px);opacity:0}25%{opacity:1}100%{transform:translateY(8px);opacity:0}}
+.drip.on{animation:drip 1.6s ease-in infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+.spin.on{animation:spin 2.4s linear infinite;transform-origin:50% 50%;transform-box:fill-box}
+@media (prefers-reduced-motion:reduce){.drip.on,.spin.on{animation:none}}
+.warn{font-size:13px;color:#9ca3af}
+`;
+const STYLE_SHARED_ANIM = `
+@keyframes rise{0%{transform:translateY(5px);opacity:0}30%{opacity:1}100%{transform:translateY(-6px);opacity:0}}
+.rise.on{animation:rise 1.8s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.rise.on{animation:none;opacity:1}}
+`;
+const TANK = '<svg viewBox="0 0 48 48" width="40" height="40" aria-hidden="true"><rect x="6" y="6" width="36" height="36" rx="8" fill="#374151" stroke="#e5e7eb" stroke-width="2"/><path d="M12 22c4-4 8 4 12 0s8 4 12 0M12 30c4-4 8 4 12 0s8 4 12 0" fill="none" stroke="#38bdf8" stroke-width="3" stroke-linecap="round"/></svg>';
+const CALC = '<svg viewBox="0 0 12 14" aria-hidden="true"><rect x="1" y="1" width="10" height="12" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.4"/><rect x="3" y="3" width="6" height="2.5" fill="currentColor"/><path d="M3 8h1.5M5.3 8h1.5M7.5 8H9M3 10.5h1.5M5.3 10.5h1.5M7.5 10.5H9" stroke="currentColor" stroke-width="1.3"/></svg>';
+const PUMP = (on) => `<svg class="pump${on ? "" : " off"}" viewBox="0 0 24 24" width="20" height="20" role="img" aria-label="Pompa di circolazione ${on ? "in funzione" : "ferma"}"><g class="spin${on ? " on" : ""}"><path d="M12 12c0-5 4-7 8-6-2 3-4 5-8 6zM12 12c5 0 7 4 6 8-3-2-5-4-6-8zM12 12c0 5-4 7-8 6 2-3 4-5 8-6zM12 12c-5 0-7-4-6-8 3 2 5 4 6 8z" fill="currentColor"/></g></svg>`;
+
+class KronotermSystemCard extends BaseElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+  }
+
+  static getStubConfig() { return {}; }
+
+  setConfig(config) {
+    this._config = config || {};
+    this.shadowRoot.innerHTML = `<style>${SYS_STYLE}${STYLE_SHARED_ANIM}</style><ha-card></ha-card>`;
+    this._card = this.shadowRoot.querySelector("ha-card");
+    if (this._hass) this._render();
+  }
+
+  getCardSize() { return 4; }
+
+  set hass(h) { this._hass = h; if (this._config) this._render(); }
+}
+KronotermSystemCard.prototype._find = KronotermScheduleCard.prototype._find;
+KronotermSystemCard.prototype._num = KronotermScheduleCard.prototype._num;
+KronotermSystemCard.prototype._statusEntity = KronotermScheduleCard.prototype._statusEntity;
+
+KronotermSystemCard.prototype._render = function () {
+  const f = (d, k) => this._find(d, k);
+  const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
+  const val = (st) => this._num(st);
+  const fnSt = this._statusEntity();
+  const sys = systemStatus(fnSt ? fnSt.state : "standby");
+  const bannerIcon = sys.circuit === "dhw" ? tapIcon(sys.active, sys.text, 36) : circuitIcon("floor", sys.active, sys.text);
+  const chip = (label, st, unit) => { const v = val(st); return v === null ? "" : `<span><small>${label}</small><b>${nf(v)} ${(st.attributes && st.attributes.unit_of_measurement) || unit}</b></span>`; };
+  const chips = chip("Linea di mand.", f("sensor", "supply_temperature"), "°C") + chip("Linea di rito.", f("sensor", "return_temperature"), "°C") + chip("Pressione del sistema", f("sensor", "heating_system_pressure"), "bar");
+
+  const tile = (name, icon, o) => {
+    const cm = o.climate && o.climate.attributes ? circuitMode(o.climate.attributes.preset_mode) : null;
+    const lvl = cm === "auto" ? (o.sched && MODES[o.sched.state] ? o.sched.state : "normal") : "normal";
+    let calc = val(o.calc);
+    if (calc !== null && calc >= 500) calc = null;
+    const off = cm === "off" || (cm === "auto" && lvl === "off");
+    const modeTxt = cm ? cm.toUpperCase() : "";
+    const lvIcon = off ? "" : `<span class="lv" title="Livello in uso: ${MODES[lvl].label}">${ICONS[lvl]}</span>`;
+    const cur = o.actual === null || o.actual === undefined ? "N/A" : `${nf(o.actual)}<small>°C</small>`;
+    const side = o.side ? `<small>${nf(o.side)} °C</small>` : "";
+    const pump = o.pump === undefined ? "" : PUMP(o.pump);
+    return `<div class="t"><div class="nm">${name}</div><div class="mid">${icon}<div class="md">${modeTxt ? `<span>${modeTxt}</span>` : ""}${lvIcon}${side}</div>${pump}</div><div class="cur">${cur}</div><div class="cal">${CALC}${off || calc === null ? "OFF" : `${nf(calc)}<small>°C</small>`}</div></div>`;
+  };
+  const isOn = (st) => !!st && st.state === "on";
+  const floorCl = f("climate", "loop_1_temperature");
+  const dhwCl = f("climate", "dhw_temperature");
+  const resCl = f("climate", "reservoir_temperature");
+  const tiles = [];
+  if (this._config.show_reservoir !== false && resCl) {
+    tiles.push(tile("Serbatoio", TANK, { climate: resCl, calc: f("sensor", "reservoir_current_setpoint"), actual: this._num({ state: resCl.attributes.current_temperature }) }));
+  }
+  if (floorCl) {
+    tiles.push(tile("Risc. pavimento", HOUSE.replace('width="34" height="34"', 'width="40" height="40"'), {
+      climate: floorCl, sched: f("sensor", "schedule_floor"),
+      calc: f("sensor", "loop_1_room_current_setpoint") || f("sensor", "loop_1_current_setpoint"),
+      actual: this._num({ state: floorCl.attributes.current_temperature }),
+      side: val(f("sensor", "loop_1_inlet_temperature")), pump: isOn(f("binary_sensor", "circulation_loop_1")),
+    }));
+  }
+  if (dhwCl) {
+    tiles.push(tile("Acqua calda sanit.", tapIcon(sys.active && sys.circuit === "dhw", "Acqua calda sanitaria", 40), {
+      climate: dhwCl, sched: f("sensor", "schedule_dhw"), calc: f("sensor", "dhw_current_setpoint"),
+      actual: this._num({ state: dhwCl.attributes.current_temperature }), pump: isOn(f("binary_sensor", "circulation_dhw")),
+    }));
+  }
+  this._card.innerHTML = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}<div class="banner"><div class="btop">${bannerIcon}<span>${esc(sys.text)}</span></div>${chips ? `<div class="chips">${chips}</div>` : ""}</div>${tiles.length ? `<div class="tiles">${tiles.join("")}</div>` : `<div class="warn">Non trovo i circuiti Kronoterm.</div>`}`;
+};
+
+if (typeof customElements !== "undefined" && !customElements.get("kronoterm-system-card")) {
+  customElements.define("kronoterm-system-card", KronotermSystemCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "kronoterm-system-card",
+    name: "Kronoterm - controllo del sistema",
+    description: "Cosa sta facendo la pompa e lo stato di serbatoio, riscaldamento a pavimento e acqua calda, come nel portale Kronoterm.",
+  });
+}
+
+
+/* ---------- scheda scorciatoie (come "Scorciatoie" del portale) ---------- */
+
+const SC_ICON = {
+  power: '<path d="M12 3v9M6.5 6.5a8 8 0 1 0 11 0" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+  antileg: '<path d="M7 20V9c0-3 2-5 5-5h5v3h-5c-1 0-2 1-2 2v11z" fill="currentColor"/><path d="M18 11c-2 3-3 4-3 6a3 3 0 0 0 6 0c0-2-1-3-3-6z" fill="currentColor" opacity=".8"/>',
+  fast: '<path d="M12 3c2 4 5 6 5 10a5 5 0 0 1-10 0c0-2 1-3 2-5 1 2 1 3 2 3 1-2 1-5 1-8z" fill="currentColor"/>',
+  circ: '<path d="M5 12a7 7 0 0 1 12-5M19 12a7 7 0 0 1-12 5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M17 3v4h-4M7 21v-4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>',
+  holiday: '<rect x="4" y="8" width="16" height="12" rx="2" fill="currentColor"/><path d="M9 8V6a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" fill="none" stroke="currentColor" stroke-width="2"/>',
+  extra: '<path d="M10 4c2 3 4 5 4 8a4 4 0 0 1-8 0c0-2 1-3 2-4 1 1 1 2 2 2z" fill="currentColor"/><path d="M18 14v6M15 17h6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  reserve: '<path d="M10 4c2 3 4 5 4 8a4 4 0 0 1-8 0c0-2 1-3 2-4 1 1 1 2 2 2z" fill="currentColor"/><path d="M15.5 15.5l5 5M20.5 15.5l-5 5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  heat: '<path d="M7 4c-2 2 2 3 0 6M12 4c-2 2 2 3 0 6M17 4c-2 2 2 3 0 6M4 16h16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+  off: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M7 7l10 10" stroke="currentColor" stroke-width="2.2"/>',
+  cool: '<path d="M12 3v18M4 7.5l16 9M4 16.5l16-9" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+};
+
+/* Gruppi e pulsanti: (chiave traduzione, dominio, icona, etichetta). Un pulsante compare solo se l'entità esiste. */
+const SC_GROUPS = [
+  ["Pompa di calore", [["heatpump_switch", "switch", "power", "Accendi / spegni pompa di calore", true]]],
+  ["Acqua calda sanit.", [
+    [["antilegionella_switch", "dhw_antilegionella"], "switch", "antileg", "Antilegionella"],
+    [["fast_heating_switch"], "switch", "fast", "Rapido riscaldamento acqua"],
+    [["dhw_circulation_switch"], "switch", "circ", "Circolazione acqua sanitaria"],
+    [["dhw_holiday"], "switch", "holiday", "Modalità vacanza"],
+    [["dhw_luxury_shower"], "switch", "fast", "Doccia comfort"],
+  ]],
+  ["Fonti di calore", [
+    [["additional_source_switch"], "switch", "extra", "Fonte aggiuntiva"],
+    [["reserve_source_switch", "dhw_reserve_source"], "switch", "reserve", "Fonte di riserva"],
+  ]],
+];
+
+const SC_STYLE = `
+:host{display:block}
+*{box-sizing:border-box}
+ha-card{background:#111418;color:#fff;padding:10px;display:flex;flex-wrap:wrap;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
+h2{margin:0;font-size:15px;font-weight:600;color:#e5e7eb;flex-basis:100%}
+.warn{flex-basis:100%}
+.grp{flex:1 1 200px;background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 6px}
+.grp>.gn{font-size:11px;color:#9ca3af;text-align:center;margin-bottom:6px}
+.btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+.sc{width:92px;background:transparent;border:0;color:#d1d5db;display:flex;flex-direction:column;align-items:center;gap:4px;cursor:pointer;font-size:11px;line-height:1.2;padding:2px}
+.sc .ic{width:46px;height:46px;border-radius:50%;background:radial-gradient(circle at 50% 35%,#4b5563,#1f2937);border:3px solid #6b7280;display:flex;align-items:center;justify-content:center;color:#9ca3af}
+.sc .ic svg{width:24px;height:24px}
+.sc[aria-pressed=true] .ic{border-color:#38bdf8;color:#38bdf8;box-shadow:0 0 8px rgba(56,189,248,.6)}
+.sc:disabled{opacity:.4;cursor:default}
+.warn{font-size:13px;color:#9ca3af}
+`;
+
+class KronotermShortcutsCard extends BaseElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+  }
+
+  static getStubConfig() { return {}; }
+
+  setConfig(config) {
+    this._config = config || {};
+    this.shadowRoot.innerHTML = `<style>${SC_STYLE}</style><ha-card></ha-card>`;
+    this._card = this.shadowRoot.querySelector("ha-card");
+    this._card.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-e]");
+      if (b && !b.disabled) this._press(b.dataset.e, b.dataset.confirm === "1");
+    });
+    if (this._hass) this._render();
+  }
+
+  getCardSize() { return 4; }
+
+  set hass(h) { this._hass = h; if (this._config) this._render(); }
+}
+KronotermShortcutsCard.prototype._find = KronotermScheduleCard.prototype._find;
+
+KronotermShortcutsCard.prototype._press = function (id, confirm) {
+  const st = this._hass.states[id];
+  if (!st) return;
+  const on = st.state === "on";
+  if (confirm && on && !window.confirm("Spegnere la pompa di calore?")) return;
+  this._hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: id });
+};
+
+KronotermShortcutsCard.prototype._render = function () {
+  const groups = SC_GROUPS.map(([name, items]) => {
+    const btns = items.map(([keys, dom, icon, label, confirm]) => {
+      const list = Array.isArray(keys) ? keys : [keys];
+      let st = null;
+      for (const k of list) { st = this._find(dom, k); if (st) break; }
+      if (!st) return "";
+      const unavailable = st.state === "unavailable" || st.state === "unknown";
+      return `<button class="sc" data-e="${st.entity_id}"${confirm ? ' data-confirm="1"' : ""} aria-pressed="${st.state === "on"}" ${unavailable ? "disabled" : ""} aria-label="${esc(label)}${st.state === "on" ? ", attivo" : ""}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${SC_ICON[icon]}</svg></span>${esc(label)}</button>`;
+    }).join("");
+    return btns ? `<div class="grp"><div class="gn">${name}</div><div class="btns">${btns}</div></div>` : "";
+  }).join("");
+  const reg = this._find("select", "system_regime");
+  let regime = "";
+  if (reg && reg.attributes && Array.isArray(reg.attributes.options)) {
+    const map = { heat: ["heat", "Riscaldamento"], off: ["off", "OFF"], cool: ["cool", "Raffrescamento"] };
+    const opts = reg.attributes.options.filter((o) => map[o]);
+    regime = `<div class="grp"><div class="gn">Regime riscaldamento / OFF / raffrescamento</div><div class="btns">${opts.map((o) => `<button class="sc" data-r="${o}" aria-pressed="${reg.state === o}" aria-label="${map[o][1]}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${SC_ICON[map[o][0]]}</svg></span>${map[o][1]}</button>`).join("")}</div></div>`;
+  }
+  this._card.innerHTML = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}${groups}${regime}${groups || regime ? "" : '<div class="warn">Non trovo scorciatoie Kronoterm.</div>'}`;
+  this._card.querySelectorAll("button[data-r]").forEach((b) => b.addEventListener("click", () => {
+    this._hass.callService("select", "select_option", { entity_id: reg.entity_id, option: b.dataset.r });
+  }));
+};
+
+if (typeof customElements !== "undefined" && !customElements.get("kronoterm-shortcuts-card")) {
+  customElements.define("kronoterm-shortcuts-card", KronotermShortcutsCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "kronoterm-shortcuts-card",
+    name: "Kronoterm - scorciatoie",
+    description: "Pompa on/off, antilegionella, riscaldamento rapido, circolazione, fonti di calore e regime, come nel portale Kronoterm.",
+  });
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon };
 }

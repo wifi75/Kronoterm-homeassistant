@@ -129,6 +129,24 @@ circuit: dhw
 
 What the modes mean: **AUTO** follows the schedules (and applies the Comfort/ECO offsets to the set temperature); **ON** keeps the circuit always on at the set temperature; **OFF** keeps it off. Changes are sent about one second after the last tap. Optional keys: `title`, `normal_entity`, `comfort_offset_entity`, `eco_offset_entity`, `current_setpoint_entity`, `schedule_entity`.
 
+### System card and shortcuts card (like the portal "Controllo del sistema" and "Scorciatoie")
+
+**System overview** - what the pump is doing (with an animated icon: the tap with a falling drop for hot water, the floor with rising heat for heating), flow/return temperature and pressure, and one tile per circuit (tank, floor heating, hot water) with mode, level in use, measured and calculated temperature. Tiles appear only for circuits found; `show_reservoir: false` hides the tank.
+
+![System card](docs/images/system.png)
+
+```yaml
+type: custom:kronoterm-system-card
+```
+
+**Shortcuts** - heat pump on/off, antilegionella, fast hot water heating, DHW circulation, holiday mode, additional and reserve source, and the heating/OFF/cooling regime. A button appears only if the matching entity exists on your system.
+
+![Shortcuts card](docs/images/shortcuts.png)
+
+```yaml
+type: custom:kronoterm-shortcuts-card
+```
+
 ### Use the current level in automations
 
 ```yaml
