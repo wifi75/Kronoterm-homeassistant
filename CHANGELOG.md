@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.22.3
+
+### Fixed
+- System card: the calculated set temperature (the blue value in the portal tiles) was missing because the Cloud connection has no such sensors. The card now computes it from the level in use (Normal plus the Comfort/ECO offset; ON: the set temperature), like the control card, and the tank tile shows N/A plus the value the pump reports as tank temperature, as in the portal.
+
 ## 2026-12-23 — v1.22.2
 
 ### Changed

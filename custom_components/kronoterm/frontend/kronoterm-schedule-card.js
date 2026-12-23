@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.22.2";
+const CARD_VERSION = "1.22.3";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -773,6 +773,11 @@ KronotermSystemCard.prototype._render = function () {
     let calc = val(o.calc);
     if (calc !== null && calc >= 500) calc = null;
     const off = cm === "off" || (cm === "auto" && lvl === "off");
+    /* Se il sensore della pompa manca lo calcolo: AUTO = livello in uso (Normal ± scostamento), ON = temperatura impostata. */
+    if (calc === null && !off && o.normal !== undefined && o.normal !== null) {
+      const lv = levelTemps(o.normal, o.comfort, o.eco);
+      calc = lv[lvl] !== undefined ? lv[lvl] : null;
+    }
     const modeTxt = cm ? cm.toUpperCase() : "";
     const lvIcon = off ? "" : `<span class="lv" title="Livello in uso: ${MODES[lvl].label}">${ICONS[lvl]}</span>`;
     const cur = o.actual === null || o.actual === undefined ? "N/A" : `${nf(o.actual)}<small>°C</small>`;
@@ -787,11 +792,14 @@ KronotermSystemCard.prototype._render = function () {
   const tiles = [];
   const resCalc = f("sensor", "reservoir_current_setpoint");
   if (this._config.show_reservoir !== false && (resCl || resCalc)) {
-    tiles.push(tile("Serbatoio", TANK, { climate: resCl, calc: resCalc, actual: resCl ? this._num({ state: resCl.attributes.current_temperature }) : null }));
+    /* Come nel portale: il serbatoio non ha una misura (N/A) e il valore azzurro è quello che la pompa riporta come temperatura del serbatoio. */
+    const resVal = resCalc ? null : resCl && resCl.attributes ? Number(resCl.attributes.current_temperature) : NaN;
+    tiles.push(tile("Serbatoio", TANK, { climate: resCl, calc: resCalc || (Number.isFinite(resVal) ? { state: String(resVal) } : null), actual: null }));
   }
   if (floorCl) {
     tiles.push(tile("Risc. pavimento", houseIcon(40), {
       climate: floorCl, sched: f("sensor", "schedule_floor"),
+      normal: Number(floorCl.attributes.temperature), comfort: val(f("number", "loop_1_comfort_offset")), eco: val(f("number", "loop_1_eco_offset")),
       calc: f("sensor", "loop_1_room_current_setpoint") || f("sensor", "loop_1_current_setpoint"),
       actual: this._num({ state: floorCl.attributes.current_temperature }),
       side: val(f("sensor", ["loop_1_inlet_temperature", "loop_1_inlet_temp"])), pump: isOn(f("binary_sensor", "circulation_loop_1")),
@@ -800,6 +808,7 @@ KronotermSystemCard.prototype._render = function () {
   if (dhwCl) {
     tiles.push(tile("Acqua calda sanit.", tapIcon(sys.active && sys.circuit === "dhw", "Acqua calda sanitaria", 40), {
       climate: dhwCl, sched: f("sensor", "schedule_dhw"), calc: f("sensor", "dhw_current_setpoint"),
+      normal: Number(dhwCl.attributes.temperature), comfort: val(f("number", "dhw_comfort_offset")), eco: val(f("number", "dhw_eco_offset")),
       actual: this._num({ state: dhwCl.attributes.current_temperature }), pump: isOn(f("binary_sensor", "circulation_dhw")),
     }));
   }
