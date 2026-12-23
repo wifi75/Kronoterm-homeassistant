@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.16.0
+
+### Changed
+- Schedule card: the floor and hot water cards now have exactly the same layout (title on one row; below it the active level on the left and the measured temperature, larger, on the right; legend in an even grid with the same wording, "disattivato" for off). Before, the long floor title pushed the badge to a second row and the cards did not line up.
+
 ## 2026-12-22 — v1.15.0
 
 ### Changed

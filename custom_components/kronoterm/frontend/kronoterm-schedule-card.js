@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.15.0";
+const CARD_VERSION = "1.16.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -158,11 +158,14 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 .status b{font-size:16px}
 .status span{font-size:13px;color:var(--primary-text-color)}
 .status span.fn{font-size:12px;color:var(--secondary-text-color)}
-.legend{display:flex;flex-wrap:wrap;gap:6px 16px;padding:8px 10px;border-radius:12px;background:var(--secondary-background-color,#f3f4f6)}
+.legend{display:grid;grid-template-columns:repeat(auto-fit,minmax(112px,1fr));gap:8px 12px;padding:8px 10px;border-radius:12px;background:var(--secondary-background-color,#f3f4f6)}
 .legend>span{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:600;color:var(--primary-text-color)}
 .lt{display:flex;flex-direction:column;line-height:1.15}
 .lt small{font-size:11px;font-weight:600;color:var(--secondary-text-color)}
-.temps{font-size:13px;color:var(--primary-text-color)}
+.nowrow{display:flex;justify-content:space-between;align-items:center;gap:8px;min-height:44px}
+.tmp{display:flex;flex-direction:column;align-items:flex-end;line-height:1.1}
+.tmp small{font-size:11px;font-weight:600;text-transform:uppercase;letter-spacing:.04em;color:var(--secondary-text-color)}
+.tmp b{font-size:24px;font-weight:700;color:var(--primary-text-color)}
 .legend i{display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:8px;color:#fff;font-style:normal}
 .legend i .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
 .week{display:flex;flex-direction:column;gap:3px}
@@ -322,8 +325,8 @@ class KronotermScheduleCard extends BaseElement {
     } else {
       icon = circuitIcon(this._config.circuit, false, "Stato del circuito non disponibile");
     }
-    const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m === "off" ? "<small>nessun riscaldamento</small>" : T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
-    const temps = T.actual !== null ? `<div class="temps">Temperatura misurata <b>${fmtTemp(T.actual)}</b></div>` : "";
+    const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m === "off" ? "<small>disattivato</small>" : T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
+    const temps = T.actual !== null ? `<div class="tmp"><small>Misurata</small><b>${fmtTemp(T.actual)}</b></div>` : "";
     const todayIdx = (new Date().getDay() + 6) % 7;
     const now = new Date().getHours() * 60 + new Date().getMinutes();
     let rows = "";
@@ -339,7 +342,7 @@ class KronotermScheduleCard extends BaseElement {
       }).join("");
       rows = `<div class="axisrow"><div></div><div class="axis" aria-hidden="true">${axis}</div></div>${lines}`;
     }
-    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<h2>${esc(this._title())}</h2></div>${badge}</div>${temps}${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
+    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<h2>${esc(this._title())}</h2></div></div><div class="nowrow">${badge}${temps}</div>${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
   }
 
   /* ---------- finestra di modifica ---------- */
