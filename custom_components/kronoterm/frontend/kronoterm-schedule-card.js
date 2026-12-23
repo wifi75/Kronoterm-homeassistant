@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.24.0";
+const CARD_VERSION = "1.24.1";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -610,7 +610,7 @@ KronotermControlCard.prototype._bump = function (kind, dir) {
   if (cur === null) return;
   const src = kind === "temp" ? E.climate : kind === "comfort" ? E.comfort : E.eco;
   const a = (src && src.attributes) || {};
-  const step = kind === "temp" ? (E.dhw ? 1 : 0.5) : Number(a.step) >= 0.5 ? Number(a.step) : E.dhw ? 1 : 0.5;
+  const step = kind === "temp" ? (E.dhw ? 1 : 0.1) : Number(a.step) >= 0.5 ? Number(a.step) : E.dhw ? 1 : 0.5;
   const next = clampStep(cur + dir * step, Number(kind === "temp" ? a.min_temp : a.min), Number(kind === "temp" ? a.max_temp : a.max), step);
   if (next === cur) return;
   this._pending[kind] = next;

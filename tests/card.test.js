@@ -129,6 +129,8 @@ test("clampStep arrotonda al passo e rispetta minimo e massimo", () => {
   assert.equal(L.clampStep(91, 10, 90, 1), 90);
   assert.equal(L.clampStep(5, 10, 90, 1), 10);
   assert.equal(L.clampStep(-5.5, -10, 0, 0.5), -5.5);
+  assert.equal(L.clampStep(21.5 + 0.1, 10, 30, 0.1), 21.6);
+  assert.equal(L.clampStep(21.6 - 0.1, 10, 30, 0.1), 21.5);
 });
 
 test("systemStatus descrive cosa sta facendo la pompa", () => {

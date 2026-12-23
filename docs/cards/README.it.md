@@ -69,7 +69,7 @@ Si apre con **Modifica orari**. Passi: scegli i giorni (pulsanti rapidi *Lun–V
 
 Una scheda per circuito, con le stesse quattro caselle del portale:
 
-- **Temperatura impostata** con le frecce su/giù (0,5 °C pavimento, 1 °C acqua calda).
+- **Temperatura impostata** con le frecce su/giù (0,1 °C pavimento, 1 °C acqua calda).
 - **Scostamenti Comfort ed ECO** con le frecce.
 - **Temperatura impostata calcolata:** il valore a cui la pompa punta adesso, con il livello in uso (N, corona, foglia) oppure OFF. È colorata in base al livello: Comfort arancione, Eco verde, Normal azzurro.
 - **Modo OFF / AUTO / ON.**

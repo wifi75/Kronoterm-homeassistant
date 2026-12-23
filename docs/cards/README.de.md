@@ -69,7 +69,7 @@ title: Orari acqua calda sanitaria
 
 Eine Karte pro Kreis, mit denselben vier Feldern wie im Portal:
 
-- **Solltemperatur** mit Pfeilen auf/ab (0,5 °C Fußboden, 1 °C Warmwasser).
+- **Solltemperatur** mit Pfeilen auf/ab (0,1 °C Fußboden, 1 °C Warmwasser).
 - **Comfort- und ECO-Offsets** mit Pfeilen.
 - **Berechnete Solltemperatur:** der Wert, den die Pumpe jetzt anstrebt, mit der aktiven Stufe (N, Krone, Blatt) oder OFF. Sie ist nach Stufe eingefärbt: Comfort orange, Eco grün, Normal blau.
 - **Modus OFF / AUTO / ON.**

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.24.1
+
+### Changed
+- Control card: the floor heating set temperature now changes in steps of 0.1 °C (was 0.5 °C), like the heat pump itself. Hot water stays at 1 °C.
+
 ## 2026-12-23 — docs
 
 ### Removed
