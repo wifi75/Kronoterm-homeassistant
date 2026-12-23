@@ -122,3 +122,11 @@ test("circuitMode riconosce Spento/Automatico/Acceso e ignora i preset sconosciu
   assert.equal(circuitMode("eco"), null);
   assert.equal(circuitMode(undefined), null);
 });
+
+test("clampStep arrotonda al passo e rispetta minimo e massimo", () => {
+  assert.equal(L.clampStep(21.3 + 0.5, 10, 90, 0.5), 22);
+  assert.equal(L.clampStep(89.6, 10, 90, 1), 90);
+  assert.equal(L.clampStep(91, 10, 90, 1), 90);
+  assert.equal(L.clampStep(5, 10, 90, 1), 10);
+  assert.equal(L.clampStep(-5.5, -10, 0, 0.5), -5.5);
+});

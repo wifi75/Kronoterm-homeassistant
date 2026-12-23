@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.19.0
+
+### Added
+- New card `custom:kronoterm-control-card` (one per circuit, `circuit: floor` or `dhw`) that reproduces the Kronoterm portal "Base" page: set temperature with up/down, Comfort and ECO offsets, the calculated set temperature (with the level in use, or OFF), and the OFF / AUTO / ON mode. Changes are sent about a second after the last tap. Documented in the README with the two YAML snippets.
+
 ## 2026-12-23 — v1.18.1
 
 ### Changed

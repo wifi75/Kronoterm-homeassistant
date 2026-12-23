@@ -97,6 +97,22 @@ The animated icon next to the title moves only while that circuit is working (fl
 
 After a restart the schedules are read from the portal in the background (about 14 requests), so the card may say **Non disponibile** for a short while: wait a minute and it fills in by itself. In the window, **Lun–Ven**, **Sab–Dom** and **Tutti** select the days in one tap. When you call the service from YAML, always put times in quotes (`"12:00"`): without quotes YAML turns them into numbers.
 
+### Control cards (like the Kronoterm portal "Base" page)
+
+Two more cards reproduce the portal page of each circuit: set temperature (up/down), Comfort and ECO offsets, the calculated set temperature, and the circuit mode **OFF / AUTO / ON**.
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: floor
+```
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: dhw
+```
+
+What the modes mean: **AUTO** follows the schedules (and applies the Comfort/ECO offsets to the set temperature); **ON** keeps the circuit always on at the set temperature; **OFF** keeps it off. Changes are sent about one second after the last tap. Optional keys: `title`, `normal_entity`, `comfort_offset_entity`, `eco_offset_entity`, `current_setpoint_entity`, `schedule_entity`.
+
 ### Use the current level in automations
 
 ```yaml

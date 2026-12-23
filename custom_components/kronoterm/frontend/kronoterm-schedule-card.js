@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.18.1";
+const CARD_VERSION = "1.19.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -485,6 +485,178 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-sche
   });
 }
 
+
+/* ---------- scheda comandi (come la pagina "Base" del portale Kronoterm) ---------- */
+
+const CTRL_STYLE = `
+:host{display:block}
+*{box-sizing:border-box}
+ha-card{background:#111418;color:#fff;padding:14px;display:flex;flex-direction:column;gap:10px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
+h2{margin:0;font-size:18px;font-weight:600;letter-spacing:.02em;color:#e5e7eb}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:10px}
+.tile{background:#1b1f25;border:1px solid #2b3139;border-radius:14px;padding:14px 10px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:8px;text-align:center;min-height:170px}
+.tile .cap{font-size:12px;color:#9ca3af;line-height:1.25}
+.pair{display:flex;gap:12px;justify-content:space-around;width:100%}
+.pair>div{display:flex;flex-direction:column;align-items:center;gap:6px;flex:1}
+.stepper{display:flex;flex-direction:column;align-items:center;gap:2px}
+.stepper button{background:transparent;border:0;color:#d1d5db;cursor:pointer;padding:6px 18px;min-height:36px;display:flex;justify-content:center}
+.stepper button:disabled{opacity:.3;cursor:default}
+.stepper button svg{width:22px;height:14px}
+.val{font-size:40px;font-weight:300;line-height:1;border-top:1px solid #4b5563;border-bottom:1px solid #4b5563;padding:6px 14px;white-space:nowrap}
+.val small{font-size:16px;vertical-align:top;margin-left:2px}
+.pair .val{font-size:26px;padding:4px 10px}
+.calc{display:flex;align-items:center;gap:8px;color:#38bdf8;font-size:34px;font-weight:300}
+.calc .lv{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;border:2px solid #38bdf8;color:#38bdf8}
+.calc .lv svg{width:18px;height:18px}
+.calc small{font-size:16px}
+.calc .lv .n{font:800 15px system-ui;color:#38bdf8}
+.seg3{display:flex;border:1px solid #2b3139;border-radius:10px;overflow:hidden;width:100%;max-width:300px}
+.seg3 button{flex:1;min-height:48px;border:0;background:#14171c;color:#d1d5db;font-size:15px;font-weight:600;cursor:pointer}
+.seg3 button+button{border-left:1px solid #2b3139}
+.seg3 button[aria-pressed=true]{background:#4b5563;color:#fff}
+.warn{font-size:13px;color:#9ca3af;padding:8px 0}
+`;
+
+const UP = '<svg viewBox="0 0 22 14" aria-hidden="true"><path d="M2 12L11 2l9 10z" fill="currentColor"/></svg>';
+const DOWN = '<svg viewBox="0 0 22 14" aria-hidden="true"><path d="M2 2l9 10 9-10z" fill="currentColor"/></svg>';
+const HOUSE = '<svg viewBox="0 0 48 48" width="52" height="52" aria-hidden="true"><path d="M6 24L24 8l18 16" fill="none" stroke="#3b82f6" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 22v18h24V22" fill="#e5e7eb" stroke="#e5e7eb" stroke-width="2"/><rect x="30" y="28" width="14" height="14" rx="2" fill="#111418" stroke="#e5e7eb" stroke-width="2"/><text x="37" y="39.5" text-anchor="middle" font-size="12" font-weight="800" fill="#fff" font-family="system-ui">1</text></svg>';
+const TAP = '<svg viewBox="0 0 48 48" width="52" height="52" aria-hidden="true"><path d="M12 40V20c0-7 5-12 12-12h10v8H26c-3 0-5 2-5 5v19z" fill="#d1d5db"/><path d="M38 28c-3 4-5 6-5 9a5 5 0 0 0 10 0c0-3-2-5-5-9z" fill="#38bdf8"/></svg>';
+
+function clampStep(v, min, max, step) {
+  const dec = (String(step).split(".")[1] || "").length;
+  let x = Math.round(v / step) * step;
+  if (Number.isFinite(min)) x = Math.max(min, x);
+  if (Number.isFinite(max)) x = Math.min(max, x);
+  return Number(x.toFixed(dec));
+}
+
+class KronotermControlCard extends BaseElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._pending = {};
+    this._timers = {};
+  }
+
+  static getStubConfig() { return { circuit: "floor" }; }
+
+  setConfig(config) {
+    if (!config || !["floor", "dhw"].includes(config.circuit)) throw new Error("'circuit' deve essere floor oppure dhw.");
+    this._config = config;
+    this.shadowRoot.innerHTML = `<style>${CTRL_STYLE}</style><ha-card></ha-card>`;
+    this._card = this.shadowRoot.querySelector("ha-card");
+    this._card.addEventListener("click", (e) => {
+      const b = e.target.closest("button[data-act]");
+      if (!b || b.disabled) return;
+      const [kind, dir] = b.dataset.act.split(":");
+      if (kind === "mode") this._setMode(dir);
+      else this._bump(kind, Number(dir));
+    });
+    if (this._hass) this._render();
+  }
+
+  getCardSize() { return 5; }
+
+  set hass(h) { this._hass = h; if (this._config) this._render(); }
+
+  _title() {
+    return this._config.title || (this._config.circuit === "dhw" ? "Acqua calda sanitaria" : "Riscaldamento a pavimento");
+  }
+}
+KronotermControlCard.prototype._find = KronotermScheduleCard.prototype._find;
+KronotermControlCard.prototype._num = KronotermScheduleCard.prototype._num;
+KronotermControlCard.prototype._climate = KronotermScheduleCard.prototype._climate;
+KronotermControlCard.prototype._setMode = function (cm) { KronotermScheduleCard.prototype._setCircuitMode.call(this, cm); };
+
+KronotermControlCard.prototype._ents = function () {
+  const c = this._config;
+  const dhw = c.circuit === "dhw";
+  const prefix = dhw ? "dhw" : "loop_1";
+  const ovr = (k) => (c[k] ? this._hass.states[c[k]] || null : null);
+  return {
+    dhw,
+    climate: this._climate(),
+    comfort: ovr("comfort_offset_entity") || this._find("number", `${prefix}_comfort_offset`),
+    eco: ovr("eco_offset_entity") || this._find("number", `${prefix}_eco_offset`),
+    calc: ovr("current_setpoint_entity") || this._find("sensor", dhw ? "dhw_current_setpoint" : "loop_1_room_current_setpoint"),
+    sched: ovr("schedule_entity") || this._find("sensor", dhw ? "schedule_dhw" : "schedule_floor"),
+  };
+};
+
+/* Valore mostrato: se c'è una modifica in attesa di invio, quella. */
+KronotermControlCard.prototype._value = function (kind, E) {
+  if (this._pending[kind] !== undefined) return this._pending[kind];
+  if (kind === "temp") {
+    const v = E.climate && E.climate.attributes ? Number(E.climate.attributes.temperature) : NaN;
+    return Number.isFinite(v) ? v : null;
+  }
+  return this._num(kind === "comfort" ? E.comfort : E.eco);
+};
+
+KronotermControlCard.prototype._bump = function (kind, dir) {
+  const E = this._ents();
+  const cur = this._value(kind, E);
+  if (cur === null) return;
+  const src = kind === "temp" ? E.climate : kind === "comfort" ? E.comfort : E.eco;
+  const a = (src && src.attributes) || {};
+  const step = kind === "temp" ? (E.dhw ? 1 : 0.5) : Number(a.step) >= 0.5 ? Number(a.step) : E.dhw ? 1 : 0.5;
+  const next = clampStep(cur + dir * step, Number(kind === "temp" ? a.min_temp : a.min), Number(kind === "temp" ? a.max_temp : a.max), step);
+  if (next === cur) return;
+  this._pending[kind] = next;
+  this._render();
+  clearTimeout(this._timers[kind]);
+  this._timers[kind] = setTimeout(async () => {
+    const val = this._pending[kind];
+    try {
+      if (kind === "temp") await this._hass.callService("climate", "set_temperature", { entity_id: E.climate.entity_id, temperature: val });
+      else await this._hass.callService("number", "set_value", { entity_id: src.entity_id, value: val });
+    } finally {
+      delete this._pending[kind];
+      this._render();
+    }
+  }, 900);
+};
+
+KronotermControlCard.prototype._render = function () {
+  const h = this._hass;
+  const E = this._ents();
+  if (!E.climate) {
+    this._card.innerHTML = `<h2>${esc(this._title())}</h2><div class="warn">Non trovo i comandi Kronoterm di questo circuito.</div>`;
+    return;
+  }
+  const cm = circuitMode(E.climate.attributes.preset_mode);
+  const temp = this._value("temp", E);
+  const cmf = this._value("comfort", E);
+  const eco = this._value("eco", E);
+  const calcRaw = this._num(E.calc);
+  const lvl = cm === "auto" ? (E.sched && MODES[E.sched.state] ? E.sched.state : "normal") : "normal";
+  const calcOff = cm === "off" || calcRaw === null || calcRaw >= 500 || (cm === "auto" && lvl === "off");
+  const stepper = (kind, value, fmtv, label) => `<div class="stepper"><button data-act="${kind}:1" aria-label="Aumenta ${label}">${UP}</button><div class="val">${value === null ? "–" : fmtv(value)}</div><button data-act="${kind}:-1" aria-label="Diminuisci ${label}">${DOWN}</button></div>`;
+  const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
+  const deg = (v) => `${nf(v)}<small>°C</small>`;
+  const sign = (v) => `${v > 0 ? "+" : ""}${nf(v)}<small>°C</small>`;
+  const mk = (cmode, label) => `<button data-act="mode:${cmode}" aria-pressed="${cm === cmode}">${label}</button>`;
+  this._card.innerHTML = `<h2>${esc(this._title())}</h2><div class="grid">
+<div class="tile">${E.dhw ? TAP : HOUSE}${stepper("temp", temp, deg, "temperatura impostata")}<div class="cap">Temperatura impostata</div></div>
+<div class="tile"><div class="pair">
+<div><span style="color:#f97316">${ICONS.comfort.replace(/width="\d+"/, 'width="34"').replace(/height="\d+"/, 'height="34"')}</span>${stepper("comfort", cmf, sign, "scostamento Comfort")}<div class="cap">Scostamento della temperatura in modo COMFORT</div></div>
+<div><span style="color:#22c55e">${ICONS.eco.replace(/width="\d+"/, 'width="34"').replace(/height="\d+"/, 'height="34"')}</span>${stepper("eco", eco, sign, "scostamento ECO")}<div class="cap">Scostamento della temperatura in modo ECO</div></div>
+</div></div>
+<div class="tile"><div class="calc">${calcOff ? "OFF" : `<span class="lv" title="Livello in uso: ${MODES[lvl].label}">${ICONS[lvl]}</span>${nf(calcRaw)}<small>°C</small>`}</div><div class="cap">Temperatura impostata calcolata</div></div>
+<div class="tile"><div class="seg3" role="group" aria-label="Modo di operare del circuito">${mk("off", "OFF")}${mk("auto", "AUTO")}${mk("on", "ON")}</div><div class="cap">Modo di operare del circuito ${E.dhw ? "acqua calda" : "riscaldamento"}</div></div>
+</div>`;
+};
+
+if (typeof customElements !== "undefined" && !customElements.get("kronoterm-control-card")) {
+  customElements.define("kronoterm-control-card", KronotermControlCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: "kronoterm-control-card",
+    name: "Kronoterm - comandi circuito",
+    description: "Temperatura impostata, scostamenti Comfort/Eco e modo OFF/AUTO/ON, come nel portale Kronoterm.",
+  });
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep };
 }
