@@ -284,18 +284,9 @@ ls /dev/tty* | grep -E "USB|AMA"
 
 **Note:** Ensure Home Assistant has permission to access the serial port (may require host mode or device mapping in Docker/VM setups).
 
-## Screenshots
+## Energy statistics
 
-### Dashboard
-![Dashboard](images/dashboard.png)
-![Dashboard 2](images/dashboard2.png)
-
-### Energy Monitoring
-![Energy](images/energy.png)
-
-**Reimport warning:** Reimporting energy statistics clears existing statistics. Short‑term (hourly) bars may disappear until Home Assistant rebuilds them from recorder history.
-
-[Example Dashboard YAML](dashboard.yaml)
+**Reimport warning:** Reimporting energy statistics clears existing statistics. Short-term (hourly) bars may disappear until Home Assistant rebuilds them from recorder history.
 
 ## Key Differences: Cloud API vs Modbus
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — docs
+
+### Removed
+- README: old "Screenshots" section (Dashboard, Energy Monitoring) with its three images and a dead link to a `dashboard.yaml` that does not exist. The cards documented above replace it. The energy reimport warning is kept under "Energy statistics".
+
 ## 2026-12-23 — v1.24.0
 
 ### Added
