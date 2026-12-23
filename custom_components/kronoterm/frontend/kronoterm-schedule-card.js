@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.18.0";
+const CARD_VERSION = "1.18.1";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -22,7 +22,7 @@ const DAYS = [
 ];
 const MAX_SLOTS = 3;
 /* Modalità del circuito sulla pompa: Spento / Automatico / Acceso (diversa dal livello della fascia). */
-const CIRCUIT_MODES = [["off", "Spento"], ["auto", "Automatico"], ["on", "Acceso"]];
+const CIRCUIT_MODES = [["off", "OFF"], ["auto", "AUTO"], ["on", "ON"]];
 function circuitMode(preset) {
   const p = String(preset || "").toLowerCase();
   return p === "off" || p === "on" || p === "auto" ? p : null;
@@ -284,7 +284,7 @@ class KronotermScheduleCard extends BaseElement {
     if (!cl || cl.attributes.preset_mode === undefined) return;
     if (circuitMode(cl.attributes.preset_mode) === cm) return;
     const what = this._config.circuit === "dhw" ? "l'acqua calda sanitaria" : "il riscaldamento a pavimento";
-    if (cm === "off" && !window.confirm(`Spegnere ${what}? Gli orari non verranno più seguiti finché non torni su Automatico.`)) return;
+    if (cm === "off" && !window.confirm(`Mettere su OFF ${what}? Gli orari non verranno più seguiti finché non torni su AUTO.`)) return;
     const preset = (cl.attributes.preset_modes || []).find((x) => String(x).toLowerCase() === cm) || cm.toUpperCase();
     this._hass.callService("climate", "set_preset_mode", { entity_id: cl.entity_id, preset_mode: preset });
   }
@@ -377,7 +377,7 @@ class KronotermScheduleCard extends BaseElement {
       }).join("");
       rows = `<div class="axisrow"><div></div><div class="axis" aria-hidden="true">${axis}</div></div>${lines}`;
     }
-    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<div class="tt"><h2>${esc(this._title())}</h2>${sub}</div></div></div>${modeBar}${legend}<div class="week${follows ? "" : " dim"}"${follows ? "" : ' title="Gli orari valgono solo in modalità Automatico"'}>${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
+    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<div class="tt"><h2>${esc(this._title())}</h2>${sub}</div></div></div>${modeBar}${legend}<div class="week${follows ? "" : " dim"}"${follows ? "" : ' title="Gli orari valgono solo in modalità AUTO"'}>${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
   }
 
   /* ---------- finestra di modifica ---------- */

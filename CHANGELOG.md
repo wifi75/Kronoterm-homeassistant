@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.18.1
+
+### Changed
+- Schedule card: the circuit mode buttons now use the same labels as the Kronoterm portal: OFF / AUTO / ON.
+
 ## 2026-12-23 — v1.18.0
 
 ### Added
