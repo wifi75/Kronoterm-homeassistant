@@ -72,7 +72,7 @@ Una scheda per circuito, con le stesse quattro caselle del portale:
 
 - **Temperatura impostata** con le frecce su/giù (0,5 °C pavimento, 1 °C acqua calda).
 - **Scostamenti Comfort ed ECO** con le frecce.
-- **Temperatura impostata calcolata:** il valore a cui la pompa punta adesso, con il livello in uso (N, corona, foglia) oppure OFF.
+- **Temperatura impostata calcolata:** il valore a cui la pompa punta adesso, con il livello in uso (N, corona, foglia) oppure OFF. È colorata in base al livello: Comfort arancione, Eco verde, Normal azzurro.
 - **Modo OFF / AUTO / ON.**
 
 **Cosa significano OFF / AUTO / ON**
@@ -112,7 +112,7 @@ circuit: dhw
 
 ## 4. Scheda sistema (come *Controllo del sistema* del portale)
 
-- **Riquadro in alto:** cosa sta facendo la pompa, con un'icona animata: rubinetto con **goccia che cade** per l'acqua calda, pavimento con calore che sale per il riscaldamento. Più temperatura di mandata, di ritorno e pressione del sistema.
+- **Riquadro in alto:** cosa sta facendo la pompa, con un'icona animata: rubinetto con **goccia che cade** per l'acqua calda, pavimento con calore che sale per il riscaldamento. Più temperatura di mandata e di ritorno (sensori Cloud `hp_outlet_temperature` / `hp_inlet_temperature`) e pressione del sistema.
 - **Riquadri** (serbatoio, pavimento, acqua calda): modo, livello in uso, pompa di circolazione (gira quando è in funzione), temperatura misurata e calcolata. Il pavimento mostra anche la temperatura di mandata del circuito. Il serbatoio mostra *N/A* se non ha una temperatura misurata, come il portale.
 
 ![Scheda sistema](../images/system.png)

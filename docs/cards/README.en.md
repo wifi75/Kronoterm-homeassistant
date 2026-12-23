@@ -72,7 +72,7 @@ One card per circuit, same four tiles as the portal:
 
 - **Set temperature** with up/down arrows (0.5 °C floor, 1 °C hot water).
 - **Comfort and ECO offsets** with arrows.
-- **Calculated set temperature:** the value the pump is aiming at now, with the level in use (N, crown, leaf) or OFF.
+- **Calculated set temperature:** the value the pump is aiming at now, with the level in use (N, crown, leaf) or OFF. It is coloured by level: Comfort orange, Eco green, Normal blue.
 - **Mode OFF / AUTO / ON.**
 
 **What OFF / AUTO / ON mean**
@@ -112,7 +112,7 @@ circuit: dhw
 
 ## 4. System card (like the portal *Controllo del sistema*)
 
-- **Banner:** what the pump is doing, with an animated icon: tap with a **falling drop** for hot water, floor with rising heat for heating. Plus flow temperature, return temperature and system pressure.
+- **Banner:** what the pump is doing, with an animated icon: tap with a **falling drop** for hot water, floor with rising heat for heating. Plus flow temperature, return temperature (Cloud sensors `hp_outlet_temperature` / `hp_inlet_temperature`) and system pressure.
 - **Tiles** (tank, floor heating, hot water): mode, level in use, circulation pump (turns when running), measured and calculated temperature. Floor heating also shows the circuit flow temperature. The tank shows *N/A* when it has no measured temperature, like the portal.
 
 ![System card](../images/system.png)

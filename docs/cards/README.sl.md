@@ -72,7 +72,7 @@ Ena kartica na krog z enakimi štirimi polji kot na portalu:
 
 - **Nastavljena temperatura** s puščicama gor/dol (0,5 °C tla, 1 °C topla voda).
 - **Odmika Comfort in ECO** s puščicami.
-- **Izračunana nastavljena temperatura:** vrednost, ki jo črpalka trenutno dosega, s stopnjo v uporabi (N, krona, list) ali OFF.
+- **Izračunana nastavljena temperatura:** vrednost, ki jo črpalka trenutno dosega, s stopnjo v uporabi (N, krona, list) ali OFF. Obarvana je po stopnji: Comfort oranžna, Eco zelena, Normal modra.
 - **Način OFF / AUTO / ON.**
 
 **Kaj pomenijo OFF / AUTO / ON**
@@ -112,7 +112,7 @@ circuit: dhw
 
 ## 4. Sistemska kartica (kot *Controllo del sistema* na portalu)
 
-- **Pas na vrhu:** kaj trenutno dela črpalka, z animirano ikono: pipa s **padajočo kapljico** za toplo vodo, tla z dvigajočo se toploto za ogrevanje. Poleg tega temperatura dvižnega in povratnega voda ter tlak sistema.
+- **Pas na vrhu:** kaj trenutno dela črpalka, z animirano ikono: pipa s **padajočo kapljico** za toplo vodo, tla z dvigajočo se toploto za ogrevanje. Poleg tega temperatura dvižnega in povratnega voda (senzorja Cloud `hp_outlet_temperature` / `hp_inlet_temperature`) ter tlak sistema.
 - **Ploščice** (zalogovnik, talno ogrevanje, topla voda): način, stopnja v uporabi, obtočna črpalka (se vrti, ko deluje), izmerjena in izračunana temperatura. Talno ogrevanje kaže tudi temperaturo dvižnega voda kroga. Zalogovnik kaže *N/A*, če nima izmerjene temperature, kot portal.
 
 ![Sistemska kartica](../images/system.png)

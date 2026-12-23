@@ -72,7 +72,7 @@ Eine Karte pro Kreis, mit denselben vier Feldern wie im Portal:
 
 - **Solltemperatur** mit Pfeilen auf/ab (0,5 °C Fußboden, 1 °C Warmwasser).
 - **Comfort- und ECO-Offsets** mit Pfeilen.
-- **Berechnete Solltemperatur:** der Wert, den die Pumpe jetzt anstrebt, mit der aktiven Stufe (N, Krone, Blatt) oder OFF.
+- **Berechnete Solltemperatur:** der Wert, den die Pumpe jetzt anstrebt, mit der aktiven Stufe (N, Krone, Blatt) oder OFF. Sie ist nach Stufe eingefärbt: Comfort orange, Eco grün, Normal blau.
 - **Modus OFF / AUTO / ON.**
 
 **Bedeutung von OFF / AUTO / ON**
@@ -112,7 +112,7 @@ circuit: dhw
 
 ## 4. Systemkarte (wie *Controllo del sistema* im Portal)
 
-- **Banner:** was die Pumpe gerade tut, mit animiertem Symbol: Wasserhahn mit **fallendem Tropfen** für Warmwasser, Fußboden mit aufsteigender Wärme für Heizen. Dazu Vorlauf-, Rücklauftemperatur und Systemdruck.
+- **Banner:** was die Pumpe gerade tut, mit animiertem Symbol: Wasserhahn mit **fallendem Tropfen** für Warmwasser, Fußboden mit aufsteigender Wärme für Heizen. Dazu Vorlauf- und Rücklauftemperatur (Cloud-Sensoren `hp_outlet_temperature` / `hp_inlet_temperature`) und Systemdruck.
 - **Kacheln** (Speicher, Fußbodenheizung, Warmwasser): Modus, aktive Stufe, Umwälzpumpe (dreht sich im Betrieb), gemessene und berechnete Temperatur. Die Fußbodenheizung zeigt auch die Vorlauftemperatur des Kreises. Der Speicher zeigt *N/A*, wenn er keine gemessene Temperatur hat, wie das Portal.
 
 ![Systemkarte](../images/system.png)
