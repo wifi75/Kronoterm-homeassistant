@@ -21,7 +21,7 @@ Mostra l'orario settimanale di un circuito e permette di modificarlo.
 
 - **Riga del titolo:** icona animata + temperature. L'icona si muove solo mentre quel circuito sta lavorando (pavimento: calore che sale; acqua: vapore che sale). Altrimenti è grigia e ferma.
 - **Temperatura misurata e calcolata:** per esempio *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: la temperatura misurata adesso e quella a cui la pompa punta in questo momento (OFF in una pausa).
-- **Legenda:** Comfort, Normal ed Eco con la loro **temperatura reale** (Normal = valore impostato; Comfort/Eco = Normal più lo scostamento). Il livello in uso adesso lampeggia.
+- **Legenda:** Comfort, Normal ed Eco con la loro **temperatura reale** (Normal = valore impostato; Comfort/Eco = Normal più lo scostamento). Il livello previsto dall'orario in questo momento è evidenziato e **lampeggia solo quando la pompa sta davvero lavorando su quel circuito**; in attesa resta segnato senza lampeggiare.
 - **Sette barre da 24 ore**, una per giorno, con oggi evidenziato e un segno all'ora attuale.
 - Pulsante **Modifica orari**: apre la finestra guidata.
 

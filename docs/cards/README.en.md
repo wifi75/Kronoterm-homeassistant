@@ -21,7 +21,7 @@ Shows the weekly schedule of one circuit and lets you change it.
 
 - **Title row:** animated icon + temperatures. The icon moves only while that circuit is working (floor: rising heat; hot water: rising steam). Grey and still otherwise.
 - **Measured and calculated temperature:** e.g. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: the temperature measured now and the temperature the heat pump is aiming at right now (OFF in a pause).
-- **Legend:** Comfort, Normal and Eco with their **real temperature** (Normal = the set value; Comfort/Eco = Normal plus the offset). The level in use right now blinks.
+- **Legend:** Comfort, Normal and Eco with their **real temperature** (Normal = the set value; Comfort/Eco = Normal plus the offset). The level the schedule sets right now is highlighted and **blinks only while the pump is actually working on that circuit**; in standby it stays marked without blinking.
 - **Seven 24-hour bars**, one per day, with today highlighted and a marker at the current time.
 - **Modifica orari** button: opens the guided editing window.
 

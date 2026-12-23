@@ -21,7 +21,7 @@ Prikaže tedenski urnik enega kroga in omogoča njegovo spreminjanje.
 
 - **Naslovna vrstica:** animirana ikona + temperature. Ikona se premika samo, ko ta krog deluje (tla: dvigajoča se toplota; topla voda: dvigajoča se para). Sicer je siva in mirna.
 - **Izmerjena in izračunana temperatura:** npr. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: trenutno izmerjena temperatura in temperatura, ki jo toplotna črpalka trenutno dosega (OFF med premorom).
-- **Legenda:** Comfort, Normal in Eco z njihovo **dejansko temperaturo** (Normal = nastavljena vrednost; Comfort/Eco = Normal plus odmik). Trenutno veljavna stopnja utripa.
+- **Legenda:** Comfort, Normal in Eco z njihovo **dejansko temperaturo** (Normal = nastavljena vrednost; Comfort/Eco = Normal plus odmik). Stopnja, ki jo trenutno določa urnik, je označena in **utripa le, ko črpalka res dela za ta krog**; v pripravljenosti ostane označena brez utripanja.
 - **Sedem 24-urnih palic**, po ena na dan, današnji dan je poudarjen, trenutni čas je označen.
 - Gumb **Modifica orari**: odpre vodeno okno za urejanje.
 

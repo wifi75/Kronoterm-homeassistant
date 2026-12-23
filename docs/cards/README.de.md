@@ -21,7 +21,7 @@ Zeigt den Wochenplan eines Kreises und erlaubt, ihn zu ändern.
 
 - **Titelzeile:** animiertes Symbol + Temperaturen. Das Symbol bewegt sich nur, solange dieser Kreis arbeitet (Fußboden: aufsteigende Wärme; Warmwasser: aufsteigender Dampf). Sonst grau und still.
 - **Gemessene und berechnete Temperatur:** z. B. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: die jetzt gemessene Temperatur und die Temperatur, die die Wärmepumpe gerade anstrebt (OFF in einer Pause).
-- **Legende:** Comfort, Normal und Eco mit ihrer **echten Temperatur** (Normal = eingestellter Wert; Comfort/Eco = Normal plus Offset). Die aktuell aktive Stufe blinkt.
+- **Legende:** Comfort, Normal und Eco mit ihrer **echten Temperatur** (Normal = eingestellter Wert; Comfort/Eco = Normal plus Offset). Die laut Zeitplan aktuelle Stufe ist hervorgehoben und **blinkt nur, wenn die Pumpe gerade für diesen Kreis arbeitet**; im Standby bleibt sie ohne Blinken markiert.
 - **Sieben 24-Stunden-Balken**, einer pro Tag, heute hervorgehoben, mit Markierung der aktuellen Uhrzeit.
 - Schaltfläche **Modifica orari**: öffnet das geführte Bearbeitungsfenster.
 

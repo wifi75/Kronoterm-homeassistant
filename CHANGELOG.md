@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.24.2
+
+### Changed
+- Schedule card: the level set by the schedule right now blinks only while the pump is actually working on that circuit. In standby it stays highlighted without blinking (before, it blinked even when the pump was waiting).
+
 ## 2026-12-23 — v1.24.1
 
 ### Changed
