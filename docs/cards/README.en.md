@@ -32,7 +32,6 @@ Shows the weekly schedule of one circuit and lets you change it.
 ```yaml
 type: custom:kronoterm-schedule-card
 circuit: floor
-entity: sensor.pompa_di_calore_kronoterm_orario_riscaldamento_pavimento
 title: Orari riscaldamento a pavimento
 ```
 
@@ -43,12 +42,12 @@ title: Orari riscaldamento a pavimento
 ```yaml
 type: custom:kronoterm-schedule-card
 circuit: dhw
-entity: sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria
 title: Orari acqua calda sanitaria
 ```
 
 **Optional keys:**
 
+- `entity` - schedule sensor (found automatically; only needed if the search fails)
 - `title` - card title
 - `status_entity` - sensor *Funzione della pompa adesso* (for the animated icon)
 - `normal_entity` - climate entity of the circuit (set temperature)

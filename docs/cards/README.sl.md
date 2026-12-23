@@ -32,7 +32,6 @@ Prikaže tedenski urnik enega kroga in omogoča njegovo spreminjanje.
 ```yaml
 type: custom:kronoterm-schedule-card
 circuit: floor
-entity: sensor.pompa_di_calore_kronoterm_orario_riscaldamento_pavimento
 title: Orari riscaldamento a pavimento
 ```
 
@@ -43,12 +42,12 @@ title: Orari riscaldamento a pavimento
 ```yaml
 type: custom:kronoterm-schedule-card
 circuit: dhw
-entity: sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria
 title: Orari acqua calda sanitaria
 ```
 
 **Neobvezni ključi:**
 
+- `entity` - senzor urnika (najden samodejno; potreben le, če iskanje ne uspe)
 - `title` - naslov kartice
 - `status_entity` - senzor *Funzione della pompa adesso* (za animirano ikono)
 - `normal_entity` - entiteta climate kroga (nastavljena temperatura)

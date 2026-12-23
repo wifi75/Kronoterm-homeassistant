@@ -78,7 +78,6 @@ After installing or updating, **restart Home Assistant** and reload the browser 
 ```yaml
 type: custom:kronoterm-schedule-card
 circuit: floor
-entity: sensor.pompa_di_calore_kronoterm_orario_riscaldamento_pavimento
 title: Orari riscaldamento a pavimento
 ```
 
@@ -89,9 +88,10 @@ title: Orari riscaldamento a pavimento
 ```yaml
 type: custom:kronoterm-schedule-card
 circuit: dhw
-entity: sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria
 title: Orari acqua calda sanitaria
 ```
+
+The schedule sensor is found automatically: add `entity: sensor.…` only if the card says it cannot find it.
 
 The **Modifica orari** button opens the guided editing window:
 

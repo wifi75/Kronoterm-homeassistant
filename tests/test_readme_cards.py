@@ -20,7 +20,7 @@ def test_one_card_per_circuit():
     cards = [d for _, d in _blocks() if isinstance(d, dict) and d.get("type") == "custom:kronoterm-schedule-card"]
     assert sorted(c["circuit"] for c in cards) == ["dhw", "floor"]
     for card in cards:
-        assert card["entity"].startswith("sensor.")
+        assert "entity" not in card or card["entity"].startswith("sensor.")
 
 
 def test_blocks_have_no_secrets():

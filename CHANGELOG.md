@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.23.0
+
+### Changed
+- Schedule card: the `entity:` line is no longer needed. The card finds the schedule sensor of the circuit by itself (like the other cards), so the YAML is just `type` and `circuit`. `entity:` still works to force a specific sensor.
+
 ## 2026-12-23 — v1.22.3
 
 ### Fixed

@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.22.3";
+const CARD_VERSION = "1.23.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -239,11 +239,11 @@ class KronotermScheduleCard extends BaseElement {
   }
 
   static getStubConfig() {
-    return { circuit: "floor", entity: "" };
+    return { circuit: "floor" };
   }
 
   setConfig(config) {
-    if (!config || !config.entity) throw new Error("Manca 'entity': il sensore orario Kronoterm.");
+    if (!config) throw new Error("Configurazione mancante.");
     if (!["floor", "dhw"].includes(config.circuit)) throw new Error("'circuit' deve essere floor oppure dhw.");
     this._config = config;
     this._build();
@@ -280,6 +280,16 @@ class KronotermScheduleCard extends BaseElement {
     if (cm === "off" && !window.confirm(`Mettere su OFF ${what}? Gli orari non verranno più seguiti finché non torni su AUTO.`)) return;
     const preset = (cl.attributes.preset_modes || []).find((x) => String(x).toLowerCase() === cm) || cm.toUpperCase();
     this._hass.callService("climate", "set_preset_mode", { entity_id: cl.entity_id, preset_mode: preset });
+  }
+
+  /* Sensore dell'orario: quello indicato in 'entity', altrimenti lo trovo da solo. */
+  _scheduleId() {
+    const c = this._config;
+    if (c.entity) return c.entity;
+    const h = this._hass;
+    if (!h || !h.entities) return null;
+    const key = c.circuit === "dhw" ? "schedule_dhw" : "schedule_floor";
+    return Object.keys(h.entities).find((k) => k.startsWith("sensor.") && h.entities[k].platform === "kronoterm" && h.entities[k].translation_key === key) || null;
   }
 
   _title() {
@@ -332,9 +342,10 @@ class KronotermScheduleCard extends BaseElement {
   }
 
   _renderMain() {
-    const st = this._hass.states[this._config.entity];
+    const sid = this._scheduleId();
+    const st = sid ? this._hass.states[sid] : null;
     if (!st) {
-      this._card.innerHTML = `<div class="warn">Sensore ${esc(this._config.entity)} non trovato.</div>`;
+      this._card.innerHTML = `<div class="warn">${sid ? `Sensore ${esc(sid)} non trovato.` : "Non trovo il sensore dell'orario Kronoterm: aggiungi la riga entity: alla scheda."}</div>`;
       return;
     }
     const week = st.attributes.schedule;
@@ -374,7 +385,7 @@ class KronotermScheduleCard extends BaseElement {
   /* ---------- finestra di modifica ---------- */
 
   _openDialog() {
-    const st = this._hass.states[this._config.entity];
+    const st = this._hass.states[this._scheduleId()];
     const week = (st && st.attributes.schedule) || {};
     const todayKey = DAYS[(new Date().getDay() + 6) % 7][0];
     const base = (week[todayKey] || []).slice(0, MAX_SLOTS).map((f) => ({ start: f.start, end: f.end, mode: f.mode }));

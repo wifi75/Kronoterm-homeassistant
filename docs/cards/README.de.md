@@ -32,7 +32,6 @@ Zeigt den Wochenplan eines Kreises und erlaubt, ihn zu ändern.
 ```yaml
 type: custom:kronoterm-schedule-card
 circuit: floor
-entity: sensor.pompa_di_calore_kronoterm_orario_riscaldamento_pavimento
 title: Orari riscaldamento a pavimento
 ```
 
@@ -43,12 +42,12 @@ title: Orari riscaldamento a pavimento
 ```yaml
 type: custom:kronoterm-schedule-card
 circuit: dhw
-entity: sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria
 title: Orari acqua calda sanitaria
 ```
 
 **Optionale Schlüssel:**
 
+- `entity` - Zeitplan-Sensor (wird automatisch gefunden; nur nötig, wenn die Suche nicht reicht)
 - `title` - Titel der Karte
 - `status_entity` - Sensor *Funzione della pompa adesso* (für das animierte Symbol)
 - `normal_entity` - Climate-Entität des Kreises (Solltemperatur)

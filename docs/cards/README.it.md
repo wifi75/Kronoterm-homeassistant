@@ -32,7 +32,6 @@ Mostra l'orario settimanale di un circuito e permette di modificarlo.
 ```yaml
 type: custom:kronoterm-schedule-card
 circuit: floor
-entity: sensor.pompa_di_calore_kronoterm_orario_riscaldamento_pavimento
 title: Orari riscaldamento a pavimento
 ```
 
@@ -43,12 +42,12 @@ title: Orari riscaldamento a pavimento
 ```yaml
 type: custom:kronoterm-schedule-card
 circuit: dhw
-entity: sensor.pompa_di_calore_kronoterm_orario_acqua_calda_sanitaria
 title: Orari acqua calda sanitaria
 ```
 
 **Chiavi facoltative:**
 
+- `entity` - sensore dell'orario (trovato in automatico; serve solo se la ricerca non basta)
 - `title` - titolo della scheda
 - `status_entity` - sensore *Funzione della pompa adesso* (per l'icona animata)
 - `normal_entity` - entità climate del circuito (temperatura impostata)
