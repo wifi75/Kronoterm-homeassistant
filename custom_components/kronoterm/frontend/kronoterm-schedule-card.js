@@ -8,19 +8,26 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.17.0";
+const CARD_VERSION = "1.18.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
   normal: { label: "Normal", color: "#2563eb" },
   eco: { label: "Eco", color: "#15803d" },
-  off: { label: "Spento", color: "#4b5563" },
+  off: { label: "Pausa", color: "#4b5563" },
 };
 const DAYS = [
   ["monday", "Lun", "lunedì"], ["tuesday", "Mar", "martedì"], ["wednesday", "Mer", "mercoledì"], ["thursday", "Gio", "giovedì"],
   ["friday", "Ven", "venerdì"], ["saturday", "Sab", "sabato"], ["sunday", "Dom", "domenica"],
 ];
 const MAX_SLOTS = 3;
+/* Modalità del circuito sulla pompa: Spento / Automatico / Acceso (diversa dal livello della fascia). */
+const CIRCUIT_MODES = [["off", "Spento"], ["auto", "Automatico"], ["on", "Acceso"]];
+function circuitMode(preset) {
+  const p = String(preset || "").toLowerCase();
+  return p === "off" || p === "on" || p === "auto" ? p : null;
+}
+
 const MODE_ORDER = ["comfort", "normal", "eco", "off"];
 
 /* ---------- logica pura (testata con node --test) ---------- */
@@ -170,6 +177,11 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 @keyframes blink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(37,99,235,.0)}50%{opacity:.35;box-shadow:0 0 0 4px rgba(37,99,235,.25)}}
 .legend .cur i{animation:blink 1.4s ease-in-out infinite;outline:2px solid var(--primary-text-color);outline-offset:2px}
 @media (prefers-reduced-motion:reduce){.legend .cur i{animation:none}}
+.cmode{display:flex;border:1px solid var(--divider-color,#d1d5db);border-radius:10px;overflow:hidden}
+.cmode button{flex:1;min-height:34px;border:0;background:transparent;color:var(--primary-text-color);font-size:13px;font-weight:600;cursor:pointer}
+.cmode button+button{border-left:1px solid var(--divider-color,#d1d5db)}
+.cmode button[aria-pressed=true]{background:var(--primary-color,#2563eb);color:#fff}
+.week.dim .wbar{opacity:.35}
 .week{display:flex;flex-direction:column;gap:3px}
 .axisrow,.wrow{display:grid;grid-template-columns:48px 1fr;gap:8px;align-items:center}
 .axis{position:relative;height:14px;font-size:11px;color:var(--secondary-text-color)}
@@ -255,9 +267,26 @@ class KronotermScheduleCard extends BaseElement {
     this._dlgRoot = this.shadowRoot.querySelector(".dlgroot");
     this._card.addEventListener("click", (e) => {
       const b = e.target.closest("button.main");
-      if (b) { this._opener = b; this._focused = false; this._openDialog(); }
+      if (b) { this._opener = b; this._focused = false; this._openDialog(); return; }
+      const m = e.target.closest("button[data-cm]");
+      if (m) this._setCircuitMode(m.dataset.cm);
     });
     if (this._hass) this._renderMain();
+  }
+
+  _climate() {
+    const c = this._config;
+    return this._find("climate", c.circuit === "dhw" ? "dhw_temperature" : "loop_1_temperature", c.normal_entity);
+  }
+
+  _setCircuitMode(cm) {
+    const cl = this._climate();
+    if (!cl || cl.attributes.preset_mode === undefined) return;
+    if (circuitMode(cl.attributes.preset_mode) === cm) return;
+    const what = this._config.circuit === "dhw" ? "l'acqua calda sanitaria" : "il riscaldamento a pavimento";
+    if (cm === "off" && !window.confirm(`Spegnere ${what}? Gli orari non verranno più seguiti finché non torni su Automatico.`)) return;
+    const preset = (cl.attributes.preset_modes || []).find((x) => String(x).toLowerCase() === cm) || cm.toUpperCase();
+    this._hass.callService("climate", "set_preset_mode", { entity_id: cl.entity_id, preset_mode: preset });
   }
 
   _title() {
@@ -326,7 +355,11 @@ class KronotermScheduleCard extends BaseElement {
     } else {
       icon = circuitIcon(this._config.circuit, false, "Stato del circuito non disponibile");
     }
-    const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span class="${m === mode ? "cur" : ""}"${m === mode ? ' title="Livello attivo adesso"' : ""}><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m !== "off" && T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
+    const cl = this._climate();
+    const cm = cl && cl.attributes ? circuitMode(cl.attributes.preset_mode) : null;
+    const follows = cm === null || cm === "auto";
+    const modeBar = cm ? `<div class="cmode" role="group" aria-label="Modalità del circuito">${CIRCUIT_MODES.map(([k, l]) => `<button data-cm="${k}" aria-pressed="${k === cm}">${l}</button>`).join("")}</div>` : "";
+    const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span class="${m === mode && follows ? "cur" : ""}"${m === mode && follows ? ' title="Livello attivo adesso"' : ""}><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m !== "off" && T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
     const what = this._config.circuit === "dhw" ? "Temperatura dell'acqua" : "Temperatura ambiente";
     const sub = unavailable || !mode ? `<div class="sub">Non disponibile</div>` : T.actual !== null ? `<div class="sub">${what} <b>${fmtTemp(T.actual)}</b></div>` : "";
     const todayIdx = (new Date().getDay() + 6) % 7;
@@ -344,7 +377,7 @@ class KronotermScheduleCard extends BaseElement {
       }).join("");
       rows = `<div class="axisrow"><div></div><div class="axis" aria-hidden="true">${axis}</div></div>${lines}`;
     }
-    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<div class="tt"><h2>${esc(this._title())}</h2>${sub}</div></div></div>${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
+    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<div class="tt"><h2>${esc(this._title())}</h2>${sub}</div></div></div>${modeBar}${legend}<div class="week${follows ? "" : " dim"}"${follows ? "" : ' title="Gli orari valgono solo in modalità Automatico"'}>${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
   }
 
   /* ---------- finestra di modifica ---------- */
@@ -453,5 +486,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-sche
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode };
 }

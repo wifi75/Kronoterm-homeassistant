@@ -113,3 +113,12 @@ test("circuitIcon anima le onde solo quando il circuito sta lavorando", () => {
     assert.match(on, /<title>attivo<\/title>/);
   }
 });
+
+test("circuitMode riconosce Spento/Automatico/Acceso e ignora i preset sconosciuti", () => {
+  const { circuitMode } = require("../custom_components/kronoterm/frontend/kronoterm-schedule-card.js");
+  assert.equal(circuitMode("AUTO"), "auto");
+  assert.equal(circuitMode("off"), "off");
+  assert.equal(circuitMode("ON"), "on");
+  assert.equal(circuitMode("eco"), null);
+  assert.equal(circuitMode(undefined), null);
+});

@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-23 — v1.18.0
+
+### Added
+- Schedule card: the circuit mode of the pump (**Spento / Automatico / Acceso**) is now shown and can be changed from the card (it uses the climate entity's preset, so it needs the Modbus connection). Off asks for confirmation. When the mode is not Automatico the week bars are dimmed (the schedule only applies in Automatico) and no level blinks.
+
+### Changed
+- The schedule level "Spento" is renamed "Pausa" so it is not confused with the circuit mode Spento.
+
 ## 2026-12-23 — v1.17.0
 
 ### Changed
