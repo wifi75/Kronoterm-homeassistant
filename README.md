@@ -40,7 +40,6 @@ A maintained fork by **Tiziano Cassone** ([@wifi75](https://github.com/wifi75)) 
 - **Fast Polling**: Configurable update interval (5-600 seconds)
 - **Optimistic Updates**: Switches update instantly when toggled (Modbus mode)
 - **Weekly schedules (Cloud)**: read and edit the floor heating and hot water schedules, with ready-made dashboard cards
-- **Energy Dashboard**: Full integration with Home Assistant energy tracking
 - **Automatic Controller Detection**: TT3000/TT4000 detected and mapped automatically
 - **Connection Resilience**: Automatic retry with exponential backoff for cloud authentication
 
@@ -283,10 +282,6 @@ ls /dev/tty* | grep -E "USB|AMA"
 ```
 
 **Note:** Ensure Home Assistant has permission to access the serial port (may require host mode or device mapping in Docker/VM setups).
-
-## Energy statistics
-
-**Reimport warning:** Reimporting energy statistics clears existing statistics. Short-term (hourly) bars may disappear until Home Assistant rebuilds them from recorder history.
 
 ## Key Differences: Cloud API vs Modbus
 
