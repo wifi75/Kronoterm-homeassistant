@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-23 — v1.21.0
+
+### Added
+- Schedule card (floor and hot water): the calculated set temperature ("Impostata calcolata", the value the pump is aiming at right now, or OFF in a pause) is back under the title next to the measured temperature: "Ambiente 21,2 °C · Impostata calcolata 21,3 °C". If the pump sensor is missing it is computed from the level in use.
+
 ## 2026-12-23 — v1.20.1
 
 ### Fixed

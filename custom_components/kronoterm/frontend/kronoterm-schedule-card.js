@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.20.1";
+const CARD_VERSION = "1.21.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -326,7 +326,8 @@ class KronotermScheduleCard extends BaseElement {
     const levels = levelTemps(Number.isFinite(normal) ? normal : null, off("comfort", c.comfort_offset_entity), off("eco", c.eco_offset_entity));
     let actual = climate && climate.attributes ? Number(climate.attributes.current_temperature) : NaN;
     if (!Number.isFinite(actual)) actual = this._num(this._find("sensor", dhw ? "dhw_temperature" : "loop_1_thermostat_temperature", c.temperature_entity));
-    const target = this._num(this._find("sensor", dhw ? "dhw_current_setpoint" : "loop_1_room_current_setpoint"));
+    let target = this._num(dhw ? this._find("sensor", "dhw_current_setpoint") : this._find("sensor", "loop_1_room_current_setpoint") || this._find("sensor", "loop_1_current_setpoint"));
+    if (target !== null && target >= 500) target = null;
     return { levels, actual: Number.isFinite(actual) ? actual : null, target };
   }
 
@@ -349,8 +350,9 @@ class KronotermScheduleCard extends BaseElement {
       icon = circuitIcon(this._config.circuit, false, "Stato del circuito non disponibile");
     }
     const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span class="${m === mode ? "cur" : ""}"${m === mode ? ' title="Livello attivo adesso"' : ""}><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m !== "off" && T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
-    const what = this._config.circuit === "dhw" ? "Temperatura dell'acqua" : "Temperatura ambiente";
-    const sub = unavailable || !mode ? `<div class="sub">Non disponibile</div>` : T.actual !== null ? `<div class="sub">${what} <b>${fmtTemp(T.actual)}</b></div>` : "";
+    const what = this._config.circuit === "dhw" ? "Acqua" : "Ambiente";
+    const goal = unavailable || !mode ? null : mode === "off" ? "OFF" : T.target !== null ? fmtTemp(T.target) : T.levels[mode] !== null ? fmtTemp(T.levels[mode]) : null;
+    const sub = unavailable || !mode ? `<div class="sub">Non disponibile</div>` : T.actual !== null || goal ? `<div class="sub">${T.actual !== null ? `${what} <b>${fmtTemp(T.actual)}</b>` : ""}${T.actual !== null && goal ? " · " : ""}${goal ? `Impostata calcolata <b>${goal}</b>` : ""}</div>` : "";
     const todayIdx = (new Date().getDay() + 6) % 7;
     const now = new Date().getHours() * 60 + new Date().getMinutes();
     let rows = "";
