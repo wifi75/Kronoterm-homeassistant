@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24 — v1.24.5
+
+### Fixed
+- When the cloud main page (outdoor temperature, pressure, load, pumps, compressor hours, errors) failed or came back without data, the integration dropped it silently and about 50 sensors stayed unavailable until a restart. Now the failure is written to the log with the reason, the connection to the cloud is renewed on the next poll, and the last valid values are kept for up to 3 polls (about 15 minutes) before the sensors go unavailable. The same applies to the shortcuts page.
+
 ## 2026-12-23 — v1.24.4
 
 ### Fixed

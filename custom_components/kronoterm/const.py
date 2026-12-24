@@ -12,6 +12,7 @@ BASE_URL_DHW = "https://cloud.kronoterm.com/dhws/jsoncgi.php"
 DEFAULT_SCAN_INTERVAL = 5  # 5 minutes
 REQUEST_TIMEOUT = 10       # 10 seconds
 MAX_RETRY_ATTEMPTS = 3
+MAX_STALE_POLLS = 3  # polls a failed page keeps its last good data
 RETRY_DELAY_BASE = 2       # seconds (will be raised to power of attempt number)
 SHORTCUT_DELAY_DEFAULT = 2 # seconds to wait after setting a shortcut
 SHORTCUT_DELAY_STATE = 1   # seconds for heatpump_on state change

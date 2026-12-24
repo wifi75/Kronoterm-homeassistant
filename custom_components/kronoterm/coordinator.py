@@ -34,6 +34,7 @@ from .const import (
     DEFAULT_SCAN_INTERVAL,
     REQUEST_TIMEOUT,
     MAX_RETRY_ATTEMPTS,
+    MAX_STALE_POLLS,
     RETRY_DELAY_BASE,
     SCHEDULE_MAX_CHANGES_PER_DAY,
     SCHEDULE_REFRESH_MINUTES,
@@ -644,6 +645,48 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
             "configuration_url": PROJECT_URL,
         }
 
+    def _keep_last_good(self, key: str, result: Any) -> Any:
+        """Return a page result; on failure log it, re-login and reuse the last good one.
+
+        A failing or empty page used to be dropped silently, leaving every sensor
+        that depends on it unavailable until a restart. Now the failure is
+        logged, the session is renewed on the next poll and the last valid data
+        is kept for a few polls (MAX_STALE_POLLS) instead of going unavailable.
+        """
+        stale = self.__dict__.setdefault("_stale_polls", {})
+        last = self.__dict__.setdefault("_last_good", {})
+        needs_regs = key == "main"
+        if (
+            isinstance(result, dict)
+            and result
+            and (not needs_regs or result.get("ModbusReg"))
+        ):
+            stale[key] = 0
+            last[key] = result
+            return result
+
+        if isinstance(result, Exception):
+            reason = result
+        elif isinstance(result, dict):
+            reason = "response without data: keys=%s result=%s desc=%s" % (
+                sorted(result)[:12],
+                result.get("result"),
+                str(result.get("desc"))[:80],
+            )
+        else:
+            reason = "empty or invalid response"
+        stale[key] = stale.get(key, 0) + 1
+        self._session_valid = False  # forces a new handshake on the next poll
+        _LOGGER.warning(
+            "Kronoterm page '%s' not available (%s); poll %d, will log in again",
+            key,
+            reason,
+            stale[key],
+        )
+        if key in last and stale[key] <= MAX_STALE_POLLS:
+            return last[key]
+        return None
+
     async def _async_update_data(self) -> Dict[str, Any]:
         if not self._session_valid:
             await self._perform_login()
@@ -656,10 +699,8 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
                 self._request_with_retries("GET", self.api_queries_get["shortcuts"]),
                 return_exceptions=True,
             )
-            data["main"] = results[0] if not isinstance(results[0], Exception) else None
-            data["shortcuts"] = (
-                results[1] if not isinstance(results[1], Exception) else None
-            )
+            data["main"] = self._keep_last_good("main", results[0])
+            data["shortcuts"] = self._keep_last_good("shortcuts", results[1])
 
             # 2. Loops/DHW/Reservoir
             try:
