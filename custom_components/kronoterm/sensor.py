@@ -30,6 +30,7 @@ from .coordinator import KronotermDHWCoordinator, KronotermMainCoordinator
 from .schedule import CIRCUITS
 from .schedule_sensor import KronotermScheduleSensor
 from .grouping import apply_grouping
+from .regs import main_modbus_regs
 
 # Import RegisterDefinition for type hints (may not exist if register_map not loaded)
 try:
@@ -129,11 +130,7 @@ class KronotermModbusRegSensor(KronotermModbusBase, SensorEntity):
             operation_mode_address = self.SETPOINT_TO_OPERATION_MODE[self._address]
 
             # Get operation mode value
-            modbus_list = (
-                self.coordinator.data.get("main", {}).get("ModbusReg", [])
-                if self.coordinator.data
-                else []
-            )
+            modbus_list = main_modbus_regs(self.coordinator.data)
             operation_mode = None
             for reg in modbus_list:
                 if reg.get("address") == operation_mode_address:
@@ -336,7 +333,7 @@ class KronotermCalculatedPowerFromCapacitySensor(CoordinatorEntity, SensorEntity
         return self._device_info
 
     def _get_modbus_value(self, address: int) -> Optional[float]:
-        modbus = (self.coordinator.data or {}).get("main", {}).get("ModbusReg", [])
+        modbus = main_modbus_regs(self.coordinator.data)
         for item in modbus:
             if item.get("address") == address:
                 raw = item.get("value")
@@ -592,7 +589,7 @@ async def _async_setup_cloud_entities(
             "loop_4_thermostat_temperature",
         }:
             try:
-                modbus = coordinator.data.get("main", {}).get("ModbusReg", [])
+                modbus = main_modbus_regs(coordinator.data)
                 for item in modbus:
                     if item.get("address") == sensor_def.address:
                         raw_value = item.get("value")
@@ -697,7 +694,7 @@ async def _async_setup_cloud_entities(
             )
 
     # Inlet Temperature Sensors
-    sys_data = coordinator.data.get("system_data", {})
+    sys_data = (coordinator.data or {}).get("system_data") or {}
     sys_data_list = sys_data.get("SystemData", []) if sys_data else []
 
     for i in range(1, 5):  # Check Loops 1-4
@@ -893,7 +890,7 @@ def _should_create_sensor(
 ) -> bool:
     """Check if sensor should be created based on feature flags."""
     name_lower = reg_def.name_en.lower()
-    modbus_data = coordinator.data.get("main", {}) if coordinator.data else {}
+    modbus_regs = main_modbus_regs(coordinator.data)
 
     # Exception: hp_load (2327) is writable but primarily a status/measurement sensor
     if reg_def.address == 2327:  # hp_load - current heat pump load %
@@ -943,12 +940,12 @@ def _should_create_sensor(
         return False
 
     # If we don't have data yet, skip value-based filtering below
-    if not modbus_data:
+    if not modbus_regs:
         return True
 
     # Skip groundwater volume if value is 0 (not a groundwater heat pump)
     if "groundwater" in name_lower:
-        for reg in modbus_data.get("ModbusReg", []):
+        for reg in modbus_regs:
             if reg.get("address") == 2349:
                 value = reg.get("value", 0)
                 if value == 0 or value == 0.0:
@@ -965,7 +962,7 @@ def _should_create_sensor(
 
     for prefix, temp_address in thermostat_checks.items():
         if prefix in name_lower:
-            for reg in modbus_data.get("ModbusReg", []):
+            for reg in modbus_regs:
                 if reg.get("address") == temp_address:
                     value = reg.get("value", 0)
                     if value == 0 or value == 0.0:

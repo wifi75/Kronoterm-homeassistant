@@ -7,6 +7,8 @@ Extracted from modbus_coordinator.py for better organization.
 
 import logging
 
+from .regs import main_modbus_regs
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -35,7 +37,7 @@ class ModbusWriteMixin:
         if not self.data or "main" not in self.data:
             return
         
-        modbus_reg_list = self.data.get("main", {}).get("ModbusReg", [])
+        modbus_reg_list = main_modbus_regs(self.data)
         for reg in modbus_reg_list:
             if reg.get("address") == address:
                 # Update BOTH value and raw (switches read from raw!)

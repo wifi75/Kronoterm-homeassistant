@@ -10,6 +10,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .const import DOMAIN, MAIN_MODE_OPTIONS
 from .entities import KronotermModbusBase  # Import the base class
 from .grouping import apply_grouping
+from .regs import main_modbus_regs
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 _LOGGER = logging.getLogger(__name__)
@@ -209,7 +210,7 @@ class KronotermOperationalModeSelect(CoordinatorEntity, SelectEntity):
 
         if self._is_modbus:
             # Modbus: Prefer register 2013 (operation_program_select), fallback to 2008 (operation_program)
-            modbus_list = self.coordinator.data.get("main", {}).get("ModbusReg", [])
+            modbus_list = main_modbus_regs(self.coordinator.data)
             for addr in (2013, 2008):
                 for reg in modbus_list:
                     if reg.get("address") == addr:
@@ -224,7 +225,7 @@ class KronotermOperationalModeSelect(CoordinatorEntity, SelectEntity):
             return None
 
         # Cloud API: Read from main_settings
-        main_settings = self.coordinator.data.get("main_settings", {})
+        main_settings = self.coordinator.data.get("main_settings") or {}
         advanced_settings = main_settings.get("AdvancedSettings", {})
         mode_value = advanced_settings.get("main_mode")
 
@@ -291,7 +292,7 @@ class KronotermRegimeSelect(CoordinatorEntity, SelectEntity):
 
     @property
     def current_option(self) -> Optional[str]:
-        modbus_list = (self.coordinator.data or {}).get("main", {}).get("ModbusReg", [])
+        modbus_list = main_modbus_regs(self.coordinator.data)
         for reg in modbus_list:
             if reg.get("address") == 2017:
                 try:

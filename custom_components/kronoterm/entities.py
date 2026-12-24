@@ -14,6 +14,7 @@ from homeassistant.helpers.update_coordinator import (
 from homeassistant.components.binary_sensor import BinarySensorEntity
 
 from .const import DOMAIN
+from .regs import main_modbus_regs
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -46,10 +47,7 @@ class KronotermModbusBase(CoordinatorEntity):
         """
         Safely return modbus data from coordinator.data["main"]["ModbusReg"].
         """
-        if not self.coordinator.data:
-            return []
-        main_data = self.coordinator.data.get("main", {})
-        return main_data.get("ModbusReg", [])
+        return main_modbus_regs(self.coordinator.data)
 
     def _get_modbus_value(self) -> Optional[Any]:
         """

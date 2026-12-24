@@ -8,6 +8,8 @@ Extracted from modbus_coordinator.py for better organization.
 import logging
 from typing import Any, List, Optional, Tuple
 
+from .regs import main_modbus_regs
+
 _LOGGER = logging.getLogger(__name__)
 
 
@@ -196,7 +198,7 @@ class ModbusReadMixin:
             return None
         
         # Data is now in format: {"main": {"ModbusReg": [...]}}
-        modbus_reg_list = self.data.get("main", {}).get("ModbusReg", [])
+        modbus_reg_list = main_modbus_regs(self.data)
         for reg in modbus_reg_list:
             if reg.get("address") == address:
                 return reg.get("value")

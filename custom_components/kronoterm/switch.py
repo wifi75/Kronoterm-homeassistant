@@ -14,6 +14,7 @@ from homeassistant.helpers.update_coordinator import (
 
 from .const import DOMAIN
 from .grouping import apply_grouping
+from .regs import main_modbus_regs, main_page
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -33,7 +34,7 @@ def _get_shortcuts_value(data: Optional[Dict[str, Any]], key: str) -> bool:
     if not data:
         return False
 
-    shortcuts = data.get("shortcuts", {})
+    shortcuts = data.get("shortcuts") or {}
     shortcuts_data = shortcuts.get("ShortcutsData", {})
     temp_config = shortcuts.get("TemperaturesAndConfig", {})
 
@@ -41,7 +42,7 @@ def _get_shortcuts_value(data: Optional[Dict[str, Any]], key: str) -> bool:
     if raw is None:
         raw = temp_config.get(key)
     if raw is None:
-        raw = (data.get("main", {}) or {}).get("TemperaturesAndConfig", {}).get(key, 0)
+        raw = (main_page(data).get("TemperaturesAndConfig") or {}).get(key, 0)
     # Normalize strings like "0"/"1"
     try:
         return int(raw) == 1
@@ -74,7 +75,7 @@ async def async_setup_entry(
     if is_modbus:
         # Modbus switches read from binary registers (official documentation)
 
-        modbus_list = (coordinator.data or {}).get("main", {}).get("ModbusReg", [])
+        modbus_list = main_modbus_regs(coordinator.data)
         available_addresses = {reg.get("address") for reg in modbus_list}
 
         # System On/Off - register 2012 (CORRECTED from 2002)
@@ -371,7 +372,7 @@ class KronotermModbusSwitch(SwitchEntity):
             return False
 
         # Get value from Modbus register
-        modbus_list = self._coordinator.data.get("main", {}).get("ModbusReg", [])
+        modbus_list = main_modbus_regs(self._coordinator.data)
         for reg in modbus_list:
             if reg.get("address") == self._address:
                 raw_value = reg.get("raw", 0)

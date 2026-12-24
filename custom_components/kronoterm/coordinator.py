@@ -2,10 +2,15 @@ import logging
 import asyncio
 import aiohttp
 import json
+import time
 from datetime import datetime, timedelta
 from typing import Any, Dict, Optional
 
-from aiohttp.client_exceptions import ClientError, ClientResponseError
+from aiohttp.client_exceptions import (
+    ClientConnectionError,
+    ClientError,
+    ClientResponseError,
+)
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
@@ -32,13 +37,19 @@ from .const import (
     API_PARAM_KEYS,
     CONSUMPTION_FORM_BASE,
     DEFAULT_SCAN_INTERVAL,
+    DENIED_LOG_INTERVAL,
     REQUEST_TIMEOUT,
+    CONNECTION_RETRY_DELAYS,
+    MAX_PARALLEL_REQUESTS,
     MAX_RETRY_ATTEMPTS,
     MAX_STALE_POLLS,
+    RELOGIN_MAX_INTERVAL,
+    RELOGIN_MIN_INTERVAL,
     RETRY_DELAY_BASE,
     SCHEDULE_MAX_CHANGES_PER_DAY,
     SCHEDULE_REFRESH_MINUTES,
 )
+from .regs import is_access_denied, synthetic_main
 from .schedule import (
     CIRCUITS,
     Interval,
@@ -82,8 +93,16 @@ def _reservoir_payload_available(data: Optional[Dict[str, Any]]) -> bool:
     )
 
 
+def _connection_retry_delay(attempt: int) -> int:
+    """Seconds to wait after a dropped connection (attempt counted from 0)."""
+    return CONNECTION_RETRY_DELAYS[min(attempt, len(CONNECTION_RETRY_DELAYS) - 1)]
+
+
 class KronotermBaseCoordinator(DataUpdateCoordinator):
     """Base class for Kronoterm coordinators."""
+
+    # Field a page must contain to be considered valid
+    _required_fields: Dict[str, str] = {}
 
     def __init__(
         self,
@@ -118,6 +137,20 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
         self.auth = aiohttp.BasicAuth(self.username, self.password)
         # Login mode: legacy basic-auth (default) or web session cookie
         self._use_web_session = False
+        # Limits that avoid flooding the cloud
+        self._login_lock = asyncio.Lock()
+        self._login_count = 0
+        self._request_slots = asyncio.Semaphore(MAX_PARALLEL_REQUESTS)
+        self._next_relogin_at = 0.0
+        self._relogin_delay = RELOGIN_MIN_INTERVAL
+        self._down_reason: Optional[str] = None  # set when the cloud drops us
+        self._login_unreachable: Optional[str] = None
+        # Last valid pages, used while the cloud is failing
+        self._last_good: Dict[str, Any] = {}
+        self._stale_polls: Dict[str, int] = {}
+        self._poll_failures: Dict[str, str] = {}
+        # Pages refused by the cloud: when the warning was last logged
+        self._denied_logged_at: Dict[str, float] = {}
 
         # Scan interval
         scan_interval_seconds = config_entry.options.get("scan_interval_seconds")
@@ -159,143 +192,188 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
         await self._async_fetch_info_once()
         _LOGGER.info("Kronoterm coordinator initialized successfully")
 
+    async def _handshake(self, use_auth: bool, max_retries: int = 3) -> bool:
+        """Open the session (Menu=1) and check that the cloud answers with hp_id."""
+        query_params = self.api_queries_get["menu"]
+        self._login_unreachable = None
+        for attempt in range(max_retries):
+            try:
+                if attempt > 0:
+                    if self._login_unreachable:
+                        delay = _connection_retry_delay(attempt - 1)
+                    else:
+                        delay = 1.5 * attempt  # 1.5s, 3s
+                    _LOGGER.debug(
+                        "Handshake retry %d/%d after %.1fs delay",
+                        attempt + 1,
+                        max_retries,
+                        delay,
+                    )
+                    await asyncio.sleep(delay)
+
+                _LOGGER.debug(
+                    "Handshake attempt %d/%d: use_auth=%s, base_url=%s, username=%s",
+                    attempt + 1,
+                    max_retries,
+                    use_auth,
+                    self.base_url,
+                    self.username,
+                )
+                async with self.session.get(
+                    self.base_url,
+                    auth=self.auth if use_auth else None,
+                    params=query_params,
+                    headers=self._get_headers(),
+                    timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
+                ) as response:
+                    self._login_unreachable = None
+                    _LOGGER.debug("Handshake response: status=%s", response.status)
+                    if response.status != 200:
+                        _LOGGER.error(
+                            "Handshake failed. Status: %s", response.status
+                        )
+                        continue  # Retry
+                    try:
+                        data = await response.json()
+                        if "hp_id" in data:
+                            _LOGGER.info(
+                                "Handshake successful (%s). Session primed for HP ID: %s",
+                                "BasicAuth" if use_auth else "web session",
+                                data.get("hp_id"),
+                            )
+                            return True
+                        _LOGGER.warning(
+                            "Handshake returned 200 but missing 'hp_id'. Response: %s",
+                            data,
+                        )
+                        continue  # Retry
+                    except Exception as json_err:
+                        _LOGGER.warning(
+                            "Handshake returned 200 but invalid JSON: %s", json_err
+                        )
+                        continue  # Retry
+            except Exception as e:
+                if isinstance(e, (ClientConnectionError, asyncio.TimeoutError)):
+                    self._login_unreachable = f"{type(e).__name__}: {e}"
+                if attempt < max_retries - 1:
+                    _LOGGER.debug(
+                        "Handshake error (use_auth=%s, attempt %d/%d): %s (%s) - will retry",
+                        use_auth,
+                        attempt + 1,
+                        max_retries,
+                        type(e).__name__,
+                        e,
+                    )
+                    continue  # Retry
+                else:
+                    _LOGGER.debug(
+                        "Handshake error (use_auth=%s, attempt %d/%d): %s (%s) - all retries exhausted",
+                        use_auth,
+                        attempt + 1,
+                        max_retries,
+                        type(e).__name__,
+                        e,
+                    )
+        return False
+
+    async def _web_login(self) -> bool:
+        """Log in like the portal does, to get the PHPSESSID cookie."""
+        # Derive login URL from base_url
+        if "/dhws/" in self.base_url:
+            login_url = "https://cloud.kronoterm.com/dhws/?login=1"
+        else:
+            login_url = "https://cloud.kronoterm.com/?login=1"
+        form = {"username": self.username, "password": self.password}
+        headers = {
+            "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+            "Content-Type": "application/x-www-form-urlencoded",
+            "Origin": "https://cloud.kronoterm.com",
+            "Referer": "https://cloud.kronoterm.com/",
+            "User-Agent": "Mozilla/5.0",
+        }
+        try:
+            async with self.session.post(
+                login_url,
+                data=form,
+                headers=headers,
+                timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
+                allow_redirects=True,
+            ) as response:
+                if response.status not in (200, 302):
+                    _LOGGER.error("Web login failed. Status: %s", response.status)
+                    return False
+        except (ClientConnectionError, asyncio.TimeoutError) as e:
+            self._login_unreachable = f"{type(e).__name__}: {e}"
+            return False
+        except Exception as e:
+            _LOGGER.error("Web login error: %s", e)
+            return False
+        # Expect PHPSESSID cookie in jar
+        cookies = self.session.cookie_jar.filter_cookies(login_url)
+        if not any("PHPSESSID" in k for k in cookies.keys()):
+            _LOGGER.warning("Web login did not set PHPSESSID cookie")
+        return True
+
+    def _check_login_reachable(self) -> None:
+        """A dropped connection says nothing about the credentials: retry later."""
+        if self._login_unreachable:
+            self._session_valid = False
+            raise UpdateFailed(
+                f"Kronoterm cloud not reachable at login ({self._login_unreachable})"
+            )
+
+    def _claim_relogin(self) -> bool:
+        """Allow a new login only if enough time has passed since the last one."""
+        now = time.monotonic()
+        if now < self._next_relogin_at:
+            return False
+        self._next_relogin_at = now + self._relogin_delay
+        self._relogin_delay = min(self._relogin_delay * 2, RELOGIN_MAX_INTERVAL)
+        return True
+
+    async def _relogin(self, logins_before: int) -> bool:
+        """Log in again, at most once for parallel requests and within the limits."""
+        async with self._login_lock:
+            if self._login_count != logins_before:
+                return True  # a parallel request has just logged in
+            if not self._claim_relogin():
+                return False
+            await self._perform_login()
+            return True
+
     async def _perform_login(self) -> None:
         """Perform initial handshake (Menu=1) with auto-detect login."""
         _LOGGER.debug("Performing initial handshake (Menu=1)...")
 
-        async def _handshake(use_auth: bool, max_retries: int = 3) -> bool:
-            query_params = self.api_queries_get["menu"]
-            for attempt in range(max_retries):
-                try:
-                    if attempt > 0:
-                        delay = 1.5 * attempt  # 1.5s, 3s
-                        _LOGGER.debug(
-                            "Handshake retry %d/%d after %.1fs delay",
-                            attempt + 1,
-                            max_retries,
-                            delay,
-                        )
-                        await asyncio.sleep(delay)
-
-                    _LOGGER.debug(
-                        "Handshake attempt %d/%d: use_auth=%s, base_url=%s, username=%s",
-                        attempt + 1,
-                        max_retries,
-                        use_auth,
-                        self.base_url,
-                        self.username,
-                    )
-                    async with self.session.get(
-                        self.base_url,
-                        auth=self.auth if use_auth else None,
-                        params=query_params,
-                        headers=self._get_headers(),
-                        timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
-                    ) as response:
-                        _LOGGER.debug("Handshake response: status=%s", response.status)
-                        if response.status != 200:
-                            _LOGGER.error(
-                                "Handshake failed. Status: %s", response.status
-                            )
-                            continue  # Retry
-                        try:
-                            data = await response.json()
-                            if "hp_id" in data:
-                                _LOGGER.info(
-                                    "Handshake successful (BasicAuth). Session primed for HP ID: %s",
-                                    data.get("hp_id"),
-                                )
-                                return True
-                            _LOGGER.warning(
-                                "Handshake returned 200 but missing 'hp_id'. Response: %s",
-                                data,
-                            )
-                            continue  # Retry
-                        except Exception as json_err:
-                            _LOGGER.warning(
-                                "Handshake returned 200 but invalid JSON: %s", json_err
-                            )
-                            continue  # Retry
-                except Exception as e:
-                    if attempt < max_retries - 1:
-                        _LOGGER.debug(
-                            "Handshake error (use_auth=%s, attempt %d/%d): %s (%s) - will retry",
-                            use_auth,
-                            attempt + 1,
-                            max_retries,
-                            type(e).__name__,
-                            e,
-                        )
-                        continue  # Retry
-                    else:
-                        _LOGGER.debug(
-                            "Handshake error (use_auth=%s, attempt %d/%d): %s (%s) - all retries exhausted",
-                            use_auth,
-                            attempt + 1,
-                            max_retries,
-                            type(e).__name__,
-                            e,
-                        )
-            return False
-
-        async def _web_login() -> bool:
-            # Derive login URL from base_url
-            if "/dhws/" in self.base_url:
-                login_url = "https://cloud.kronoterm.com/dhws/?login=1"
-            else:
-                login_url = "https://cloud.kronoterm.com/?login=1"
-            form = {"username": self.username, "password": self.password}
-            headers = {
-                "Accept": "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
-                "Content-Type": "application/x-www-form-urlencoded",
-                "Origin": "https://cloud.kronoterm.com",
-                "Referer": "https://cloud.kronoterm.com/",
-                "User-Agent": "Mozilla/5.0",
-            }
-            try:
-                async with self.session.post(
-                    login_url,
-                    data=form,
-                    headers=headers,
-                    timeout=aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
-                    allow_redirects=True,
-                ) as response:
-                    if response.status not in (200, 302):
-                        _LOGGER.error("Web login failed. Status: %s", response.status)
-                        return False
-            except Exception as e:
-                _LOGGER.error("Web login error: %s", e)
-                return False
-            # Expect PHPSESSID cookie in jar
-            cookies = self.session.cookie_jar.filter_cookies(login_url)
-            if not any("PHPSESSID" in k for k in cookies.keys()):
-                _LOGGER.warning("Web login did not set PHPSESSID cookie")
-            return True
-
         try:
             # First try legacy basic-auth handshake
             _LOGGER.debug("Attempting BasicAuth handshake...")
-            if await _handshake(use_auth=True):
+            if await self._handshake(use_auth=True):
                 self._use_web_session = False
                 self._session_valid = True
+                self._login_count += 1
                 _LOGGER.info("Using BasicAuth mode (phonegap headers)")
                 return
+            self._check_login_reachable()
             # Fallback to web-session login
             _LOGGER.debug("BasicAuth failed, attempting web-session login...")
-            if await _web_login():
+            if await self._web_login():
                 self._use_web_session = True
                 self._session_valid = True
                 _LOGGER.info("Using web-session mode (PHPSESSID cookie)")
                 # Try handshake without auth to confirm session
-                if await _handshake(use_auth=False):
+                if await self._handshake(use_auth=False):
+                    self._login_count += 1
                     return
+                self._check_login_reachable()
                 _LOGGER.warning("Web session created but handshake still failed")
                 self._session_valid = False
                 raise ConfigEntryAuthFailed("Kronoterm cloud session validation failed")
+            self._check_login_reachable()
             self._session_valid = False
             _LOGGER.error("Both BasicAuth and web-session login failed")
             raise ConfigEntryAuthFailed("Invalid Kronoterm cloud credentials")
-        except ConfigEntryAuthFailed:
+        except (ConfigEntryAuthFailed, UpdateFailed):
             raise
         except Exception as e:
             _LOGGER.error("Error during handshake: %s", e)
@@ -316,55 +394,68 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
         query_params: Dict[str, str],
         form_data=None,
         attempts=MAX_RETRY_ATTEMPTS,
+        polling: bool = False,
     ) -> Optional[Dict[str, Any]]:
-        """HTTP request with retries."""
-        for attempt_idx in range(attempts):
-            try:
-                timeout = aiohttp.ClientTimeout(total=REQUEST_TIMEOUT)
-                page_cookies = self._get_page_cookies(query_params)
-                headers = self._get_headers()
+        """HTTP request with retries; few at a time, to not flood the cloud.
 
-                if method.upper() == "GET":
-                    async with self.session.get(
-                        self.base_url,
-                        auth=self.auth if not self._use_web_session else None,
-                        params=query_params,
-                        headers=headers,
-                        cookies=page_cookies,
-                        timeout=timeout,
-                    ) as response:
-                        return await self._process_response(
-                            response, "GET", query_params
+        With polling=True the request is skipped when the cloud has already
+        dropped the connections of this poll.
+        """
+        async with self._request_slots:
+            for attempt_idx in range(attempts):
+                if polling and self._down_reason:
+                    raise UpdateFailed(f"cloud not reachable, {self._down_reason}")
+                logins_before = self._login_count
+                try:
+                    return await self._send_once(method, query_params, form_data)
+                except ClientError as e:
+                    _LOGGER.debug(
+                        "%s %s attempt %d failed: %s",
+                        method,
+                        query_params,
+                        attempt_idx + 1,
+                        e,
+                    )
+                    if isinstance(e, ClientResponseError) and e.status in (401, 403):
+                        if await self._relogin(logins_before):
+                            continue
+                        self._session_valid = False
+                        raise UpdateFailed(
+                            "session expired, next login postponed"
+                        ) from e
+                    dropped = isinstance(e, ClientConnectionError)
+                    if attempt_idx < attempts - 1:
+                        await asyncio.sleep(
+                            _connection_retry_delay(attempt_idx)
+                            if dropped
+                            else RETRY_DELAY_BASE**attempt_idx
                         )
-                else:
-                    async with self.session.post(
-                        self.base_url,
-                        auth=self.auth if not self._use_web_session else None,
-                        params=query_params,
-                        data=form_data,
-                        headers=headers,
-                        cookies=page_cookies,
-                        timeout=timeout,
-                    ) as response:
-                        return await self._process_response(
-                            response, "POST", query_params
-                        )
-
-            except (ClientResponseError, ClientError) as e:
-                _LOGGER.warning(
-                    "%s attempt %d failed: %s", method.upper(), attempt_idx + 1, e
-                )
-                if isinstance(e, ClientResponseError) and e.status in (401, 403):
-                    _LOGGER.warning("Auth failure. Re-initializing connection.")
-                    await self._perform_login()
-                    continue
-                if attempt_idx < attempts - 1:
-                    await asyncio.sleep(RETRY_DELAY_BASE**attempt_idx)
-                else:
+                        continue
+                    if dropped:
+                        self._down_reason = f"{type(e).__name__}: {e}"
                     raise UpdateFailed(
                         f"Max {method} retries reached for {query_params}: {e}"
-                    )
+                    ) from e
         return None
+
+    async def _send_once(
+        self, method: str, query_params: Dict[str, str], form_data
+    ) -> Optional[Dict[str, Any]]:
+        """Send one HTTP request with the current login mode."""
+        method = method.upper()
+        kwargs = {
+            "auth": self.auth if not self._use_web_session else None,
+            "params": query_params,
+            "headers": self._get_headers(),
+            "cookies": self._get_page_cookies(query_params),
+            "timeout": aiohttp.ClientTimeout(total=REQUEST_TIMEOUT),
+        }
+        if method == "GET":
+            request = self.session.get(self.base_url, **kwargs)
+        else:
+            request = self.session.post(self.base_url, data=form_data, **kwargs)
+        async with request as response:
+            return await self._process_response(response, method, query_params)
 
     def _get_page_cookies(self, query_params: Dict[str, str]) -> Dict[str, str]:
         cookies = {"lang": "en"}
@@ -407,6 +498,117 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
                 f"Invalid JSON response for {method} {query_params}"
             ) from e
 
+    async def _begin_poll(self) -> None:
+        """Start a poll: clear the failures and renew an invalid session."""
+        self._down_reason = None
+        self._poll_failures = {}
+        if self._session_valid:
+            return
+        try:
+            await self._relogin(self._login_count)
+        except UpdateFailed as err:
+            # Skip the requests of this poll: the last valid data is kept.
+            self._down_reason = str(err)
+
+    async def _poll_pages(self, *keys: str) -> Dict[str, Any]:
+        """Read some pages; a page that fails keeps its last valid data."""
+        results = await asyncio.gather(
+            *(
+                self._request_with_retries(
+                    "GET", self.api_queries_get[key], polling=True
+                )
+                for key in keys
+            ),
+            return_exceptions=True,
+        )
+        return {
+            key: self._keep_last_good(key, result)
+            for key, result in zip(keys, results)
+        }
+
+    def _keep_last_good(self, key: str, result: Any) -> Any:
+        """Return a page result; on failure note it and reuse the last good one.
+
+        The last valid data is kept for a few polls (MAX_STALE_POLLS). The
+        failures are logged together by _finish_poll.
+        """
+        important = key in ("main", "shortcuts", "consumption")
+        required = self._required_fields.get(key)
+        denied = is_access_denied(result)
+        if isinstance(result, dict) and (
+            not important
+            or (result and not denied and (not required or result.get(required)))
+        ):
+            self._stale_polls[key] = 0
+            self._last_good[key] = result
+            if self._denied_logged_at.pop(key, None) is not None:
+                _LOGGER.warning("Kronoterm page '%s' is available again", key)
+            return result
+
+        if isinstance(result, BaseException):
+            reason = str(result) or type(result).__name__
+        elif isinstance(result, dict):
+            reason = "response without data: keys=%s result=%s desc=%s login=%s" % (
+                sorted(result)[:12],
+                result.get("result"),
+                str(result.get("desc"))[:80],
+                "web session" if self._use_web_session else "BasicAuth",
+            )
+        else:
+            reason = "empty or invalid response"
+        if denied:
+            self._log_denied(key, result)
+        else:
+            self._poll_failures[key] = reason
+        self._stale_polls[key] = self._stale_polls.get(key, 0) + 1
+        # A new login on the next poll, unless it cannot help: cloud down, or
+        # page denied (the cloud refuses it with a valid session too).
+        if key in ("main", "shortcuts") and not denied and not self._down_reason:
+            self._session_valid = False
+        if self._stale_polls[key] <= MAX_STALE_POLLS:
+            return self._last_good.get(key)
+        return None
+
+    def _log_denied(self, key: str, result: Dict[str, Any]) -> None:
+        """Explain a page refused by the cloud, without repeating it at every poll."""
+        now = time.monotonic()
+        logged_at = self._denied_logged_at.get(key)
+        if logged_at is not None and now - logged_at < DENIED_LOG_INTERVAL:
+            return
+        self._denied_logged_at[key] = now
+        _LOGGER.warning(
+            "The Kronoterm cloud denies access to page '%s' (%s). The login is valid:"
+            " it is a restriction on the cloud side and logging in again does not"
+            " help. The entities that need this page stay unavailable until the"
+            " cloud allows it again; the others keep working",
+            key,
+            result.get("desc"),
+        )
+
+    def _finish_poll(self, data: Dict[str, Any]) -> None:
+        """Log the failures of a poll once; fail the update if nothing is left."""
+        pages_by_reason: Dict[str, list] = {}
+        for key, reason in self._poll_failures.items():
+            pages_by_reason.setdefault(reason, []).append(key)
+        summary = "; ".join(
+            f"{', '.join(pages)}: {reason}"
+            for reason, pages in pages_by_reason.items()
+        )
+        if all(page is None for page in data.values()):
+            raise UpdateFailed(
+                f"no data from the Kronoterm cloud ({summary or 'access denied'})"
+            )
+        if not self._poll_failures:
+            self._relogin_delay = RELOGIN_MIN_INTERVAL
+            return
+        _LOGGER.warning(
+            "Kronoterm pages not available, last valid data kept for up to %d polls"
+            " (failed polls in a row: %d): %s",
+            MAX_STALE_POLLS,
+            max(self._stale_polls[key] for key in self._poll_failures),
+            summary,
+        )
+
     async def _async_update_data(self) -> Dict[str, Any]:
         """Main update loop. Overridden by subclasses."""
         raise NotImplementedError
@@ -415,12 +617,15 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
 class KronotermMainCoordinator(KronotermBaseCoordinator):
     """Coordinator for standard Heat Pumps (Main Cloud)."""
 
+    _required_fields = {"main": "ModbusReg", "consumption": "trend_consumption"}
+
     def __init__(self, hass, session, config_entry):
         super().__init__(
             hass, session, config_entry, BASE_URL, API_QUERIES_GET, API_QUERIES_SET
         )
         _LOGGER.info("Initializing Kronoterm Main Coordinator")
         self._last_stats_sync_date = None
+        self._consumption_date = None
         self._energy_statistic_ids = None
         self._stats_metadata_reset = False
         # Orari settimanali: circuito -> giorno (0 = lunedì) -> intervalli
@@ -433,11 +638,11 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
     # Orari settimanali (pavimento e acqua calda sanitaria)
     # ------------------------------------------------------------------
     async def _async_read_schedule_day(
-        self, circuit: str, day: int
+        self, circuit: str, day: int, polling: bool = False
     ) -> tuple[list[Interval], int]:
         """Legge un giorno dal portale: intervalli e livello iniziale."""
         response = await self._request_with_retries(
-            "POST", read_query(circuit), read_form(day)
+            "POST", read_query(circuit), read_form(day), polling=polling
         )
         if (
             not isinstance(response, dict)
@@ -478,9 +683,15 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
                     for day in range(7):
                         try:
                             days[day], _ = await self._async_read_schedule_day(
-                                circuit, day
+                                circuit, day, polling=True
                             )
                         except Exception as err:  # noqa: BLE001 - un giorno non blocca gli altri
+                            if self._down_reason:
+                                _LOGGER.warning(
+                                    "Lettura orari interrotta, cloud non raggiungibile: %s",
+                                    self._down_reason,
+                                )
+                                return
                             _LOGGER.warning(
                                 "Lettura orari %s giorno %s non riuscita: %s",
                                 circuit,
@@ -545,33 +756,16 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
                 )
         self.async_update_listeners()
 
-    async def _fetch_consumption(self, day_offset: int = 0) -> Optional[Dict[str, Any]]:
-        """Fetch daily consumption using year + day-of-year params."""
+    async def _request_consumption(self, day_offset: int = 0) -> Any:
+        """Request daily consumption using year + day-of-year params."""
         target = datetime.now().date() + timedelta(days=day_offset)
         form = CONSUMPTION_FORM_BASE + [
             ("year", str(target.year)),
             ("d1", str(target.timetuple().tm_yday)),
         ]
-        _LOGGER.debug(
-            "Consumption request params: year=%s d1=%s d2=0 type=day",
-            target.year,
-            target.timetuple().tm_yday,
+        return await self._request_with_retries(
+            "POST", self.api_queries_get["consumption"], form, polling=True
         )
-        try:
-            resp = await self._request_with_retries(
-                "POST",
-                self.api_queries_get["consumption"],
-                form,
-            )
-        except Exception as err:
-            _LOGGER.warning("Consumption request failed with %s", err)
-            return None
-
-        if resp and "trend_consumption" in resp:
-            return resp
-        if resp:
-            _LOGGER.warning("Consumption response (no trend): %s", resp.get("desc"))
-        return resp
 
     def _get_headers(self) -> Dict[str, str]:
         if getattr(self, "_use_web_session", False):
@@ -645,115 +839,43 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
             "configuration_url": PROJECT_URL,
         }
 
-    def _keep_last_good(self, key: str, result: Any) -> Any:
-        """Return a page result; on failure log it, re-login and reuse the last good one.
-
-        A failing or empty page used to be dropped silently, leaving every sensor
-        that depends on it unavailable until a restart. Now the failure is
-        logged, the session is renewed on the next poll and the last valid data
-        is kept for a few polls (MAX_STALE_POLLS) instead of going unavailable.
-        """
-        stale = self.__dict__.setdefault("_stale_polls", {})
-        last = self.__dict__.setdefault("_last_good", {})
-        needs_regs = key == "main"
-        if (
-            isinstance(result, dict)
-            and result
-            and (not needs_regs or result.get("ModbusReg"))
-        ):
-            stale[key] = 0
-            last[key] = result
-            return result
-
-        if isinstance(result, Exception):
-            reason = result
-        elif isinstance(result, dict):
-            reason = "response without data: keys=%s result=%s desc=%s" % (
-                sorted(result)[:12],
-                result.get("result"),
-                str(result.get("desc"))[:80],
-            )
-        else:
-            reason = "empty or invalid response"
-        stale[key] = stale.get(key, 0) + 1
-        self._session_valid = False  # forces a new handshake on the next poll
-        _LOGGER.warning(
-            "Kronoterm page '%s' not available (%s); poll %d, will log in again",
-            key,
-            reason,
-            stale[key],
-        )
-        if key in last and stale[key] <= MAX_STALE_POLLS:
-            return last[key]
-        return None
-
     async def _async_update_data(self) -> Dict[str, Any]:
-        if not self._session_valid:
-            await self._perform_login()
+        await self._begin_poll()
 
         try:
-            data = {}
-            # 1. Main & Shortcuts
-            results = await asyncio.gather(
-                self._request_with_retries("GET", self.api_queries_get["main"]),
-                self._request_with_retries("GET", self.api_queries_get["shortcuts"]),
-                return_exceptions=True,
-            )
-            data["main"] = self._keep_last_good("main", results[0])
-            data["shortcuts"] = self._keep_last_good("shortcuts", results[1])
-
-            # 2. Loops/DHW/Reservoir
-            try:
-                loop_results = await asyncio.gather(
-                    self._request_with_retries("GET", self.api_queries_get["loop1"]),
-                    self._request_with_retries("GET", self.api_queries_get["loop2"]),
-                    self._request_with_retries("GET", self.api_queries_get["dhw"]),
-                    self._request_with_retries(
-                        "GET", self.api_queries_get["reservoir"]
-                    ),
-                    self._request_with_retries("GET", self.api_queries_get["loop3"]),
-                    self._request_with_retries("GET", self.api_queries_get["loop4"]),
-                    self._request_with_retries(
-                        "GET", self.api_queries_get["main_settings"]
-                    ),
-                    self._request_with_retries(
-                        "GET", self.api_queries_get["system_data"]
-                    ),
+            # 1. Main & Shortcuts, 2. Loops/DHW/Reservoir
+            data = await self._poll_pages("main", "shortcuts")
+            data.update(
+                await self._poll_pages(
+                    "loop1",
+                    "loop2",
+                    "dhw",
+                    "reservoir",
+                    "loop3",
+                    "loop4",
+                    "main_settings",
+                    "system_data",
                 )
-                data["loop1"] = loop_results[0]
-                data["loop2"] = loop_results[1]
-                data["dhw"] = loop_results[2]
-                data["reservoir"] = loop_results[3]
-                data["loop3"] = loop_results[4]
-                data["loop4"] = loop_results[5]
-                data["main_settings"] = loop_results[6]
-                data["system_data"] = loop_results[7]
-                data["consumption"] = await self._fetch_consumption()
-                try:
-                    consumption = data.get("consumption") or {}
-                    if isinstance(consumption, dict):
-                        trend = consumption.get("trend_consumption", {})
-                        _LOGGER.debug(
-                            "Consumption fetched: keys=%s trend_keys=%s desc=%s",
-                            list(consumption.keys()),
-                            list(trend.keys()) if isinstance(trend, dict) else None,
-                            consumption.get("desc"),
-                        )
-                        if "trend_consumption" not in consumption:
-                            _LOGGER.debug("Consumption raw payload: %s", consumption)
-                    else:
-                        _LOGGER.debug(
-                            "Consumption payload type=%s value=%s",
-                            type(consumption),
-                            consumption,
-                        )
-                except Exception as log_err:
-                    _LOGGER.debug("Failed to log consumption data: %s", log_err)
-            except Exception as e:
-                _LOGGER.error("Error fetching loops: %s", e)
+            )
+            today = dt_util.now().date()
+            if self._consumption_date != today:
+                # Yesterday's totals must not be reused as today's.
+                self._last_good.pop("consumption", None)
+                self._consumption_date = today
+            try:
+                consumption = await self._request_consumption()
+            except Exception as err:  # noqa: BLE001 - reported by _finish_poll
+                consumption = err
+            data["consumption"] = self._keep_last_good("consumption", consumption)
+            self._finish_poll(data)
+            if data["main"] is None:
+                data["main"] = synthetic_main(data)
 
             if self.data and "info" in self.data:
                 data["info"] = self.data["info"]
+
+            if self._down_reason:
+                return data  # nothing else to ask to a cloud that is not answering
 
             # Sync previous day's finalized energy statistics once per day
             await self._sync_previous_day_statistics()
@@ -762,6 +884,8 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
             except Exception as sched_err:  # gli orari non devono rompere il resto
                 _LOGGER.warning("Aggiornamento orari non riuscito: %s", sched_err)
             return data
+        except UpdateFailed:
+            raise
         except Exception as err:
             raise UpdateFailed(f"Main update failed: {err}") from err
 
@@ -887,7 +1011,11 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         if self._last_stats_sync_date == today:
             return
 
-        consumption = await self._fetch_consumption(day_offset=-1)
+        try:
+            consumption = await self._request_consumption(day_offset=-1)
+        except Exception as err:  # noqa: BLE001 - tried again on the next poll
+            _LOGGER.debug("Previous day consumption request failed: %s", err)
+            return
         if not consumption or "trend_consumption" not in consumption:
             _LOGGER.debug("No consumption data for previous day; skipping stats sync")
             return
@@ -1221,22 +1349,12 @@ class KronotermDHWCoordinator(KronotermBaseCoordinator):
         }
 
     async def _async_update_data(self) -> Dict[str, Any]:
-        if not self._session_valid:
-            await self._perform_login()
+        await self._begin_poll()
 
         try:
-            data = {}
             # Fetch Main (Basic Data) and Shortcuts
-            results = await asyncio.gather(
-                self._request_with_retries("GET", self.api_queries_get["main"]),
-                self._request_with_retries("GET", self.api_queries_get["shortcuts"]),
-                return_exceptions=True,
-            )
-
-            data["main"] = results[0] if not isinstance(results[0], Exception) else None
-            data["shortcuts"] = (
-                results[1] if not isinstance(results[1], Exception) else None
-            )
+            data = await self._poll_pages("main", "shortcuts")
+            self._finish_poll(data)
 
             # Nullify others to be safe
             for key in [
@@ -1254,6 +1372,8 @@ class KronotermDHWCoordinator(KronotermBaseCoordinator):
                 data[key] = None
 
             return data
+        except UpdateFailed:
+            raise
         except Exception as err:
             raise UpdateFailed(f"DHW update failed: {err}") from err
 

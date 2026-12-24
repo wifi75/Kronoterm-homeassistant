@@ -9,6 +9,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from .entities import KronotermBinarySensor
 from .const import DOMAIN
 from .grouping import apply_grouping
+from .regs import main_modbus_regs
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -71,7 +72,7 @@ async def async_setup_entry(
     shared_device_info = coordinator.shared_device_info
 
     # Get the list of all addresses reported by the heat pump
-    modbus_list = ((coordinator.data or {}).get("main") or {}).get("ModbusReg", [])
+    modbus_list = main_modbus_regs(coordinator.data)
     available_addresses = {reg.get("address") for reg in modbus_list}
 
     binary_sensors = []

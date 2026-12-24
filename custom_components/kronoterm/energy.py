@@ -60,8 +60,10 @@ class KronotermDailyEnergySensor(CoordinatorEntity, SensorEntity):
 
     @property
     def native_value(self) -> Optional[float]:
-        consumption = self.coordinator.data.get("consumption", {})
-        trend = consumption.get("trend_consumption", {})
+        consumption = (self.coordinator.data or {}).get("consumption") or {}
+        trend = consumption.get("trend_consumption")
+        if not trend:
+            return None
         value = _get_daily_energy(trend, self._data_key)
         return round(value, 3) if value is not None else None
 
@@ -99,8 +101,10 @@ class KronotermDailyEnergyCombinedSensor(CoordinatorEntity, SensorEntity):
 
     @property
     def native_value(self) -> Optional[float]:
-        consumption = self.coordinator.data.get("consumption", {})
-        trend = consumption.get("trend_consumption", {})
+        consumption = (self.coordinator.data or {}).get("consumption") or {}
+        trend = consumption.get("trend_consumption")
+        if not trend:
+            return None  # 0 would be read as a meter reset by the statistics
         total = sum(_get_daily_energy(trend, key) for key in self._data_keys)
         return round(total, 3)
 
@@ -132,13 +136,14 @@ class KronotermCalculatedCurrentPowerSensor(CoordinatorEntity, SensorEntity):
         self._last_value: Optional[float] = None
         self._last_time = None
         self._last_date = None
+        self._last_consumption: Optional[Dict[str, Any]] = None
 
     @property
     def device_info(self) -> Dict[str, Any]:
         return self._device_info
 
     def _current_total(self) -> float:
-        consumption = self.coordinator.data.get("consumption", {})
+        consumption = (self.coordinator.data or {}).get("consumption") or {}
         trend = consumption.get("trend_consumption", {})
         return float(sum(_get_daily_energy(trend, key) for key in self._data_keys))
 
@@ -149,6 +154,13 @@ class KronotermCalculatedCurrentPowerSensor(CoordinatorEntity, SensorEntity):
         self._attr_native_value = 0.0
 
     def _handle_coordinator_update(self) -> None:
+        consumption = (self.coordinator.data or {}).get("consumption")
+        if not consumption or consumption is self._last_consumption:
+            # No new reading: a 0 now would become a false peak on the next one.
+            self.async_write_ha_state()
+            return
+        self._last_consumption = consumption
+
         now = dt_util.now()
         current = self._current_total()
 

@@ -1,0 +1,340 @@
+"""Errori del cloud: accesso negato, connessioni chiuse, limiti sui login.
+
+Home Assistant e aiohttp sono sostituiti da moduli finti: qui si prova solo la
+logica del coordinator contro un cloud simulato.
+"""
+
+import asyncio
+import datetime
+import importlib
+import json
+import pathlib
+import sys
+import types
+
+import pytest
+
+COMPONENT = pathlib.Path(__file__).resolve().parent.parent / "custom_components/kronoterm"
+DENIED = {"result": "failure", "desc": "Errore (Access denied!)"}
+MAIN = {"ModbusReg": [{"address": 2103, "value": 5}]}
+
+
+class ClientError(Exception):
+    pass
+
+
+class ClientConnectionError(ClientError):
+    pass
+
+
+class ClientResponseError(ClientError):
+    def __init__(self, info, history, status, message):
+        super().__init__(message)
+        self.status = status
+
+
+class UpdateFailed(Exception):
+    pass
+
+
+class AuthFailed(Exception):
+    pass
+
+
+class FakeUpdateCoordinator:
+    def __init__(self, hass, logger, **kwargs):
+        self.data = None
+
+
+@pytest.fixture
+def mod(monkeypatch):
+    def fake(name, **attrs):
+        module = types.ModuleType(name)
+        module.__path__ = []
+        module.__dict__.update(attrs)
+        monkeypatch.setitem(sys.modules, name, module)
+        return module
+
+    errors = {
+        "ClientError": ClientError,
+        "ClientConnectionError": ClientConnectionError,
+        "ClientResponseError": ClientResponseError,
+    }
+    fake(
+        "aiohttp",
+        BasicAuth=lambda user, password: (user, password),
+        ClientTimeout=lambda total: total,
+        ClientSession=object,
+    )
+    fake("aiohttp.client_exceptions", **errors)
+    fake("homeassistant")
+    fake("homeassistant.core", HomeAssistant=object)
+    fake(
+        "homeassistant.exceptions",
+        ConfigEntryAuthFailed=AuthFailed,
+        HomeAssistantError=type("HomeAssistantError", (Exception,), {}),
+    )
+    fake("homeassistant.helpers", entity_registry=None)
+    fake(
+        "homeassistant.helpers.update_coordinator",
+        DataUpdateCoordinator=FakeUpdateCoordinator,
+        UpdateFailed=UpdateFailed,
+    )
+    fake("homeassistant.components")
+    fake("homeassistant.components.recorder", get_instance=None)
+    fake("homeassistant.components.recorder.models", StatisticMeanType=None)
+    fake(
+        "homeassistant.components.recorder.statistics",
+        async_import_statistics=None,
+        statistics_during_period=None,
+    )
+    fake("homeassistant.util", dt=types.SimpleNamespace(now=datetime.datetime.now))
+    package = fake("kronoterm_fake")
+    package.__path__ = [str(COMPONENT)]
+    yield importlib.import_module("kronoterm_fake.coordinator")
+    for name in [n for n in sys.modules if n.startswith("kronoterm_fake.")]:
+        del sys.modules[name]
+
+
+class Response:
+    status = 200
+    request_info = None
+    history = ()
+
+    def __init__(self, body):
+        self.body = body
+
+    async def json(self):
+        return self.body
+
+    async def text(self):
+        return json.dumps(self.body)
+
+
+class Cloud:
+    """Cloud simulato: `answer(page, web)` decide la risposta di ogni pagina."""
+
+    def __init__(self):
+        self.answer = lambda page, web: self.good(page)
+        self.down = False
+        self.handshakes = self.web_logins = 0
+        self.pages = []
+        self.active = self.peak = 0
+        self.cookie_jar = types.SimpleNamespace(
+            filter_cookies=lambda url: {"PHPSESSID": "x"}
+        )
+
+    @staticmethod
+    def good(page):
+        if page == "5/3":
+            return dict(MAIN)
+        if page == "4/4":
+            return {"trend_consumption": {"CompHeating": [1]}}
+        return {"result": "success"}
+
+    def get(self, url, **kwargs):
+        return self._request(url, kwargs)
+
+    post = get
+
+    def _request(self, url, kwargs):
+        cloud = self
+
+        class Context:
+            async def __aenter__(self):
+                cloud.active += 1
+                cloud.peak = max(cloud.peak, cloud.active)
+                for _ in range(3):
+                    await REAL_SLEEP(0)
+                params = kwargs.get("params") or {}
+                if "login=1" in url:
+                    cloud.web_logins += 1
+                elif "Menu" in params:
+                    cloud.handshakes += 1
+                else:
+                    page = f"{params['TopPage']}/{params['Subpage']}"
+                    cloud.pages.append(page)
+                if cloud.down:
+                    cloud.active -= 1
+                    raise ClientConnectionError("Server disconnected")
+                if "login=1" in url:
+                    return Response({})
+                if "Menu" in params:
+                    return Response({"hp_id": 1})
+                return Response(cloud.answer(page, kwargs["auth"] is None))
+
+            async def __aexit__(self, *exc):
+                cloud.active -= 1
+
+        return Context()
+
+
+REAL_SLEEP = asyncio.sleep
+
+
+@pytest.fixture
+def env(mod, monkeypatch):
+    """Coordinator, cloud simulato, orologio e attese registrate."""
+    cloud = Cloud()
+    clock = types.SimpleNamespace(now=10_000.0, sleeps=[])
+
+    async def sleep(seconds):
+        clock.sleeps.append(seconds)
+        await REAL_SLEEP(0)
+
+    monkeypatch.setattr(mod, "time", types.SimpleNamespace(monotonic=lambda: clock.now))
+    monkeypatch.setattr(mod.asyncio, "sleep", sleep)
+    entry = types.SimpleNamespace(
+        options={}, data={"username": "u", "password": "p"}, entry_id="e"
+    )
+
+    def make(cls="KronotermMainCoordinator"):
+        coordinator = getattr(mod, cls)(None, cloud, entry)
+
+        async def nothing():
+            return None
+
+        coordinator._sync_previous_day_statistics = nothing
+        coordinator._async_maybe_refresh_schedules = nothing
+        return coordinator
+
+    return types.SimpleNamespace(make=make, cloud=cloud, clock=clock)
+
+
+def test_denied_main_page_degrades_without_new_logins(env, caplog):
+    env.cloud.answer = lambda page, web: DENIED if page == "5/3" else Cloud.good(page)
+
+    def warnings():
+        return [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        for _ in range(5):
+            data = await c._async_update_data()
+            assert data["main"] is None
+            assert data["loop1"] == {"result": "success"}
+            env.clock.now += 300
+        assert env.cloud.pages.count("5/3") == 5  # una richiesta per ciclo
+        assert len(warnings()) == 1 and "denies access" in warnings()[0]
+
+        env.clock.now += 6 * 3600
+        await c._async_update_data()
+        assert len(warnings()) == 2
+
+        env.cloud.answer = lambda page, web: Cloud.good(page)
+        assert (await c._async_update_data())["main"] == MAIN
+        assert "available again" in warnings()[2]
+
+    asyncio.run(run())
+    assert env.cloud.handshakes == 1 and env.cloud.web_logins == 0
+
+
+def test_fallback_is_used_only_when_main_is_missing(env, mod, monkeypatch):
+    fallback = {"ModbusReg": [{"address": 1, "value": 2}]}
+    monkeypatch.setattr(mod, "synthetic_main", lambda pages: fallback)
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        assert (await c._async_update_data())["main"] == MAIN
+        env.cloud.answer = lambda page, web: (
+            DENIED if page == "5/3" else Cloud.good(page)
+        )
+        seen = [(await c._async_update_data())["main"] for _ in range(4)]
+        assert seen == [MAIN, MAIN, MAIN, fallback]
+
+    asyncio.run(run())
+
+
+def test_last_good_data_is_kept_then_dropped(env):
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        await c._async_update_data()
+        env.cloud.answer = lambda page, web: (
+            DENIED if page == "5/3" else Cloud.good(page)
+        )
+        seen = []
+        for _ in range(4):
+            env.clock.now += 300
+            seen.append((await c._async_update_data())["main"])
+        assert seen == [MAIN, MAIN, MAIN, None]
+
+    asyncio.run(run())
+
+
+def test_dropped_connections_do_not_flood_the_cloud(env, caplog):
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        good = await c._async_update_data()
+        assert env.cloud.peak <= 2
+        env.cloud.down = True
+        env.cloud.pages.clear()
+        assert await c._async_update_data() == good
+
+    asyncio.run(run())
+    assert len(env.cloud.pages) <= 6  # 2 richieste x 3 tentativi, le altre saltate
+    assert set(env.clock.sleeps) == {5, 15}
+    assert env.cloud.handshakes == 1 and env.cloud.web_logins == 0
+    assert len([r for r in caplog.records if r.levelname == "WARNING"]) == 1
+
+
+def test_nothing_available_fails_the_update(env):
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        env.cloud.down = True
+        with pytest.raises(UpdateFailed, match="Server disconnected"):
+            await c._async_update_data()
+
+    asyncio.run(run())
+
+
+def test_dropped_login_is_not_reported_as_wrong_credentials(env):
+    env.cloud.down = True
+
+    async def run():
+        with pytest.raises(UpdateFailed, match="not reachable"):
+            await env.make()._perform_login()
+
+    asyncio.run(run())
+    assert env.cloud.handshakes == 3 and env.cloud.web_logins == 0
+
+
+def test_expired_session_logs_in_once_and_then_waits(env):
+    redirect = {"result": "action", "js": "window.location='/'"}
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        await c._async_update_data()
+        env.cloud.answer = lambda page, web: redirect
+        await c._async_update_data()
+        assert env.cloud.handshakes == 2
+        env.clock.now += 30
+        await c._async_update_data()
+        assert env.cloud.handshakes == 2  # meno di 2 minuti: nessun login
+        env.clock.now += 120
+        await c._async_update_data()
+        assert env.cloud.handshakes == 3
+        env.clock.now += 130
+        with pytest.raises(UpdateFailed, match="postponed"):  # dati ormai scaduti
+            await c._async_update_data()
+        assert env.cloud.handshakes == 3  # l'attesa è raddoppiata
+
+    asyncio.run(run())
+
+
+def test_dhw_coordinator_still_works(env):
+    async def run():
+        c = env.make("KronotermDHWCoordinator")
+        await c._perform_login()
+        good = await c._async_update_data()
+        assert good["main"] == {"result": "success"}
+        assert good["loop1"] is None
+        env.cloud.down = True
+        assert await c._async_update_data() == good
+
+    asyncio.run(run())

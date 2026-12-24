@@ -15,6 +15,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Coor
 from .const import DOMAIN
 from .entities import KronotermModbusBase
 from .grouping import apply_grouping
+from .regs import main_modbus_regs, main_page
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -152,8 +153,7 @@ class KronotermDHWOffsetNumber(CoordinatorEntity, NumberEntity):
         if not self.coordinator.data:
             return None
         raw = (
-            self.coordinator.data.get("main", {})
-            .get("BasicData", {})
+            (main_page(self.coordinator.data).get("BasicData") or {})
             .get(self._data_key)
         )
         if raw is None:
@@ -210,7 +210,7 @@ class KronotermMainOffsetNumber(CoordinatorEntity, NumberEntity):
         
         if self._is_modbus:
             # Modbus: Read from register 2014
-            modbus_list = self.coordinator.data.get("main", {}).get("ModbusReg", [])
+            modbus_list = main_modbus_regs(self.coordinator.data)
             for reg in modbus_list:
                 if reg.get("address") == 2014:
                     raw_value = reg.get("value")
@@ -224,7 +224,7 @@ class KronotermMainOffsetNumber(CoordinatorEntity, NumberEntity):
             return None
         else:
             # Cloud API: Read from AdvancedSettings
-            settings_data = self.coordinator.data.get("main_settings", {})
+            settings_data = self.coordinator.data.get("main_settings")
             if not settings_data:
                 return None
 
@@ -400,7 +400,7 @@ async def async_setup_entry(
     entities = []
 
     # Get the list of all addresses reported by the heat pump
-    modbus_list = ((coordinator.data or {}).get("main") or {}).get("ModbusReg", [])
+    modbus_list = main_modbus_regs(coordinator.data)
     available_addresses = {reg.get("address") for reg in modbus_list}
     
     _LOGGER.debug("Coordinator data keys: %s", list((coordinator.data or {}).keys()))

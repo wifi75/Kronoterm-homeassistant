@@ -16,6 +16,7 @@ from homeassistant.helpers.update_coordinator import (
 
 # Import the Modbus addresses needed for Loop 1
 from .const import DOMAIN  # MODIFIED: Removed Loop1 specific addrs
+from .regs import main_modbus_regs, main_page
 from .temperature import parse_temperature
 
 _LOGGER = logging.getLogger(__name__)
@@ -162,7 +163,7 @@ class KronotermBaseClimate(CoordinatorEntity, ClimateEntity):
         return self.hass.config.units.temperature_unit
 
     def _get_system_regime_value(self) -> int | None:
-        modbus_list = (self.coordinator.data or {}).get("main", {}).get("ModbusReg", [])
+        modbus_list = main_modbus_regs(self.coordinator.data)
         for reg in modbus_list:
             if reg.get("address") == 2017:
                 try:
@@ -269,7 +270,7 @@ class KronotermJsonClimate(KronotermBaseClimate):
     def _get_modbus_value(self, address: int) -> Optional[float]:
         if not self.coordinator.data:
             return None
-        modbus_list = self.coordinator.data.get("main", {}).get("ModbusReg", [])
+        modbus_list = main_modbus_regs(self.coordinator.data)
         for reg in modbus_list:
             if reg.get("address") == address:
                 return reg.get("value")
@@ -322,7 +323,7 @@ class KronotermLoopJsonClimate(KronotermJsonClimate):
         self._last_heat_mode = 1
 
     def _get_mode_from_modbus(self) -> Optional[int]:
-        modbus_list = (self.coordinator.data or {}).get("main", {}).get("ModbusReg", [])
+        modbus_list = main_modbus_regs(self.coordinator.data)
         for reg in modbus_list:
             if reg.get("address") == self._operation_mode_address:
                 try:
@@ -332,7 +333,7 @@ class KronotermLoopJsonClimate(KronotermJsonClimate):
         return None
 
     def _get_system_regime_value(self) -> int | None:
-        modbus_list = (self.coordinator.data or {}).get("main", {}).get("ModbusReg", [])
+        modbus_list = main_modbus_regs(self.coordinator.data)
         for reg in modbus_list:
             if reg.get("address") == 2017:
                 try:
@@ -457,12 +458,12 @@ class KronotermDHWCloudClimate(KronotermBaseClimate):
         if raw is None:
             raw = dhw.get("HeatingCircleData", {}).get("circle_temp")
         if raw is None:
-            data = (self.coordinator.data or {}).get("main", {})
-            raw = data.get("GlobalOverview", {}).get("boiler_temp")
+            data = main_page(self.coordinator.data)
+            raw = (data.get("GlobalOverview") or {}).get("boiler_temp")
             if raw is None:
-                raw = data.get("BasicData", {}).get("boiler_calc_temp")
+                raw = (data.get("BasicData") or {}).get("boiler_calc_temp")
             if raw is None:
-                raw = data.get("BasicData", {}).get("boiler_temp")
+                raw = (data.get("BasicData") or {}).get("boiler_temp")
         return parse_temperature(raw)
 
     @property
@@ -470,8 +471,8 @@ class KronotermDHWCloudClimate(KronotermBaseClimate):
         dhw = (self.coordinator.data or {}).get("dhw") or {}
         raw = dhw.get("HeatingCircleData", {}).get("circle_temp")
         if raw is None:
-            data = (self.coordinator.data or {}).get("main", {})
-            raw = data.get("BasicData", {}).get("boiler_setpoint")
+            data = main_page(self.coordinator.data)
+            raw = (data.get("BasicData") or {}).get("boiler_setpoint")
         return parse_temperature(raw, minimum=0.0, maximum=100.0)
 
     @property
@@ -479,8 +480,8 @@ class KronotermDHWCloudClimate(KronotermBaseClimate):
         dhw = (self.coordinator.data or {}).get("dhw") or {}
         raw = dhw.get("HeatingCircleData", {}).get("circle_mode")
         if raw is None:
-            data = (self.coordinator.data or {}).get("main", {})
-            raw = data.get("BasicData", {}).get("default_mode")
+            data = main_page(self.coordinator.data)
+            raw = (data.get("BasicData") or {}).get("default_mode")
         try:
             return self.PRESET_MAP.get(int(raw))
         except (TypeError, ValueError):
@@ -797,7 +798,7 @@ class KronotermModbusBaseClimate(CoordinatorEntity, ClimateEntity):
         return self.hass.config.units.temperature_unit
 
     def _get_system_regime_value(self) -> int | None:
-        modbus_list = self.coordinator.data.get("main", {}).get("ModbusReg", []) if self.coordinator.data else []
+        modbus_list = main_modbus_regs(self.coordinator.data)
         for reg in modbus_list:
             if reg.get("address") == 2017:
                 try:
@@ -845,7 +846,7 @@ class KronotermModbusBaseClimate(CoordinatorEntity, ClimateEntity):
             return None
         
         # Data is in format: {"main": {"ModbusReg": [...]}}
-        modbus_list = self.coordinator.data.get("main", {}).get("ModbusReg", [])
+        modbus_list = main_modbus_regs(self.coordinator.data)
         for reg in modbus_list:
             if reg.get("address") == address:
                 return reg.get("value")

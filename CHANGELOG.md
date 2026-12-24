@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-24 — v1.24.6
+
+### Fixed
+- Since 23/12 about 22:00 the Kronoterm cloud answers "Access denied!" for its main page (outdoor temperature, pressure, load, pumps, compressor hours, errors), with both login methods; other users report the same. If that page was missing at start-up, the sensors and the six climate entities based on it were not created at all (`'NoneType' object has no attribute 'get'`). All of them now handle a missing page: they are created and stay unavailable until the page is back.
+- A refused page is logged once every 6 hours with a clear message (and once when it comes back), instead of being dropped silently. The last valid values are kept for 3 polls.
+- Lighter load on the cloud, which was closing connections ("Server disconnected"): at most 2 requests at the same time, a retry after 5 and 15 seconds, and at least 2 minutes between two logins (doubling up to 30 minutes while errors continue). A dropped connection during login is no longer reported as wrong credentials.
+- Energy values are no longer reported as 0 when the page is missing, to avoid false peaks in the statistics.
+
+### Known
+- The sensors that depend on the main page stay unavailable until Kronoterm allows it again. When it returns, reload the integration so the missing entities are created.
+
 ## 2026-12-24 — v1.24.5
 
 ### Fixed
