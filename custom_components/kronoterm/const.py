@@ -66,6 +66,8 @@ API_QUERIES_GET = {
     "system_data": {"TopPage": "1", "Subpage": "2"},
     # Read only when 'main' is missing (see regs.synthetic_main)
     "operating_hours": {"TopPage": "3", "Subpage": "5"},
+    # POST, also only when 'main' is missing: trends of one hour
+    "trend_power": {"TopPage": "4", "Subpage": "1", "Action": "3"},
 }
 
 # Queries for SETting data (sending commands, POST)
@@ -129,6 +131,14 @@ MAIN_MODE_OPTIONS = {
     1: "eco",
     2: "comfort",
 }
+
+# Base form data for the hourly trends (year, d1 and d2 = hour added dynamically):
+# V27 = inverter frequency (Hz), V29 = inverter electrical power (W)
+TREND_POWER_FORM_BASE = [
+    ("type", "hour"),
+    ("aValues[]", "27"),
+    ("aValues[]", "29"),
+]
 
 # Base form data for consumption fetching (date params added dynamically)
 CONSUMPTION_FORM_BASE = [

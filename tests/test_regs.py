@@ -148,3 +148,84 @@ def test_operating_hours():
 def test_missing_operating_hours_are_left_out(page):
     assert R.synthetic_main(SYSTEM, page) == R.synthetic_main(SYSTEM)
     assert R.synthetic_main(None, page) is None
+
+
+LOOP1 = json.loads((FIXTURES / "loop1.json").read_text("utf-8"))
+DHW = json.loads((FIXTURES / "dhw.json").read_text("utf-8"))
+TREND = json.loads((FIXTURES / "trend_power.json").read_text("utf-8"))
+
+
+def test_offsets_from_the_circuit_pages():
+    page = R.synthetic_main(None, None, {"loop1": LOOP1, "loop2": None, "dhw": DHW})
+    regs = {reg["address"]: reg["value"] for reg in page["ModbusReg"]}
+    assert regs == {2047: -0.5, 2048: 0.5, 2030: -5, 2031: 6}
+
+
+@pytest.mark.parametrize("loop", [1, 2, 3, 4])
+def test_each_loop_has_its_own_registers(loop):
+    page = R.synthetic_main(None, None, {f"loop{loop}": LOOP1})
+    eco = 2037 + 10 * loop
+    assert page["ModbusReg"] == [
+        {"address": eco, "value": -0.5},
+        {"address": eco + 1, "value": 0.5},
+    ]
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        None,
+        [],
+        {},
+        {"result": "failure"},
+        {"HeatingCircleData": None},
+        {"HeatingCircleData": {"circle_eco_offset": None, "circle_comfort_offset": "x"}},
+    ],
+)
+def test_missing_offsets_are_left_out(page):
+    assert R.synthetic_main(None, None, {"loop1": page, "dhw": page}) is None
+    assert R.synthetic_main(None, None, None) is None
+
+
+def _trend(x, v29):
+    return {"result": "success", "trend_data": {"type": "hour", "x": x, "V29": v29}}
+
+
+def test_power_is_the_last_point_that_is_not_null():
+    assert R.synthetic_power(TREND, 2220) == 2394
+    assert R.synthetic_power(_trend([2100, 2156, 2216], [2487, 2400, None]), 2220) == 2400
+    assert R.synthetic_power(_trend([2216], [0]), 2220) == 0
+    page = R.synthetic_main(None, power=2394.0)
+    assert page == {"ModbusReg": [{"address": 2129, "value": 2394.0}]}
+
+
+def test_power_must_be_recent():
+    assert R.synthetic_power(TREND, 2216 + 600) == 2394
+    assert R.synthetic_power(TREND, 2216 + 601) is None
+    # Appena iniziata un'altra ora: il punto è di quella prima
+    assert R.synthetic_power(TREND, 60) is None
+    # L'orologio del cloud può essere poco avanti
+    assert R.synthetic_power(TREND, 2200) == 2394
+
+
+@pytest.mark.parametrize(
+    "page",
+    [
+        None,
+        [],
+        {},
+        {"result": "failure"},
+        {"trend_data": None},
+        {"trend_data": []},
+        {"trend_data": {"x": [2216]}},
+        {"trend_data": {"x": None, "V29": [2394]}},
+        _trend([], []),
+        _trend([2216], [None]),
+        _trend([2216], [-1]),
+        _trend([2216], ["x"]),
+        _trend([2216], [float("nan")]),
+        _trend([None], [2394]),
+    ],
+)
+def test_no_power_without_valid_data(page):
+    assert R.synthetic_power(page, 2220) is None

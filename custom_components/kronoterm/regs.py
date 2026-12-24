@@ -49,6 +49,20 @@ _OPERATING_HOURS = {
     2156: "coolingOnNo",
     2157: "tapWaterOnNo",
 }
+# Offsets of the circuit pages already polled (loop1-4, dhw). The register of each
+# field is the one the integration writes to (modbus_writes.async_set_offset), the
+# value is in °C like the page. Page -> (eco register, comfort register).
+_OFFSET_REGISTERS = {
+    "loop1": (2047, 2048),
+    "loop2": (2057, 2058),
+    "loop3": (2067, 2068),
+    "loop4": (2077, 2078),
+    "dhw": (2030, 2031),
+}
+# Seconds: how old the last point of the power trend can be, and how far ahead of
+# our clock (a point further ahead belongs to another hour).
+_POWER_MAX_AGE = 600
+_POWER_MAX_AHEAD = 120
 # Values of register 2001 in the manufacturer's list (kronoterm.json)
 _WORKING_FUNCTIONS = (0, 1, 2, 3, 4, 5, 7)
 
@@ -126,8 +140,34 @@ def measured_pressure(data: Any) -> Optional[float]:
     return value if value is not None and value >= 0 else None
 
 
+def synthetic_power(trend_page: Any, now_seconds_in_hour: float) -> Optional[float]:
+    """Return the current electrical power in W from the trend of this hour.
+
+    It is the last point of V29 that is not null. None if it is not recent, not
+    valid or missing (for example in the first minutes of the hour).
+    """
+    trend = trend_page.get("trend_data") if isinstance(trend_page, dict) else None
+    if not isinstance(trend, dict):
+        return None
+    seconds, powers = trend.get("x"), trend.get("V29")
+    if not isinstance(seconds, list) or not isinstance(powers, list):
+        return None
+    for second, power in reversed(list(zip(seconds, powers))):
+        if power is None:
+            continue
+        second, power = _number(second), _number(power)
+        if second is None or power is None or power < 0:
+            return None
+        age = now_seconds_in_hour - second
+        return power if -_POWER_MAX_AHEAD <= age <= _POWER_MAX_AGE else None
+    return None
+
+
 def synthetic_main(
-    system_data: Any, operating_hours: Any = None
+    system_data: Any,
+    operating_hours: Any = None,
+    circuits: Optional[Dict[str, Any]] = None,
+    power: Optional[float] = None,
 ) -> Optional[Dict[str, Any]]:
     """Build a reduced 'main' page from other pages, when 'main' is missing.
 
@@ -154,4 +194,12 @@ def synthetic_main(
         for address, field in fields.items()
         if (value := convert(page.get(field))) is not None
     ]
+    for name, (eco, comfort) in _OFFSET_REGISTERS.items():
+        circuit = block((circuits or {}).get(name), "HeatingCircleData")
+        for address, field in ((eco, "circle_eco_offset"), (comfort, "circle_comfort_offset")):
+            value = _number(circuit.get(field))
+            if value is not None:
+                regs.append({"address": address, "value": value})
+    if power is not None:
+        regs.append({"address": 2129, "value": power})
     return {"ModbusReg": regs} if regs else None

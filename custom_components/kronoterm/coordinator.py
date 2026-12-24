@@ -48,8 +48,9 @@ from .const import (
     RETRY_DELAY_BASE,
     SCHEDULE_MAX_CHANGES_PER_DAY,
     SCHEDULE_REFRESH_MINUTES,
+    TREND_POWER_FORM_BASE,
 )
-from .regs import is_access_denied, synthetic_main
+from .regs import is_access_denied, synthetic_main, synthetic_power
 from .schedule import (
     CIRCUITS,
     Interval,
@@ -532,7 +533,13 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
         The last valid data is kept for a few polls (MAX_STALE_POLLS). The
         failures are logged together by _finish_poll.
         """
-        important = key in ("main", "shortcuts", "consumption", "operating_hours")
+        important = key in (
+            "main",
+            "shortcuts",
+            "consumption",
+            "operating_hours",
+            "trend_power",
+        )
         required = self._required_fields.get(key)
         denied = is_access_denied(result)
         if isinstance(result, dict) and (
@@ -621,6 +628,7 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         "main": "ModbusReg",
         "consumption": "trend_consumption",
         "operating_hours": "OperatingHours",
+        "trend_power": "trend_data",
     }
 
     def __init__(self, hass, session, config_entry):
@@ -771,6 +779,25 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
             "POST", self.api_queries_get["consumption"], form, polling=True
         )
 
+    async def _async_read_power(self) -> Optional[float]:
+        """Read the current electrical power (W) from the trends of this hour."""
+        now = dt_util.now()
+        form = TREND_POWER_FORM_BASE + [
+            ("year", str(now.year)),
+            ("d1", str(now.timetuple().tm_yday)),
+            ("d2", str(now.hour)),
+        ]
+        try:
+            page = await self._request_with_retries(
+                "POST", self.api_queries_get["trend_power"], form, polling=True
+            )
+        except Exception as err:  # noqa: BLE001 - reported by _finish_poll
+            page = err
+        # An old page is never reused: its times are relative to its own hour.
+        self._last_good.pop("trend_power", None)
+        page = self._keep_last_good("trend_power", page)
+        return synthetic_power(page, now.minute * 60 + now.second)
+
     def _get_headers(self) -> Dict[str, str]:
         if getattr(self, "_use_web_session", False):
             return {
@@ -875,11 +902,14 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
                 consumption = err
             data["consumption"] = self._keep_last_good("consumption", consumption)
             if data["main"] is None:
-                # Fallback: a page already read above has part of the values, the
-                # operating hours need one more request.
+                # Fallback: the pages already read above have part of the values,
+                # operating hours and power need one more request each.
                 hours = await self._poll_pages("operating_hours")
                 data["main"] = synthetic_main(
-                    data["system_data"], hours["operating_hours"]
+                    data["system_data"],
+                    hours["operating_hours"],
+                    {k: data.get(k) for k in ("loop1", "loop2", "loop3", "loop4", "dhw")},
+                    await self._async_read_power(),
                 )
             self._finish_poll(data)
 

@@ -1,0 +1,12 @@
+{
+  "HeatingCircleData": {
+    "circle_temp": "45.0",
+    "circle_calc_temp": "500.0",
+    "circle_mode": 2,
+    "circle_status": 0,
+    "circle_circ_pump": 0,
+    "circle_eco_offset": -5,
+    "circle_comfort_offset": 6
+  },
+  "result": "success"
+}

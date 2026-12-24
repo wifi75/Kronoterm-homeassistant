@@ -20,6 +20,9 @@ FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 INFO = json.loads((FIXTURES / "info_base.json").read_text("utf-8"))
 SYSTEM = json.loads((FIXTURES / "system_data.json").read_text("utf-8"))
 HOURS = json.loads((FIXTURES / "operating_hours.json").read_text("utf-8"))
+LOOP1 = json.loads((FIXTURES / "loop1.json").read_text("utf-8"))
+DHW = json.loads((FIXTURES / "dhw.json").read_text("utf-8"))
+TREND = json.loads((FIXTURES / "trend_power.json").read_text("utf-8"))
 MAIN = {"ModbusReg": [{"address": 2103, "value": 5}]}
 
 
@@ -126,6 +129,7 @@ class Cloud:
         self.down = False
         self.handshakes = self.web_logins = 0
         self.pages = []
+        self.forms = {}
         self.active = self.peak = 0
         self.cookie_jar = types.SimpleNamespace(
             filter_cookies=lambda url: {"PHPSESSID": "x"}
@@ -141,6 +145,8 @@ class Cloud:
             return SYSTEM
         if page == "3/5":
             return HOURS
+        if page == "4/1":
+            return TREND
         if page == "4/4":
             return {"trend_consumption": {"CompHeating": [1]}}
         return {"result": "success"}
@@ -167,6 +173,7 @@ class Cloud:
                 else:
                     page = f"{params['TopPage']}/{params['Subpage']}"
                     cloud.pages.append(page)
+                    cloud.forms[page] = kwargs.get("data")
                 if cloud.down:
                     cloud.active -= 1
                     raise ClientConnectionError("Server disconnected")
@@ -197,6 +204,8 @@ def env(mod, monkeypatch):
 
     monkeypatch.setattr(mod, "time", types.SimpleNamespace(monotonic=lambda: clock.now))
     monkeypatch.setattr(mod.asyncio, "sleep", sleep)
+    today = datetime.datetime(2026, 12, 24, 9, 37)
+    monkeypatch.setattr(mod.dt_util, "now", lambda: today)
     entry = types.SimpleNamespace(
         options={}, data={"username": "u", "password": "p"}, entry_id="e"
     )
@@ -231,6 +240,7 @@ def test_denied_main_page_degrades_without_new_logins(env, caplog):
         assert env.cloud.pages.count("5/3") == 5  # una richiesta per ciclo
         assert env.cloud.pages.count("1/2") == 5  # già letta, nessuna in più
         assert env.cloud.pages.count("3/5") == 5  # ore: una in più per ciclo
+        assert env.cloud.pages.count("4/1") == 5  # potenza: una in più per ciclo
         assert "1/1" not in env.cloud.pages
         assert len(warnings()) == 1 and "denies access" in warnings()[0]
 
@@ -260,14 +270,16 @@ def test_fallback_starts_when_the_last_good_data_expires(env):
         data = await c._async_update_data()
         assert {"address": 2104, "value": 39.1} in data["main"]["ModbusReg"]
         assert {"address": 2090, "value": 4469} in data["main"]["ModbusReg"]
-        # Solo adesso la pagina delle ore, e una volta sola
-        assert "3/5" not in env.cloud.pages[:requests]
-        assert env.cloud.pages.count("3/5") == 1
-        assert len(env.cloud.pages) - requests == requests // 4 + 1
+        assert {"address": 2129, "value": 2394} in data["main"]["ModbusReg"]
+        # Solo adesso le pagine delle ore e della potenza, e una volta sola
+        for page in ("3/5", "4/1"):
+            assert page not in env.cloud.pages[:requests]
+            assert env.cloud.pages.count(page) == 1
+        assert len(env.cloud.pages) - requests == requests // 4 + 2
 
         env.cloud.answer = lambda page, web: Cloud.good(page)
         assert (await c._async_update_data())["main"] == MAIN  # i dati veri vincono
-        assert env.cloud.pages.count("3/5") == 1
+        assert env.cloud.pages.count("3/5") == env.cloud.pages.count("4/1") == 1
 
     asyncio.run(run())
 
@@ -275,11 +287,11 @@ def test_fallback_starts_when_the_last_good_data_expires(env):
 @pytest.mark.parametrize("answer", [DENIED, {}, {"result": "success"}, None])
 def test_failed_fallback_page_does_not_break_the_poll(env, answer):
     env.cloud.answer = lambda page, web: (
-        DENIED if page == "5/3" else answer if page in ("1/2", "3/5") else Cloud.good(page)
+        DENIED if page == "5/3" else answer if page in ("1/2", "3/5", "4/1") else Cloud.good(page)
     )
     if answer is None:  # errore HTTP
         env.cloud.answer = lambda page, web: (
-            DENIED if page == "5/3" else FAIL if page in ("1/2", "3/5") else Cloud.good(page)
+            DENIED if page == "5/3" else FAIL if page in ("1/2", "3/5", "4/1") else Cloud.good(page)
         )
 
     async def run():
@@ -306,6 +318,50 @@ def test_failed_hours_page_leaves_the_rest_of_the_fallback(env, answer):
             addresses = {reg["address"] for reg in data["main"]["ModbusReg"]}
             assert 2103 in addresses and 2090 not in addresses
             assert c._session_valid  # nessun nuovo login per questa pagina
+
+    asyncio.run(run())
+    assert env.cloud.handshakes == 1 and env.cloud.web_logins == 0
+
+
+def _registers(data):
+    return {reg["address"]: reg["value"] for reg in data["main"]["ModbusReg"]}
+
+
+def test_offsets_and_power_reach_the_registers(env):
+    pages = {"5/3": DENIED, "1/5": LOOP1, "1/9": DHW}
+    env.cloud.answer = lambda page, web: pages.get(page) or Cloud.good(page)
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        regs = _registers(await c._async_update_data())
+        assert (regs[2047], regs[2048], regs[2030], regs[2031]) == (-0.5, 0.5, -5, 6)
+        assert regs[2129] == 2394
+
+    asyncio.run(run())
+    assert sorted(env.cloud.forms["4/1"]) == [
+        ("aValues[]", "27"),
+        ("aValues[]", "29"),
+        ("d1", "358"),
+        ("d2", "9"),
+        ("type", "hour"),
+        ("year", "2026"),
+    ]
+
+
+@pytest.mark.parametrize("answer", [DENIED, {}, {"result": "failure"}, FAIL])
+def test_failed_power_page_leaves_the_rest_and_is_never_reused(env, answer):
+    pages = {"5/3": DENIED}
+    env.cloud.answer = lambda page, web: pages.get(page, Cloud.good(page))
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        assert 2129 in _registers(await c._async_update_data())
+        pages["4/1"] = answer
+        regs = _registers(await c._async_update_data())
+        assert 2129 not in regs and regs[2090] == 4469
+        assert c._session_valid
 
     asyncio.run(run())
     assert env.cloud.handshakes == 1 and env.cloud.web_logins == 0

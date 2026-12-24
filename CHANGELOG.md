@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 — v1.24.12
+
+### Added
+- While the cloud refuses its main page, the comfort and eco offsets of the heating circuits and of the hot water are read from the circuit pages that are already polled (no extra request), so those entities are available again.
+- While the cloud refuses its main page, the current electrical power (W) is read from the hourly trends (`TopPage=4`, `Subpage=1`, series V29, the inverter power). One extra request per poll, only in that case, and the value is used only if it is at most 10 minutes old.
+- Not recoverable from any portal page: compressor load (%), COP, heat output. Those entities stay unavailable while the main page is refused.
+
 ## 2026-12-24 — v1.24.11
 
 ### Added
