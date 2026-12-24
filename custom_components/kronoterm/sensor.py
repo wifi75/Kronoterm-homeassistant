@@ -30,7 +30,7 @@ from .coordinator import KronotermDHWCoordinator, KronotermMainCoordinator
 from .schedule import CIRCUITS
 from .schedule_sensor import KronotermScheduleSensor
 from .grouping import apply_grouping
-from .regs import main_modbus_regs
+from .regs import main_modbus_regs, measured_pressure
 
 # Import RegisterDefinition for type hints (may not exist if register_map not loaded)
 try:
@@ -164,6 +164,18 @@ class KronotermModbusRegSensor(KronotermModbusBase, SensorEntity):
 
         # Normal processing for non-setpoint sensors (no value filter!)
         return self._compute_value()
+
+
+class KronotermCloudPressureSensor(KronotermModbusRegSensor):
+    """Measured system pressure (cloud).
+
+    The register of the 'main' page is the pressure setting: it is used only if
+    the cloud does not publish the measured value.
+    """
+
+    def _get_modbus_value(self) -> Optional[Any]:
+        measured = measured_pressure(self.coordinator.data)
+        return measured if measured is not None else super()._get_modbus_value()
 
 
 class KronotermEnumSensor(KronotermModbusBase, SensorEntity):
@@ -618,7 +630,12 @@ async def _async_setup_cloud_entities(
                 )
                 continue
 
-        ent = KronotermModbusRegSensor(
+        sensor_class = (
+            KronotermCloudPressureSensor
+            if sensor_def.key == "heating_system_pressure"
+            else KronotermModbusRegSensor
+        )
+        ent = sensor_class(
             coordinator=coordinator,
             address=sensor_def.address,
             name=sensor_def.key,

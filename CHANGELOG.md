@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-24 — v1.24.8
+
+### Fixed
+- The fallback used while the cloud refuses its main page now reads the "Controllo del sistema" page (`TopPage=1`, `Subpage=2`), already read at every poll, so it needs no extra request. The Base page request added in 1.24.7 is gone.
+- Besides outdoor temperature, circulation pumps, defrost and alternative source, the fallback now fills the operating function (heating), the heat pump flow and return temperatures and the compressor inlet and outlet temperatures.
+- System pressure: the cloud sensor read the pressure *setting* of the main page (0.5 bar on a real installation) instead of the measured value. It now shows the measured pressure published by the cloud (`CurrentFunctionData`), e.g. 1.1 bar, both with and without the main page. If the cloud does not publish it, it falls back to the old register.
+
+### Still unavailable while the main page is refused
+- Compressor load, hours and starts, power, COP, error/warning, main pump. The cloud pages that still answer do not carry them.
+
 ## 2026-12-24 — v1.24.7
 
 ### Added

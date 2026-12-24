@@ -16,9 +16,9 @@ import pytest
 
 COMPONENT = pathlib.Path(__file__).resolve().parent.parent / "custom_components/kronoterm"
 DENIED = {"result": "failure", "desc": "Errore (Access denied!)"}
-INFO = json.loads(
-    (pathlib.Path(__file__).parent / "fixtures/info_base.json").read_text("utf-8")
-)
+FIXTURES = pathlib.Path(__file__).parent / "fixtures"
+INFO = json.loads((FIXTURES / "info_base.json").read_text("utf-8"))
+SYSTEM = json.loads((FIXTURES / "system_data.json").read_text("utf-8"))
 MAIN = {"ModbusReg": [{"address": 2103, "value": 5}]}
 
 
@@ -136,6 +136,8 @@ class Cloud:
             return dict(MAIN)
         if page == "1/1":
             return INFO
+        if page == "1/2":
+            return SYSTEM
         if page == "4/4":
             return {"trend_consumption": {"CompHeating": [1]}}
         return {"result": "success"}
@@ -224,7 +226,8 @@ def test_denied_main_page_degrades_without_new_logins(env, caplog):
             assert data["loop1"] == {"result": "success"}
             env.clock.now += 300
         assert env.cloud.pages.count("5/3") == 5  # una richiesta per ciclo
-        assert env.cloud.pages.count("1/1") == 5
+        assert env.cloud.pages.count("1/2") == 5  # già letta, nessuna in più
+        assert "1/1" not in env.cloud.pages
         assert len(warnings()) == 1 and "denies access" in warnings()[0]
 
         env.clock.now += 6 * 3600
@@ -249,14 +252,13 @@ def test_fallback_starts_when_the_last_good_data_expires(env):
         )
         for _ in range(3):
             assert (await c._async_update_data())["main"] == MAIN
-        assert "1/1" not in env.cloud.pages  # nessuna richiesta in più
+        requests = len(env.cloud.pages)
         data = await c._async_update_data()
-        assert data["main"] != MAIN and data["info"] == INFO
-        assert env.cloud.pages.count("1/1") == 1
+        assert {"address": 2104, "value": 39.1} in data["main"]["ModbusReg"]
+        assert len(env.cloud.pages) - requests == requests // 4  # nessuna in più
 
         env.cloud.answer = lambda page, web: Cloud.good(page)
         assert (await c._async_update_data())["main"] == MAIN  # i dati veri vincono
-        assert env.cloud.pages.count("1/1") == 1
 
     asyncio.run(run())
 
@@ -264,11 +266,11 @@ def test_fallback_starts_when_the_last_good_data_expires(env):
 @pytest.mark.parametrize("answer", [DENIED, {}, {"result": "success"}, None])
 def test_failed_fallback_page_does_not_break_the_poll(env, answer):
     env.cloud.answer = lambda page, web: (
-        DENIED if page == "5/3" else answer if page == "1/1" else Cloud.good(page)
+        DENIED if page == "5/3" else answer if page == "1/2" else Cloud.good(page)
     )
     if answer is None:  # errore HTTP
         env.cloud.answer = lambda page, web: (
-            DENIED if page == "5/3" else FAIL if page == "1/1" else Cloud.good(page)
+            DENIED if page == "5/3" else FAIL if page == "1/2" else Cloud.good(page)
         )
 
     async def run():
@@ -279,23 +281,6 @@ def test_failed_fallback_page_does_not_break_the_poll(env, answer):
         assert data["loop1"] == {"result": "success"}
 
     asyncio.run(run())
-
-
-def test_startup_reads_the_info_page_once(env):
-    env.cloud.answer = lambda page, web: DENIED if page == "5/3" else Cloud.good(page)
-
-    async def run():
-        c = env.make()
-
-        async def first_refresh():
-            c.data = await c._async_update_data()
-
-        c.async_config_entry_first_refresh = first_refresh
-        await c.async_initialize()
-        assert c.loop1_installed and c.tap_water_installed
-
-    asyncio.run(run())
-    assert env.cloud.pages.count("1/1") == 1
 
 
 def test_last_good_data_is_kept_then_dropped(env):

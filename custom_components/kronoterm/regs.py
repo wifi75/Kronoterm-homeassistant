@@ -10,18 +10,25 @@ from typing import Any, Dict, List, Optional
 # The cloud reports about -60 °C (-59.9, -60.0) for a sensor that is not there.
 _MISSING_SENSOR_MAX = -59.0
 
-# Registers that the 'info' page (portal "Base" page) gives under another name.
-# Only the ones with a certain meaning, value and scale are listed. Left out on
-# purpose, because equal names do not prove an equal meaning:
-# - working_function (2001) and error (2006): value lists not confirmed;
+# Registers that the 'system_data' page (portal "System control") gives under
+# another name. Only the ones with a certain meaning, value and scale are listed.
+# Left out on purpose:
+# - error (2006): the register also tells warnings, 0 here may hide one;
 # - reserve_source_on (2003), additional_source_on (2002): these are also the
 #   names of the portal commands, so they may be the setting and not the status;
+# - compressor_status: the compressor is not the main pump (2038);
 # - alt_source_temp (2107): the scale of the register is not confirmed;
 # - reservoir_temp: 2101 is the return temperature here, not the tank.
-_INFO_TEMPERATURES = {
+_STATUS_TEMPERATURES = {
     2103: "outside_temp",
 }
-_INFO_FLAGS = {
+_FUNCTION_TEMPERATURES = {
+    2101: "pv_temp",  # povratni vod: return line, heat pump inlet
+    2104: "dv_temp",  # dvižni vod: supply line, heat pump outlet
+    2105: "in_temp",  # compressor inlet
+    2106: "out_temp",  # compressor outlet
+}
+_STATUS_FLAGS = {
     2004: "alt_source_on",
     2011: "defrost_on",
     2045: "circle_1_circ_pump",
@@ -29,6 +36,8 @@ _INFO_FLAGS = {
     2065: "circle_3_circ_pump",
     2075: "circle_4_circ_pump",
 }
+# Values of register 2001 in the manufacturer's list (kronoterm.json)
+_WORKING_FUNCTIONS = (0, 1, 2, 3, 4, 5, 7)
 
 
 def main_page(data: Any) -> Dict[str, Any]:
@@ -52,38 +61,73 @@ def is_access_denied(response: Any) -> bool:
     )
 
 
-def _temperature(raw: Any) -> Optional[float]:
-    """Return a temperature in °C, or None if missing or sensor not present."""
+def _number(raw: Any) -> Optional[float]:
+    """Return a finite number, or None."""
     try:
         value = float(raw)
     except (TypeError, ValueError):
         return None
-    return value if math.isfinite(value) and value > _MISSING_SENSOR_MAX else None
+    return value if math.isfinite(value) else None
+
+
+def _temperature(raw: Any) -> Optional[float]:
+    """Return a temperature in °C, or None if missing or sensor not present."""
+    value = _number(raw)
+    return value if value is not None and value > _MISSING_SENSOR_MAX else None
 
 
 def _flag(raw: Any) -> Optional[int]:
     """Return 0 or 1, or None for anything else."""
-    try:
-        value = float(raw)
-    except (TypeError, ValueError):
-        return None
+    value = _number(raw)
     return int(value) if value in (0, 1) else None
 
 
-def synthetic_main(info: Any) -> Optional[Dict[str, Any]]:
-    """Build a reduced 'main' page from the 'info' page, when 'main' is missing.
+def _working_function(raw: Any) -> Optional[int]:
+    """Return a known value of register 2001, or None."""
+    value = _number(raw)
+    return int(value) if value in _WORKING_FUNCTIONS else None
 
-    It contains only the registers that can be deduced with certainty, with the
-    values of the real page (temperatures already in °C). The others are left
-    out, so their entities stay unavailable. None if nothing can be deduced.
+
+def _current_function_data(system_data: Any) -> Dict[str, Any]:
+    """Return the measured values block of the 'system_data' page."""
+    block = system_data.get("CurrentFunctionData") if isinstance(system_data, dict) else None
+    if isinstance(block, list):
+        block = block[0] if block else None
+    return block if isinstance(block, dict) else {}
+
+
+def measured_pressure(data: Any) -> Optional[float]:
+    """Return the measured system pressure in bar, or None if not published.
+
+    Register 2325 of the 'main' page is the pressure setting (low-pressure alarm
+    limit), not the measured value.
     """
-    values = info.get("TemperaturesAndConfig") if isinstance(info, dict) else None
-    if not isinstance(values, dict):
+    page = data.get("system_data") if isinstance(data, dict) else None
+    value = _number(_current_function_data(page).get("heating_system_pressure"))
+    return value if value is not None and value >= 0 else None
+
+
+def synthetic_main(system_data: Any) -> Optional[Dict[str, Any]]:
+    """Build a reduced 'main' page from 'system_data', when 'main' is missing.
+
+    It contains only the registers that can be deduced, with the values of the
+    real page (temperatures already in °C). The others are left out, so their
+    entities stay unavailable. None if nothing can be deduced.
+    """
+    if not isinstance(system_data, dict):
         return None
+    status = system_data.get("TemperaturesAndConfig")
+    if not isinstance(status, dict):
+        status = {}
     regs = [
         {"address": address, "value": value}
-        for fields, convert in ((_INFO_TEMPERATURES, _temperature), (_INFO_FLAGS, _flag))
+        for page, fields, convert in (
+            (status, {2001: "working_function"}, _working_function),
+            (status, _STATUS_TEMPERATURES, _temperature),
+            (status, _STATUS_FLAGS, _flag),
+            (_current_function_data(system_data), _FUNCTION_TEMPERATURES, _temperature),
+        )
         for address, field in fields.items()
-        if (value := convert(values.get(field))) is not None
+        if (value := convert(page.get(field))) is not None
     ]
     return {"ModbusReg": regs} if regs else None

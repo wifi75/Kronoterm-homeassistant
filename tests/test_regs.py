@@ -52,27 +52,62 @@ def test_no_unsafe_access_to_the_main_page():
             assert not re.search(r'\.get\(\s*"main"', text), path.name
 
 
-INFO = json.loads(
-    (pathlib.Path(__file__).parent / "fixtures/info_base.json").read_text("utf-8")
-)
+FIXTURES = pathlib.Path(__file__).parent / "fixtures"
+INFO = json.loads((FIXTURES / "info_base.json").read_text("utf-8"))
+SYSTEM = json.loads((FIXTURES / "system_data.json").read_text("utf-8"))
+STATUS_REGS = {
+    2001: 0,
+    2103: 4.5,
+    2004: 0,
+    2011: 0,
+    2045: 1,
+    2055: 0,
+    2065: 0,
+    2075: 0,
+}
+
+
+def _registers(page):
+    return {reg["address"]: reg["value"] for reg in R.synthetic_main(page)["ModbusReg"]}
 
 
 def _synthetic(**changes):
     values = {**INFO["TemperaturesAndConfig"], **changes}
-    page = R.synthetic_main({"TemperaturesAndConfig": values})
-    return {reg["address"]: reg["value"] for reg in page["ModbusReg"]}
+    return _registers({"TemperaturesAndConfig": values})
 
 
 def test_synthetic_registers_from_the_real_page():
-    assert _synthetic() == {
-        2103: 4.5,
-        2004: 0,
-        2011: 0,
-        2045: 1,
-        2055: 0,
-        2065: 0,
-        2075: 0,
+    assert _registers(SYSTEM) == {
+        **STATUS_REGS,
+        2101: 34.2,  # ritorno = ingresso pompa di calore
+        2104: 39.1,  # mandata = uscita pompa di calore
+        2105: -7.1,
+        2106: 91.3,
     }
+
+
+def test_page_without_measured_values():
+    assert _registers(INFO) == STATUS_REGS
+
+
+def test_missing_measured_values_are_left_out():
+    page = {**SYSTEM, "CurrentFunctionData": [{"pv_temp": "-60.0", "dv_temp": "-59.9"}]}
+    assert _registers(page) == STATUS_REGS
+    assert _registers({**SYSTEM, "CurrentFunctionData": []}) == STATUS_REGS
+
+
+def test_working_function_only_with_known_values():
+    assert _synthetic(working_function="1")[2001] == 1
+    assert _synthetic(working_function=7)[2001] == 7
+    for unknown in (6, 8, 99, -1, None, "x"):
+        assert 2001 not in _synthetic(working_function=unknown)
+
+
+def test_measured_pressure():
+    assert R.measured_pressure({"system_data": SYSTEM, "main": None}) == 1.1
+    for page in (None, {}, INFO, {"CurrentFunctionData": []}, {"CurrentFunctionData": None}):
+        assert R.measured_pressure({"system_data": page}) is None
+    assert R.measured_pressure(None) is None
 
 
 @pytest.mark.parametrize("missing", ["-59.9", "-60.0", -60, "", None, "nan", "x"])

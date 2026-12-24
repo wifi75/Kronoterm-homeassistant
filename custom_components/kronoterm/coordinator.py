@@ -532,7 +532,7 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
         The last valid data is kept for a few polls (MAX_STALE_POLLS). The
         failures are logged together by _finish_poll.
         """
-        important = key in ("main", "shortcuts", "consumption", "info")
+        important = key in ("main", "shortcuts", "consumption")
         required = self._required_fields.get(key)
         denied = is_access_denied(result)
         if isinstance(result, dict) and (
@@ -617,11 +617,7 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
 class KronotermMainCoordinator(KronotermBaseCoordinator):
     """Coordinator for standard Heat Pumps (Main Cloud)."""
 
-    _required_fields = {
-        "main": "ModbusReg",
-        "consumption": "trend_consumption",
-        "info": "TemperaturesAndConfig",
-    }
+    _required_fields = {"main": "ModbusReg", "consumption": "trend_consumption"}
 
     def __init__(self, hass, session, config_entry):
         super().__init__(
@@ -794,12 +790,9 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
 
     async def _async_fetch_info_once(self) -> None:
         try:
-            # Already there if the first poll needed it as a fallback for 'main'
-            info_data = (self.data or {}).get("info")
-            if info_data is None:
-                info_data = await self._request_with_retries(
-                    "GET", self.api_queries_get["info"]
-                )
+            info_data = await self._request_with_retries(
+                "GET", self.api_queries_get["info"]
+            )
             if info_data is None:
                 raise UpdateFailed("No 'info' data returned from API")
             if not self.data:
@@ -875,14 +868,11 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
                 consumption = err
             data["consumption"] = self._keep_last_good("consumption", consumption)
             if data["main"] is None:
-                # Fallback: the 'info' page has a few of the missing values.
-                info = (await self._poll_pages("info"))["info"]
-                data["main"] = synthetic_main(info)
-                if info is not None:
-                    data["info"] = info
+                # Fallback: a page already read above has part of the values.
+                data["main"] = synthetic_main(data["system_data"])
             self._finish_poll(data)
 
-            if "info" not in data and self.data and "info" in self.data:
+            if self.data and "info" in self.data:
                 data["info"] = self.data["info"]
 
             if self._down_reason:
