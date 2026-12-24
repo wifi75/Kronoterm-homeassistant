@@ -1,10 +1,11 @@
 import logging
+import time
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers import config_validation as cv
 from homeassistant.exceptions import ConfigEntryAuthFailed, ConfigEntryNotReady
-from .const import DOMAIN
+from .const import DOMAIN, LOGIN_COOLDOWN
 from .coordinator import KronotermMainCoordinator, KronotermDHWCoordinator
 from .modbus_coordinator import ModbusCoordinator
 from .config_flow_modbus import CONNECTION_TYPE_MODBUS
@@ -59,6 +60,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             _LOGGER.info("Setting up Kronoterm with Cloud API connection")
             coordinator = KronotermMainCoordinator(hass, session, entry)
 
+    cooldown = hass.data.setdefault(f"{DOMAIN}_login_cooldown", {})
+    wait = cooldown.get(entry.entry_id, 0) - time.monotonic()
+    if wait > 0:
+        # The cloud dropped the connection at login a moment ago: do not call it
+        # again until the pause is over, every attempt would extend the block.
+        raise ConfigEntryNotReady(
+            f"Kronoterm cloud not reachable, next attempt in {int(wait)} s"
+        )
+
     try:
         await coordinator.async_initialize()
     except ConfigEntryAuthFailed:
@@ -67,7 +77,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         _LOGGER.error(
             "Error initializing Kronoterm coordinator: %s", err, exc_info=True
         )
-        raise ConfigEntryNotReady from err
+        # When the cloud drops the connection at login, retry only after a long
+        # pause: every new attempt would extend the block.
+        if "not reachable at login" in str(err):
+            cooldown[entry.entry_id] = time.monotonic() + LOGIN_COOLDOWN
+        try:
+            not_ready = ConfigEntryNotReady(str(err), retry_after=900)
+        except TypeError:  # older Home Assistant without retry_after
+            not_ready = ConfigEntryNotReady(str(err))
+        raise not_ready from err
 
     # Store coordinator using entry_id as key to support multiple instances
     hass.data[DOMAIN][entry.entry_id] = coordinator

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24 — v1.24.9
+
+### Fixed
+- When the Kronoterm cloud drops the connection at login ("Server disconnected"), Home Assistant retried the setup every 25-35 seconds without end, which kept the cloud blocking the connection. Now, after such a failure, the integration makes no call at all for 15 minutes and then tries again once.
+
 ## 2026-12-24 — v1.24.8
 
 ### Fixed

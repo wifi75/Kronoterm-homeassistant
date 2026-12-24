@@ -17,6 +17,7 @@ MAX_PARALLEL_REQUESTS = 2  # the cloud drops the connections when there are too 
 CONNECTION_RETRY_DELAYS = (5, 15)  # seconds to wait after a dropped connection
 RELOGIN_MIN_INTERVAL = 120  # seconds between two logins, doubled while failures last
 RELOGIN_MAX_INTERVAL = 1800
+LOGIN_COOLDOWN = 900  # seconds without any call after the cloud dropped the login
 DENIED_LOG_INTERVAL = 6 * 3600  # seconds between two warnings for a page denied by the cloud
 RETRY_DELAY_BASE = 2       # seconds (will be raised to power of attempt number)
 SHORTCUT_DELAY_DEFAULT = 2 # seconds to wait after setting a shortcut
