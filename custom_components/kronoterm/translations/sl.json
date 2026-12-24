@@ -16,20 +16,76 @@
           "password": "Geslo"
         }
       },
-      "modbus": {
+      "modbus_transport": {
+        "title": "Prenos Modbus",
+        "description": "Izberite, kako se Home Assistant poveže s toplotno črpalko",
+        "data": {
+          "transport": "Prenos"
+        }
+      },
+      "modbus_tcp": {
         "title": "Konfiguracija Modbus TCP",
         "description": "Konfigurirajte lokalno Modbus TCP povezavo do vaše toplotne črpalke",
         "data": {
           "host": "IP Naslov",
           "port": "Vrata",
           "unit_id": "Modbus Unit ID",
-          "model": "Model Toplotne Črpalke"
+          "timeout": "Časovna omejitev"
         },
         "data_description": {
           "host": "IP naslov vaše Kronoterm toplotne črpalke v lokalnem omrežju",
           "port": "Modbus TCP vrata (privzeto: 502)",
           "unit_id": "Modbus slave naslov (privzeto: 20)",
-          "model": "Izberite model vaše toplotne črpalke za natančen izračun energije"
+          "timeout": "Časovna omejitev povezave v sekundah"
+        }
+      },
+      "modbus_rtu": {
+        "title": "Konfiguracija Modbus RTU",
+        "description": "Konfigurirajte lokalno Modbus RTU povezavo do vaše toplotne črpalke",
+        "data": {
+          "serial_port": "Serijska vrata",
+          "baudrate": "Hitrost prenosa (baud)",
+          "bytesize": "Podatkovni biti",
+          "parity": "Pariteta",
+          "stopbits": "Stop biti",
+          "timeout": "Časovna omejitev",
+          "unit_id": "Modbus Unit ID"
+        }
+      },
+      "reconfigure_modbus_transport": {
+        "title": "Prenos Modbus",
+        "description": "Izberite, kako se Home Assistant poveže s toplotno črpalko",
+        "data": {
+          "transport": "Prenos"
+        }
+      },
+      "reconfigure_modbus_tcp": {
+        "title": "Konfiguracija Modbus TCP",
+        "description": "Konfigurirajte lokalno Modbus TCP povezavo do vaše toplotne črpalke",
+        "data": {
+          "host": "IP Naslov",
+          "port": "Vrata",
+          "unit_id": "Modbus Unit ID",
+          "timeout": "Časovna omejitev"
+        },
+        "data_description": {
+          "host": "IP naslov vaše Kronoterm toplotne črpalke v lokalnem omrežju",
+          "port": "Modbus TCP vrata (privzeto: 502)",
+          "unit_id": "Modbus slave naslov (privzeto: 20)",
+          "timeout": "Časovna omejitev povezave v sekundah"
+        }
+      },
+      "reconfigure_modbus_rtu": {
+        "title": "Konfiguracija Modbus RTU",
+        "description": "Konfigurirajte lokalno Modbus RTU povezavo do vaše toplotne črpalke",
+        "data": {
+          "serial_port": "Serijska vrata",
+          "baudrate": "Hitrost prenosa (baud)",
+          "bytesize": "Podatkovni biti",
+          "parity": "Pariteta",
+          "stopbits": "Stop biti",
+          "timeout": "Časovna omejitev",
+          "unit_id": "Modbus Unit ID"
         }
       }
     },
@@ -52,7 +108,12 @@
         "data": {
           "username": "Uporabniško Ime",
           "password": "Geslo",
-          "scan_interval": "Interval Osveževanja (minute)"
+          "scan_interval": "Interval Osveževanja (minute)",
+          "scan_interval_seconds": "Interval Osveževanja (sekunde)",
+          "thermal_energy_multiplier": "Množilnik toplotne energije"
+        },
+        "data_description": {
+          "thermal_energy_multiplier": "Izberite auto za zaznavanje s SCOP ali določite 0.1 oziroma 1.0. Sprememba lahko vpliva na statistiko energije."
         }
       }
     },
@@ -334,7 +395,9 @@
         "state": {
           "no_error": "Brez napake",
           "warning": "Opozorilo",
-          "error": "Napaka"
+          "error": "Napaka",
+          "alarm": "Alarm",
+          "notice": "Obvestilo"
         }
       },
       "operation_regime": {
@@ -781,6 +844,26 @@
       },
       "loop_4_thermostat_model": {
         "name": "Model termostata kroga 4"
+      },
+      "diagnostic_connection_status": {
+        "name": "Stanje povezave",
+        "state": {
+          "initializing": "Zagon",
+          "connected": "Povezano",
+          "error": "Napaka"
+        }
+      },
+      "diagnostic_transport": {
+        "name": "Vrsta povezave"
+      },
+      "diagnostic_profile": {
+        "name": "Profil povezave"
+      },
+      "diagnostic_last_successful_update": {
+        "name": "Zadnja uspešna posodobitev"
+      },
+      "diagnostic_response_time": {
+        "name": "Odzivni čas"
       }
     },
     "switch": {
@@ -911,6 +994,9 @@
       },
       "reservoir_temperature": {
         "name": "Temperatura rezervoarja"
+      },
+      "pool_temperature": {
+        "name": "Termostat bazena"
       }
     },
     "button": {

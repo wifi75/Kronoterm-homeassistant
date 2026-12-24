@@ -16,20 +16,76 @@
           "password": "Passwort"
         }
       },
-      "modbus": {
+      "modbus_transport": {
+        "title": "Modbus-Übertragung",
+        "description": "Wählen Sie, wie Home Assistant sich mit Ihrer Wärmepumpe verbindet",
+        "data": {
+          "transport": "Übertragung"
+        }
+      },
+      "modbus_tcp": {
         "title": "Modbus TCP-Konfiguration",
         "description": "Konfigurieren Sie die lokale Modbus TCP-Verbindung zu Ihrer Wärmepumpe",
         "data": {
           "host": "IP-Adresse",
           "port": "Port",
           "unit_id": "Modbus Unit ID",
-          "model": "Wärmepumpen-Modell"
+          "timeout": "Zeitlimit"
         },
         "data_description": {
           "host": "IP-Adresse Ihrer Kronoterm-Wärmepumpe im lokalen Netzwerk",
           "port": "Modbus TCP-Port (Standard: 502)",
           "unit_id": "Modbus-Slave-Adresse (Standard: 20)",
-          "model": "Wählen Sie Ihr Wärmepumpenmodell für genaue Energieberechnung"
+          "timeout": "Zeitlimit der Verbindung in Sekunden"
+        }
+      },
+      "modbus_rtu": {
+        "title": "Modbus RTU-Konfiguration",
+        "description": "Konfigurieren Sie die lokale Modbus RTU-Verbindung zu Ihrer Wärmepumpe",
+        "data": {
+          "serial_port": "Serieller Anschluss",
+          "baudrate": "Baudrate",
+          "bytesize": "Datenbits",
+          "parity": "Parität",
+          "stopbits": "Stoppbits",
+          "timeout": "Zeitlimit",
+          "unit_id": "Modbus Unit ID"
+        }
+      },
+      "reconfigure_modbus_transport": {
+        "title": "Modbus-Übertragung",
+        "description": "Wählen Sie, wie Home Assistant sich mit Ihrer Wärmepumpe verbindet",
+        "data": {
+          "transport": "Übertragung"
+        }
+      },
+      "reconfigure_modbus_tcp": {
+        "title": "Modbus TCP-Konfiguration",
+        "description": "Konfigurieren Sie die lokale Modbus TCP-Verbindung zu Ihrer Wärmepumpe",
+        "data": {
+          "host": "IP-Adresse",
+          "port": "Port",
+          "unit_id": "Modbus Unit ID",
+          "timeout": "Zeitlimit"
+        },
+        "data_description": {
+          "host": "IP-Adresse Ihrer Kronoterm-Wärmepumpe im lokalen Netzwerk",
+          "port": "Modbus TCP-Port (Standard: 502)",
+          "unit_id": "Modbus-Slave-Adresse (Standard: 20)",
+          "timeout": "Zeitlimit der Verbindung in Sekunden"
+        }
+      },
+      "reconfigure_modbus_rtu": {
+        "title": "Modbus RTU-Konfiguration",
+        "description": "Konfigurieren Sie die lokale Modbus RTU-Verbindung zu Ihrer Wärmepumpe",
+        "data": {
+          "serial_port": "Serieller Anschluss",
+          "baudrate": "Baudrate",
+          "bytesize": "Datenbits",
+          "parity": "Parität",
+          "stopbits": "Stoppbits",
+          "timeout": "Zeitlimit",
+          "unit_id": "Modbus Unit ID"
         }
       }
     },
@@ -52,7 +108,12 @@
         "data": {
           "username": "Benutzername",
           "password": "Passwort",
-          "scan_interval": "Aktualisierungsintervall (Minuten)"
+          "scan_interval": "Aktualisierungsintervall (Minuten)",
+          "scan_interval_seconds": "Aktualisierungsintervall (Sekunden)",
+          "thermal_energy_multiplier": "Multiplikator für Wärmeenergie"
+        },
+        "data_description": {
+          "thermal_energy_multiplier": "auto erkennt den Faktor mit SCOP; alternativ 0.1 oder 1.0 festlegen. Änderungen können die Energiestatistik beeinflussen."
         }
       }
     },
@@ -334,7 +395,9 @@
         "state": {
           "no_error": "Kein Fehler",
           "warning": "Warnung",
-          "error": "Fehler"
+          "error": "Fehler",
+          "alarm": "Alarm",
+          "notice": "Hinweis"
         }
       },
       "operation_regime": {
@@ -781,6 +844,26 @@
       },
       "loop_4_thermostat_model": {
         "name": "Thermostatmodell Kreis 4"
+      },
+      "diagnostic_connection_status": {
+        "name": "Verbindungsstatus",
+        "state": {
+          "initializing": "Initialisierung",
+          "connected": "Verbunden",
+          "error": "Fehler"
+        }
+      },
+      "diagnostic_transport": {
+        "name": "Verbindungsart"
+      },
+      "diagnostic_profile": {
+        "name": "Verbindungsprofil"
+      },
+      "diagnostic_last_successful_update": {
+        "name": "Letzte erfolgreiche Aktualisierung"
+      },
+      "diagnostic_response_time": {
+        "name": "Antwortzeit"
       }
     },
     "switch": {
@@ -911,6 +994,9 @@
       },
       "reservoir_temperature": {
         "name": "Speichertemperatur"
+      },
+      "pool_temperature": {
+        "name": "Pool-Thermostat"
       }
     },
     "button": {

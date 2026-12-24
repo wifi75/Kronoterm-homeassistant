@@ -1,5 +1,28 @@
 # Changelog
 
+## 2026-12-24 — v1.25.0
+
+Local Modbus (TCP and RTU) brought up to date with the upstream project. The Cloud code is not touched.
+
+### Fixed (Modbus)
+- Modbus RTU: the serial client starts again (the unsupported `method="rtu"` argument is removed).
+- Counters of 32 bits are read with both words (before, only the low 16 bits, with a sign).
+- Modbus TCP: the transaction ID is no longer fixed, and the connection timeout is respected.
+- Registers 2361/2362 are the electrical energy and 2363/2364 the thermal energy (they were swapped). Register 2325 is the pressure setting, 2326 the measured pressure. The two energy totals change value once; the statistics already recorded are not corrected.
+- Connection metrics now update, and the status sensor stays visible during an error.
+
+### Added (Modbus)
+- Automatic scaling of the thermal energy (0.1 or 1.0) from the SCOP, stored on disk, or set by hand. Until it is detected (at least 3 readings) the thermal energy has no value.
+- COP and SCOP normalised, swimming pool detection and pool thermostat, pool writes.
+- Dedicated options for Modbus (before, the form asked for Cloud credentials), no duplicate entries, options applied without a reload.
+- Downloadable diagnostics, without credentials or addresses.
+- Five diagnostic sensors, disabled by default.
+
+### Changed
+- Minimum `pymodbus` version is 3.10.0 (the code uses `device_id`).
+
+Not tested on a real heat pump yet.
+
 ## 2026-12-24 — v1.24.14
 
 ### Changed

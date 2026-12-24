@@ -18,6 +18,7 @@ from homeassistant.helpers.update_coordinator import (
 from .const import DOMAIN  # MODIFIED: Removed Loop1 specific addrs
 from .regs import main_modbus_regs, main_page
 from .temperature import parse_temperature
+from .value_utils import is_pool_temperature_available
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,6 +79,11 @@ async def async_setup_entry(
         if coordinator.reservoir_installed:
             entities.append(KronotermModbusReservoirClimate(entry, coordinator))
             _LOGGER.debug("Reservoir installed, adding Modbus climate entity")
+
+        # Pool
+        if coordinator.pool_installed:
+            entities.append(KronotermModbusPoolClimate(entry, coordinator))
+            _LOGGER.debug("Pool installed, adding Modbus climate entity")
     else:
         # Cloud API-based climate entities
         _LOGGER.info("Creating Cloud API-based climate entities")
@@ -1113,3 +1119,33 @@ class KronotermModbusReservoirClimate(KronotermModbusBaseClimate):
             operation_mode_address=2035,  # reservoir_operation_mode
             enable_preset=True,
         )
+
+
+class KronotermModbusPoolClimate(KronotermModbusBaseClimate):
+    """Modbus-based climate entity for the swimming pool circuit."""
+
+    def __init__(self, entry: ConfigEntry, coordinator: DataUpdateCoordinator):
+        super().__init__(
+            entry=entry,
+            coordinator=coordinator,
+            fallback_name="Pool Thermostat",
+            translation_key="pool_temperature",
+            unique_id_suffix="pool_climate",
+            min_temp=20,
+            max_temp=35,
+            current_temp_address=2109,  # pool_temperature
+            thermostat_temp_address=None,  # No thermostat for pool
+            target_temp_address=2080,  # pool_current_setpoint
+            write_temp_address=2079,  # pool_setpoint
+            operation_mode_address=2081,  # pool_operation_mode
+            supports_cooling=False,  # pool only heats
+            enable_preset=True,
+        )
+
+    @property
+    def current_temperature(self) -> float | None:
+        """Return pool temperature only when the register has a real reading."""
+        pool_temp = self._get_register_value(self._current_temp_address)
+        if not is_pool_temperature_available(pool_temp):
+            return None
+        return float(pool_temp)

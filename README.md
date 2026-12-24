@@ -350,6 +350,19 @@ ls /dev/tty* | grep -E "USB|AMA"
 
 **Note:** Ensure Home Assistant has permission to access the serial port (may require host mode or device mapping in Docker/VM setups).
 
+#### Modbus options
+
+Settings → Devices & Services → Kronoterm → **Configure** (Modbus entries only):
+
+- **Scan interval**: 5-600 seconds
+- **Thermal energy multiplier**: `auto`, `0.1` or `1.0`
+
+**Automatic thermal energy scaling.** Some controllers count the thermal energy (registers 2363/2364) in kWh, others in tenths of a kWh. With `auto` the integration compares thermal / electrical lifetime energy with the SCOP and picks the multiplier that matches within 5% for three consecutive updates (it needs at least 10 kWh of electrical energy and a SCOP between 1 and 10). The choice is saved and never changes by itself. Until it is made, the thermal energy sensor has no value. If it stays that way, set the multiplier by hand: a manual choice does not need the SCOP.
+
+**Energy sensors after the update.** The electrical and thermal totals were swapped in Modbus mode and only the low 16 bits were read. They are now correct, so both readings change once; the statistics already recorded are not repaired.
+
+**Diagnostics.** **Download diagnostics** gives a snapshot of the registers and of the multiplier decision, without credentials or addresses. Five connection sensors (status, transport, profile, last update, response time) are available for Modbus entries, disabled by default.
+
 ## Key Differences: Cloud API vs Modbus
 
 | Feature | Cloud API | Modbus TCP | Modbus RTU |

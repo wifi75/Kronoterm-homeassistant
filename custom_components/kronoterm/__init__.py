@@ -29,6 +29,15 @@ PLATFORMS = [
 ]
 
 
+async def _async_modbus_options_updated(
+    hass: HomeAssistant, entry: ConfigEntry
+) -> None:
+    """Apply changed options to a running Modbus entry (never used by the Cloud)."""
+    coordinator = hass.data.get(DOMAIN, {}).get(entry.entry_id)
+    if isinstance(coordinator, ModbusCoordinator):
+        await coordinator.async_apply_options()
+
+
 async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     """Set up the Kronoterm component."""
     # This integration is configured via config entries, so setup here is minimal.
@@ -98,6 +107,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     # Forward the setup to the required platforms.
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    if connection_type == CONNECTION_TYPE_MODBUS:
+        entry.async_on_unload(entry.add_update_listener(_async_modbus_options_updated))
     _LOGGER.debug(
         "Kronoterm integration set up successfully for entry %s", entry.entry_id
     )

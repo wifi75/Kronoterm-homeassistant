@@ -2147,7 +2147,7 @@
       "access": "Read/Write",
       "unit": "x 0.1 bar",
       "source": "Page 9, 12",
-      "name_en": "heating_system_pressure"
+      "name_en": "system_pressure_setting"
     },
     {
       "address": 2326,
@@ -2832,7 +2832,7 @@
       "unit": "x 1 kWh",
       "note": "32 bit combined",
       "source": "Page 9, 20",
-      "name_en": "heating_energy_heating_dhw",
+      "name_en": "electrical_energy_heating_dhw",
       "register32_high": 2361,
       "register32_low": 2362
     },
@@ -2841,10 +2841,10 @@
       "name": "Toplotna energija ogrevanje + sanitarna voda",
       "type": "Value32",
       "access": "Read",
-      "unit": "x 1 kWh",
+      "unit": "x 0.1 kWh",
       "note": "32 bit combined",
       "source": "Page 9, 20",
-      "name_en": "electrical_energy_heating_dhw",
+      "name_en": "heating_energy_heating_dhw",
       "register32_high": 2363,
       "register32_low": 2364
     },
@@ -2855,8 +2855,7 @@
       "access": "Read",
       "unit": null,
       "source": "Page 9, 20",
-      "name_en": "cop_value",
-      "scale": 0.01
+      "name_en": "cop_value"
     },
     {
       "address": 2372,
@@ -2865,8 +2864,7 @@
       "access": "Read",
       "unit": null,
       "source": "Page 9, 20",
-      "name_en": "scop_value",
-      "scale": 0.01
+      "name_en": "scop_value"
     }
   ]
 }

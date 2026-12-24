@@ -33,6 +33,7 @@ from .schedule import CIRCUITS
 from .schedule_sensor import KronotermScheduleSensor
 from .grouping import apply_grouping
 from .regs import main_modbus_regs, measured_pressure
+from .value_utils import is_measured_temperature_plausible
 
 # Import RegisterDefinition for type hints (may not exist if register_map not loaded)
 try:
@@ -165,7 +166,21 @@ class KronotermModbusRegSensor(KronotermModbusBase, SensorEntity):
                 return round(max(0.0, capacity / cop), 1)
 
         # Normal processing for non-setpoint sensors (no value filter!)
-        return self._compute_value()
+        value = self._compute_value()
+        if (
+            value is not None
+            and self._unit == "°C"
+            and getattr(self.coordinator, "system_type", None) == "modbus"
+            and not is_measured_temperature_plausible(value)
+        ):
+            _LOGGER.debug(
+                "Ignoring implausible temperature %.2f°C for sensor %s (addr %s)",
+                value,
+                self._name_key,
+                self._address,
+            )
+            return None
+        return value
 
 
 class KronotermCloudPressureSensor(KronotermModbusRegSensor):
@@ -192,6 +207,77 @@ class KronotermCloudPressureSensor(KronotermModbusRegSensor):
         if self._last_pressure is not None and now - self._last_pressure_at < self.KEEP_SECONDS:
             return self._last_pressure
         return None
+
+
+class KronotermDiagnosticSensor(CoordinatorEntity, SensorEntity):
+    """Expose opt-in, non-sensitive connection diagnostics (Modbus)."""
+
+    _attr_entity_category = EntityCategory.DIAGNOSTIC
+    _attr_entity_registry_enabled_default = False
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: DataUpdateCoordinator,
+        device_info: Dict[str, Any],
+        kind: str,
+    ) -> None:
+        super().__init__(coordinator)
+        self._kind = kind
+        self._attr_translation_key = f"diagnostic_{kind}"
+        self._attr_unique_id = (
+            f"{coordinator.config_entry.entry_id}_{DOMAIN}_diagnostic_{kind}"
+        )
+        self._attr_device_info = device_info
+
+        if kind == "connection_status":
+            self._attr_device_class = SensorDeviceClass.ENUM
+            self._attr_options = ["initializing", "connected", "error"]
+        elif kind == "last_successful_update":
+            self._attr_device_class = SensorDeviceClass.TIMESTAMP
+        elif kind == "response_time":
+            self._attr_device_class = SensorDeviceClass.DURATION
+            self._attr_native_unit_of_measurement = "s"
+            self._attr_state_class = SensorStateClass.MEASUREMENT
+
+    @property
+    def available(self) -> bool:
+        """Stay available when an update fails, or the error would never show."""
+        return True
+
+    @property
+    def native_value(self):
+        """Return the selected coordinator diagnostic."""
+        if self._kind == "connection_status":
+            if getattr(self.coordinator, "last_update_success", False):
+                return "connected"
+            if getattr(self.coordinator, "last_update_error", None):
+                return "error"
+            return "initializing"
+
+        if self._kind == "transport":
+            transport = self.coordinator.config_entry.data.get("transport", "tcp")
+            return f"modbus_{transport}"
+
+        if self._kind == "profile":
+            return getattr(self.coordinator, "register_set", "unknown")
+
+        if self._kind == "last_successful_update":
+            return getattr(self.coordinator, "last_successful_update", None)
+
+        if self._kind == "response_time":
+            duration_ms = getattr(self.coordinator, "last_update_duration_ms", None)
+            return round(duration_ms / 1000, 3) if duration_ms is not None else None
+
+        return None
+
+    @property
+    def extra_state_attributes(self) -> dict[str, str]:
+        """Return a sanitized error class for the status sensor."""
+        if self._kind != "connection_status":
+            return {}
+        error = getattr(self.coordinator, "last_update_error", None)
+        return {"last_error_type": error} if error else {}
 
 
 class KronotermEnumSensor(KronotermModbusBase, SensorEntity):
@@ -933,6 +1019,7 @@ async def _async_setup_modbus_entities(
                 if reg_def.name_en in ("cop_value", "scop_value"):
                     entity._attr_state_class = SensorStateClass.MEASUREMENT
                     entity._attr_native_unit_of_measurement = ""
+                    entity._attr_suggested_display_precision = 2
 
                 # Apply device and state classes based on unit/type
                 # Explicit state_class for key sensors (avoid HA repairs)
@@ -963,6 +1050,17 @@ async def _async_setup_modbus_entities(
             )
             continue
 
+    all_entities += [
+        KronotermDiagnosticSensor(coordinator, device_info, kind)
+        for kind in (
+            "connection_status",
+            "transport",
+            "profile",
+            "last_successful_update",
+            "response_time",
+        )
+    ]
+
     if all_entities:
         apply_grouping("sensor", all_entities)
         async_add_entities(all_entities)
@@ -982,6 +1080,11 @@ def _should_create_sensor(
 
     # Exception: hp_load (2327) is writable but primarily a status/measurement sensor
     if reg_def.address == 2327:  # hp_load - current heat pump load %
+        return True
+
+    # Exception: system_pressure_setting (2325), the low-pressure alarm limit, is
+    # shown read-only so it is not confused with the measured pressure (2326)
+    if reg_def.address == 2325:
         return True
 
     # Skip ALL writable registers - they should be switch/number entities, not sensors
@@ -1072,6 +1175,7 @@ def _is_diagnostic_sensor(reg_def: RegisterDefinition) -> bool:
         "opozorilo",
         "cop",
         "scop",
+        "pressure_setting",
     ]
 
     name_lower = reg_def.name_en.lower()

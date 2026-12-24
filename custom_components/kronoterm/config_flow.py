@@ -6,7 +6,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 
 # We no longer need async_get_clientsession
-from homeassistant.const import CONF_USERNAME, CONF_PASSWORD
+from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_PORT, CONF_USERNAME
 
 from .const import (
     DOMAIN,
@@ -257,6 +257,14 @@ class KronotermConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             _LOGGER.debug("Modbus TCP config received: %s", user_input)
             user_input["transport"] = MODBUS_TRANSPORT_TCP
+            self._async_abort_entries_match(
+                {
+                    "connection_type": CONNECTION_TYPE_MODBUS,
+                    CONF_HOST: user_input[CONF_HOST],
+                    CONF_PORT: user_input.get(CONF_PORT, 502),
+                    "unit_id": user_input.get("unit_id", 20),
+                }
+            )
 
             # Validate Modbus connection
             error_code = await validate_modbus_connection(user_input)
@@ -282,6 +290,13 @@ class KronotermConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
         if user_input is not None:
             _LOGGER.debug("Modbus RTU config received: %s", user_input)
             user_input["transport"] = MODBUS_TRANSPORT_RTU
+            self._async_abort_entries_match(
+                {
+                    "connection_type": CONNECTION_TYPE_MODBUS,
+                    "serial_port": user_input["serial_port"],
+                    "unit_id": user_input.get("unit_id", 20),
+                }
+            )
 
             error_code = await validate_modbus_connection(user_input)
             if not error_code:
@@ -519,6 +534,9 @@ class KronotermOptionsFlowHandler(config_entries.OptionsFlow):
     async def async_step_init(self, user_input: dict | None = None):
         """Handle the initial step of the options flow."""
         _LOGGER.debug("Starting options flow init step")
+        if self.config_entry.data.get("connection_type") == CONNECTION_TYPE_MODBUS:
+            return await self._async_step_modbus_options(user_input)
+
         errors: dict[str, str] = {}
 
         if user_input is not None:
@@ -566,4 +584,34 @@ class KronotermOptionsFlowHandler(config_entries.OptionsFlow):
 
         return self.async_show_form(
             step_id="init", data_schema=options_schema, errors=errors
+        )
+
+    async def _async_step_modbus_options(self, user_input: dict | None = None):
+        """Options of a Modbus entry: no credentials to validate."""
+        current_options = self.config_entry.options
+
+        if user_input is not None:
+            options = {**current_options, **user_input}
+            options.pop("scan_interval", None)
+            return self.async_create_entry(title="", data=options)
+
+        seconds = current_options.get(
+            "scan_interval_seconds",
+            current_options.get("scan_interval", DEFAULT_SCAN_INTERVAL) * 60,
+        )
+        return self.async_show_form(
+            step_id="init",
+            data_schema=vol.Schema(
+                {
+                    vol.Required(
+                        "scan_interval_seconds", default=max(5, min(int(seconds), 600))
+                    ): vol.All(vol.Coerce(int), vol.Range(min=5, max=600)),
+                    vol.Required(
+                        "thermal_energy_multiplier",
+                        default=current_options.get(
+                            "thermal_energy_multiplier", "auto"
+                        ),
+                    ): vol.In(["auto", "0.1", "1.0"]),
+                }
+            ),
         )

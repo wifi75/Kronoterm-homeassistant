@@ -7,6 +7,7 @@ Alternative to cloud API for local control.
 
 import logging
 import json
+import time
 from datetime import timedelta
 from pathlib import Path
 from typing import Any, Dict, Optional
@@ -15,8 +16,10 @@ from pymodbus.client import AsyncModbusTcpClient, AsyncModbusSerialClient
 from pymodbus.exceptions import ModbusException
 
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.helpers.storage import Store
 from homeassistant.core import HomeAssistant
 from homeassistant.const import CONF_HOST, CONF_PORT
+from homeassistant.util import dt as dt_util
 
 from .const import DEVICE_MANUFACTURER, DOMAIN, DEFAULT_SCAN_INTERVAL
 # All register definitions now come from kronoterm.json via RegisterMap
@@ -24,6 +27,16 @@ from .const import DEVICE_MANUFACTURER, DOMAIN, DEFAULT_SCAN_INTERVAL
 from .register_map import RegisterMap
 from .modbus_reads import ModbusReadMixin
 from .modbus_writes import ModbusWriteMixin
+from .thermal_scaling import ThermalScaleSelector
+from .value_utils import (
+    combine_u16_words,
+    documented_to_modbus_address,
+    is_pool_setpoint_available,
+    is_pool_temperature_available,
+    KronotermTcpPacketNormalizer,
+    PERFORMANCE_FACTOR_NAMES,
+    normalize_performance_factor,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -56,10 +69,18 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
         self.unit_id = config_entry.data.get("unit_id", DEFAULT_UNIT_ID)
         self.model = config_entry.data.get("model", "unknown")
         self.system_type = "modbus"
+        self._thermal_scale_store = Store(hass, 1, f"{DOMAIN}.{config_entry.entry_id}.thermal_scale")
+        self._thermal_scale_selector = ThermalScaleSelector()
+        self._thermal_scale_loaded = False
+        self.thermal_scale_mode = config_entry.options.get("thermal_energy_multiplier", "auto")
 
         # Modbus client
-        self.client: Optional[AsyncModbusTcpClient] = None
+        self.client: AsyncModbusTcpClient | AsyncModbusSerialClient | None = None
         self._connected = False
+        self._tcp_packet_normalizer = KronotermTcpPacketNormalizer()
+        self.last_successful_update = None
+        self.last_update_duration_ms: float | None = None
+        self.last_update_error: str | None = None
 
         # Register map will be loaded after auto-detect
         self.register_map: Optional[RegisterMap] = None
@@ -99,9 +120,44 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
             hass,
             _LOGGER,
             name="kronoterm_modbus_coordinator",
-            update_method=self._async_update_data,
+            config_entry=config_entry,
             update_interval=interval,
         )
+
+    async def _async_update_data(self) -> Dict[str, Any]:
+        """Run a Modbus update while recording non-sensitive health metrics."""
+        started = time.monotonic()
+        try:
+            data = await self._async_read_data()
+        except Exception as err:
+            self.last_update_duration_ms = round(
+                (time.monotonic() - started) * 1000, 1
+            )
+            self.last_update_error = type(err).__name__
+            raise
+
+        self.last_update_duration_ms = round(
+            (time.monotonic() - started) * 1000, 1
+        )
+        self.last_successful_update = dt_util.now()
+        self.last_update_error = None
+        return data
+
+    async def async_apply_options(self) -> None:
+        """Apply changed options without reloading the entry."""
+        options = self.config_entry.options
+        seconds = options.get("scan_interval_seconds")
+        interval = (
+            timedelta(seconds=max(seconds, 5))
+            if seconds is not None
+            else self.update_interval
+        )
+        mode = options.get("thermal_energy_multiplier", "auto")
+        if interval == self.update_interval and mode == self.thermal_scale_mode:
+            return
+        self.update_interval = interval
+        self.thermal_scale_mode = mode
+        await self.async_request_refresh()
 
     async def async_initialize(self) -> None:
         """Initialize Modbus connection and fetch device info."""
@@ -113,7 +169,6 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
             )
             self.client = AsyncModbusSerialClient(
                 port=self.serial_port,
-                method="rtu",
                 baudrate=self.baudrate,
                 bytesize=self.bytesize,
                 parity=self.parity,
@@ -128,6 +183,7 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
                 host=self.host,
                 port=self.port,
                 timeout=self.timeout,
+                trace_packet=self._tcp_packet_normalizer,
             )
         
         # Try to connect
@@ -194,7 +250,11 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
 
             async def _read(address: int) -> Optional[int]:
                 try:
-                    result = await self.client.read_holding_registers(address - 1, count=1, device_id=self.unit_id)
+                    result = await self.client.read_holding_registers(
+                        documented_to_modbus_address(address),
+                        count=1,
+                        device_id=self.unit_id,
+                    )
                     if result.isError():
                         return None
                     return _to_signed(result.registers[0])
@@ -266,7 +326,11 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
         try:
             # Read firmware version (address 5056) - not in JSON, read directly
             try:
-                result = await self.client.read_holding_registers(5056 - 1, count=1, device_id=self.unit_id)
+                result = await self.client.read_holding_registers(
+                    documented_to_modbus_address(5056),
+                    count=1,
+                    device_id=self.unit_id,
+                )
                 firmware_raw = result.registers[0] if not result.isError() else None
                 firmware = f"{firmware_raw}" if firmware_raw else "unknown"
             except Exception:
@@ -308,7 +372,7 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
         }
         return model_map.get(self.model, "Heat Pump")
 
-    async def _async_update_data(self) -> Dict[str, Any]:
+    async def _async_read_data(self) -> Dict[str, Any]:
         """Fetch data from Modbus device."""
         _LOGGER.debug("Update data called, connected=%s", self._connected)
         
@@ -323,7 +387,6 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
                 raise UpdateFailed("Register map not loaded - cannot read registers")
             
             # Always use register_map (no fallback)
-            import time
             # Read both sensors AND control registers (switches need control register values)
             registers_to_read = self.register_map.get_sensors() + self.register_map.get_controls()
             _LOGGER.debug("Reading %d registers using batch reads", len(registers_to_read))
@@ -339,7 +402,7 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
             for batch_start, batch_count, batch_regs in batches:
                 try:
                     # Read the entire batch in one Modbus request
-                    modbus_address = batch_start - 1  # Apply -1 offset
+                    modbus_address = documented_to_modbus_address(batch_start)
                     result = await self.client.read_holding_registers(
                         modbus_address, count=batch_count, device_id=self.unit_id
                     )
@@ -371,17 +434,11 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
                                            reg_def.name_en, batch_start, high_addr, high_offset, high_value, 
                                            low_addr, low_offset, low_value)
                             
-                            # Convert to signed integers
-                            if high_value >= 32768:
-                                high_value = high_value - 65536
-                            if low_value >= 32768:
-                                low_value = low_value - 65536
+                            # Counters are unsigned 32-bit values split into
+                            # conventional high and low Modbus words.
+                            raw_value = combine_u16_words(high_value, low_value)
                             
-                            # For Kronoterm: the actual value is in the LOW register!
-                            # The naming in the manual is backwards - "high" register is actually low word
-                            raw_value = low_value
-                            
-                            _LOGGER.debug("32-bit %s: final raw_value=%d (using LOW register)", reg_def.name_en, raw_value)
+                            _LOGGER.debug("32-bit %s: combined raw_value=%d", reg_def.name_en, raw_value)
                         else:
                             addr = reg_def.address
                             offset = addr - batch_start
@@ -392,7 +449,7 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
                                 raw_value = raw_value - 65536
                             
                         # Check for error values
-                        if raw_value <= -500:
+                        if reg_def.type != "Value32" and raw_value <= -500:
                             continue
                         
                         register_values[reg_def.address] = (reg_def, raw_value)
@@ -407,6 +464,7 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
                 
                 # Process results
                 for reg_def, raw_value in register_values.values():
+                    precision = 2
                     # Process based on register type
                     if reg_def.type == "Enum":
                         value = raw_value
@@ -414,19 +472,20 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
                         value = raw_value
                     elif reg_def.type in ("Status", "Control"):
                         value = raw_value
+                    elif reg_def.name_en in PERFORMANCE_FACTOR_NAMES:
+                        value = normalize_performance_factor(raw_value)
+                        if value is None:
+                            continue
                     else:
                         # Scaled numeric value (Value or Value32)
                         if reg_def.scale and reg_def.scale != 1.0:
-                            value = round(raw_value * reg_def.scale, 2)
+                            value = round(raw_value * reg_def.scale, precision)
                         else:
                             value = raw_value
-                        # Ensure COP/SCOP scaling (defensive)
-                        if reg_def.name_en in ("cop_value", "scop_value") and (reg_def.scale in (None, 1.0)):
-                            value = round(raw_value * 0.01, 2)
                     
                     # Normalize floats to avoid precision noise
                     if isinstance(value, float):
-                        value = round(value, 2)
+                        value = round(value, precision)
 
                     # Store in data dict using register address as key
                     data[reg_def.address] = {
@@ -447,6 +506,8 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
                 _LOGGER.error("No data collected from Modbus - all register reads failed")
                 raise UpdateFailed("No data received from Modbus device")
             
+            await self._async_select_thermal_scale(data)
+
             # Update feature flags based on data
             self._update_feature_flags(data)
             
@@ -477,6 +538,64 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
         except Exception as err:
             _LOGGER.error("Unexpected error during Modbus update: %s", err)
             raise UpdateFailed(f"Update failed: {err}")
+
+    async def _async_select_thermal_scale(self, data: Dict[str, Any]) -> None:
+        """Select once before publishing a thermal total, then retain its scale."""
+        override = getattr(self, "thermal_scale_mode", "auto")
+        if override in ("0.1", "1.0"):
+            for info in data.values():
+                if info["name"] == "heating_energy_heating_dhw":
+                    info["value"] = round(info["raw"] * float(override), 2)
+            return
+        selector = self._thermal_scale_selector
+        endpoint = [self.transport, self.host, self.port, self.serial_port, self.unit_id]
+        if not self._thermal_scale_loaded:
+            saved = await self._thermal_scale_store.async_load()
+            if isinstance(saved, dict) and saved.get("endpoint") == endpoint:
+                selector = self._thermal_scale_selector = ThermalScaleSelector(saved.get("scale"))
+            self._thermal_scale_loaded = True
+
+        by_name = {info["name"]: info for info in data.values()}
+        thermal = by_name.get("heating_energy_heating_dhw")
+        if thermal is None:
+            # A failed thermal read breaks the run of matching samples.
+            selector.observe(None, None, None)
+            return
+        electrical = by_name.get("electrical_energy_heating_dhw", {})
+        scop = by_name.get("scop_value", {})
+        previous = selector.selected
+        selected = selector.observe(electrical.get("value"), thermal.get("raw"), scop.get("value"))
+        if selected is not None and previous is None:
+            try:
+                await self._thermal_scale_store.async_save({"scale": selected, "endpoint": endpoint})
+            except Exception:
+                # Do not expose a choice that would be lost on restart.
+                selector.selected = None
+                raise
+            _LOGGER.info("Selected thermal energy multiplier %s using lifetime SCOP", selected)
+        if selected is None:
+            # Avoid first publishing the wrong lifetime total and then jumping
+            # tenfold when enough samples arrive. Other registers remain usable.
+            for address in [address for address, info in data.items() if info is thermal]:
+                del data[address]
+            return
+        thermal["value"] = round(thermal["raw"] * selected, 2)
+
+    @property
+    def thermal_scale_diagnostics(self) -> Dict[str, Any]:
+        """Expose the decision without exposing connection details."""
+        mode = self.thermal_scale_mode
+        selector = self._thermal_scale_selector
+        manual = mode in ("0.1", "1.0")
+        return {
+            "mode": "manual" if manual else "auto",
+            "status": "selected" if manual or selector.selected is not None else "pending",
+            "multiplier": float(mode) if manual else selector.selected,
+            "candidate": None if manual else selector.candidate,
+            "matching_samples": 0 if manual else selector.samples if selector.candidate is not None else 0,
+            "required_samples": 3,
+            "relative_tolerance": 0.05,
+        }
 
     def _group_registers_into_batches(self, registers, max_gap=5, max_batch=100):
         """Group registers into consecutive batches for efficient Modbus reading.
@@ -578,7 +697,7 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
         """
         try:
             # Compensate for addressing mode difference (manual is 1-based, pymodbus is 0-based)
-            modbus_address = address - 1
+            modbus_address = documented_to_modbus_address(address)
             result = await self.client.read_holding_registers(
                 modbus_address, count=1, device_id=self.unit_id
             )
@@ -614,7 +733,7 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
         
         try:
             # Compensate for addressing mode difference (manual is 1-based, pymodbus is 0-based)
-            modbus_address = address - 1
+            modbus_address = documented_to_modbus_address(address)
             
             # Convert signed to unsigned 16-bit if negative
             if value < 0:
@@ -661,15 +780,35 @@ class ModbusCoordinator(ModbusReadMixin, ModbusWriteMixin, DataUpdateCoordinator
         # Check if Reservoir is installed (has valid setpoint reading)
         reservoir_setpoint = data.get(2034, {}).get("value")
         self.reservoir_installed = reservoir_setpoint is not None and reservoir_setpoint > 0
-        
+
+        # Check if Pool is installed (has valid setpoint/temperature reading)
+        pool_setpoint = data.get(2080, {}).get("value")
+        pool_temp = data.get(2109, {}).get("value")
+        pool_enable = data.get(2020, {}).get("value")
+        pool_operation_mode = data.get(2081, {}).get("value")
+        self.pool_installed = (
+            is_pool_setpoint_available(pool_setpoint)
+            or is_pool_temperature_available(pool_temp)
+            or self._is_enabled_control(pool_enable)
+            or self._is_enabled_control(pool_operation_mode)
+        )
+
         # Debug logging
-        _LOGGER.debug("Feature flags: loop2=%s, loop3=%s, loop4=%s, reservoir=%s (temps: %s, %s, %s, setpoint: %s)", 
-                       self.loop2_installed, self.loop3_installed, self.loop4_installed, self.reservoir_installed,
+        _LOGGER.debug("Feature flags: loop2=%s, loop3=%s, loop4=%s, reservoir=%s, pool=%s (temps: %s, %s, %s, setpoint: %s)",
+                       self.loop2_installed, self.loop3_installed, self.loop4_installed, self.reservoir_installed, self.pool_installed,
                        loop2_temp, loop3_temp, loop4_temp, reservoir_setpoint)
         
         # Check if additional source is installed
         add_source = data.get(2002, {}).get("raw", 0)
         self.additional_source_installed = bool(add_source)
+
+    @staticmethod
+    def _is_enabled_control(value: object) -> bool:
+        """Return True when a numeric control register is explicitly enabled."""
+        try:
+            return int(float(value)) > 0
+        except (TypeError, ValueError):
+            return False
 
     async def async_shutdown(self) -> None:
         """Close Modbus connection."""

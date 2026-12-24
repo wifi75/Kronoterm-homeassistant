@@ -16,20 +16,76 @@
           "password": "Password"
         }
       },
-      "modbus": {
+      "modbus_transport": {
+        "title": "Trasporto Modbus",
+        "description": "Scegli come Home Assistant si collega alla pompa di calore",
+        "data": {
+          "transport": "Trasporto"
+        }
+      },
+      "modbus_tcp": {
         "title": "Configurazione Modbus TCP",
         "description": "Configura la connessione Modbus TCP locale alla tua pompa di calore",
         "data": {
           "host": "Indirizzo IP",
           "port": "Porta",
           "unit_id": "Modbus Unit ID",
-          "model": "Modello Pompa di Calore"
+          "timeout": "Timeout"
         },
         "data_description": {
           "host": "Indirizzo IP della tua pompa di calore Kronoterm sulla rete locale",
           "port": "Porta Modbus TCP (predefinito: 502)",
           "unit_id": "Indirizzo slave Modbus (predefinito: 20)",
-          "model": "Seleziona il modello della tua pompa di calore per un calcolo energetico accurato"
+          "timeout": "Tempo massimo di connessione in secondi"
+        }
+      },
+      "modbus_rtu": {
+        "title": "Configurazione Modbus RTU",
+        "description": "Configura la connessione Modbus RTU locale alla tua pompa di calore",
+        "data": {
+          "serial_port": "Porta seriale",
+          "baudrate": "Velocità (baud)",
+          "bytesize": "Bit di dati",
+          "parity": "Parità",
+          "stopbits": "Bit di stop",
+          "timeout": "Timeout",
+          "unit_id": "Modbus Unit ID"
+        }
+      },
+      "reconfigure_modbus_transport": {
+        "title": "Trasporto Modbus",
+        "description": "Scegli come Home Assistant si collega alla pompa di calore",
+        "data": {
+          "transport": "Trasporto"
+        }
+      },
+      "reconfigure_modbus_tcp": {
+        "title": "Configurazione Modbus TCP",
+        "description": "Configura la connessione Modbus TCP locale alla tua pompa di calore",
+        "data": {
+          "host": "Indirizzo IP",
+          "port": "Porta",
+          "unit_id": "Modbus Unit ID",
+          "timeout": "Timeout"
+        },
+        "data_description": {
+          "host": "Indirizzo IP della tua pompa di calore Kronoterm sulla rete locale",
+          "port": "Porta Modbus TCP (predefinito: 502)",
+          "unit_id": "Indirizzo slave Modbus (predefinito: 20)",
+          "timeout": "Tempo massimo di connessione in secondi"
+        }
+      },
+      "reconfigure_modbus_rtu": {
+        "title": "Configurazione Modbus RTU",
+        "description": "Configura la connessione Modbus RTU locale alla tua pompa di calore",
+        "data": {
+          "serial_port": "Porta seriale",
+          "baudrate": "Velocità (baud)",
+          "bytesize": "Bit di dati",
+          "parity": "Parità",
+          "stopbits": "Bit di stop",
+          "timeout": "Timeout",
+          "unit_id": "Modbus Unit ID"
         }
       }
     },
@@ -52,7 +108,12 @@
         "data": {
           "username": "Nome Utente",
           "password": "Password",
-          "scan_interval": "Intervallo di Scansione (minuti)"
+          "scan_interval": "Intervallo di Scansione (minuti)",
+          "scan_interval_seconds": "Intervallo di Scansione (secondi)",
+          "thermal_energy_multiplier": "Moltiplicatore energia termica"
+        },
+        "data_description": {
+          "thermal_energy_multiplier": "auto rileva il fattore tramite SCOP; in alternativa scegli 0.1 o 1.0. La modifica può influire sulle statistiche energetiche."
         }
       }
     },
@@ -334,7 +395,9 @@
         "state": {
           "no_error": "Nessun Errore",
           "warning": "Avviso",
-          "error": "Errore"
+          "error": "Errore",
+          "alarm": "Allarme",
+          "notice": "Notifica"
         }
       },
       "operation_regime": {
@@ -781,6 +844,26 @@
       },
       "loop_4_thermostat_model": {
         "name": "Circuito 4 · Modello termostato"
+      },
+      "diagnostic_connection_status": {
+        "name": "Connessione · Stato",
+        "state": {
+          "initializing": "Avvio in corso",
+          "connected": "Connessa",
+          "error": "Errore"
+        }
+      },
+      "diagnostic_transport": {
+        "name": "Connessione · Trasporto"
+      },
+      "diagnostic_profile": {
+        "name": "Connessione · Profilo registri"
+      },
+      "diagnostic_last_successful_update": {
+        "name": "Connessione · Ultimo aggiornamento riuscito"
+      },
+      "diagnostic_response_time": {
+        "name": "Connessione · Tempo di risposta"
       }
     },
     "switch": {
@@ -923,6 +1006,9 @@
       },
       "reservoir_temperature": {
         "name": "Puffer · Termostato"
+      },
+      "pool_temperature": {
+        "name": "Piscina · Termostato"
       }
     },
     "button": {

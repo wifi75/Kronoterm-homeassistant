@@ -20,20 +20,40 @@
           "cloud_type": "Select Heat Pump Type"
         }
       },
-      "modbus": {
+      "modbus_transport": {
+        "title": "Modbus Transport",
+        "description": "Choose how Home Assistant connects to your heat pump",
+        "data": {
+          "transport": "Transport"
+        }
+      },
+      "modbus_tcp": {
         "title": "Modbus TCP Configuration",
         "description": "Configure local Modbus TCP connection to your heat pump",
         "data": {
           "host": "IP Address",
           "port": "Port",
           "unit_id": "Modbus Unit ID",
-          "model": "Heat Pump Model"
+          "timeout": "Timeout"
         },
         "data_description": {
           "host": "IP address of your Kronoterm heat pump on local network",
           "port": "Modbus TCP port (default: 502)",
           "unit_id": "Modbus slave address (default: 20)",
-          "model": "Select your heat pump model for accurate energy calculation"
+          "timeout": "Connection timeout in seconds"
+        }
+      },
+      "modbus_rtu": {
+        "title": "Modbus RTU Configuration",
+        "description": "Configure a local Modbus RTU connection to your heat pump",
+        "data": {
+          "serial_port": "Serial Port",
+          "baudrate": "Baud Rate",
+          "bytesize": "Data Bits",
+          "parity": "Parity",
+          "stopbits": "Stop Bits",
+          "timeout": "Timeout",
+          "unit_id": "Modbus Unit ID"
         }
       },
       "reconfigure_connection_type": {
@@ -55,20 +75,40 @@
           "cloud_type": "Select Heat Pump Type"
         }
       },
-      "reconfigure_modbus": {
+      "reconfigure_modbus_transport": {
+        "title": "Modbus Transport",
+        "description": "Choose how Home Assistant connects to your heat pump",
+        "data": {
+          "transport": "Transport"
+        }
+      },
+      "reconfigure_modbus_tcp": {
         "title": "Modbus TCP Configuration",
         "description": "Configure local Modbus connection (entities will be preserved)",
         "data": {
           "host": "IP Address",
           "port": "Port",
           "unit_id": "Modbus Unit ID",
-          "model": "Heat Pump Model"
+          "timeout": "Timeout"
         },
         "data_description": {
           "host": "IP address of your Kronoterm heat pump on local network",
           "port": "Modbus TCP port (default: 502)",
           "unit_id": "Modbus slave address (default: 20)",
-          "model": "Select your heat pump model for accurate energy calculation"
+          "timeout": "Connection timeout in seconds"
+        }
+      },
+      "reconfigure_modbus_rtu": {
+        "title": "Modbus RTU Configuration",
+        "description": "Configure a local Modbus RTU connection to your heat pump",
+        "data": {
+          "serial_port": "Serial Port",
+          "baudrate": "Baud Rate",
+          "bytesize": "Data Bits",
+          "parity": "Parity",
+          "stopbits": "Stop Bits",
+          "timeout": "Timeout",
+          "unit_id": "Modbus Unit ID"
         }
       }
     },
@@ -91,7 +131,12 @@
         "data": {
           "username": "Username",
           "password": "Password",
-          "scan_interval": "Scan Interval (minutes)"
+          "scan_interval": "Scan Interval (minutes)",
+          "scan_interval_seconds": "Scan Interval (seconds)",
+          "thermal_energy_multiplier": "Thermal energy multiplier"
+        },
+        "data_description": {
+          "thermal_energy_multiplier": "Choose auto to detect it using SCOP, or force 0.1 or 1.0. Changing it can affect recorded energy statistics."
         }
       }
     },
