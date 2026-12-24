@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-24 — v1.24.11
+
+### Added
+- While the cloud refuses its main page, the integration also reads the "Ore di funzionamento" page (`TopPage=3`, `Subpage=5`), once per poll, and fills: compressor hours (heating and hot water), additional source hours, and the start counters of the compressor (heating, cooling, hot water). Nothing extra is requested while the main page works.
+- The start counters of this page are totals, like the real ones (the entity names say "24 h" but their history shows totals: 750 to 754 in five days).
+- Defrost starts are not filled: the entity is a daily count while the page gives a total.
+
 ## 2026-12-24 — v1.24.10
 
 ### Fixed

@@ -64,6 +64,8 @@ API_QUERIES_GET = {
     "consumption": {"TopPage": "4", "Subpage": "4", "Action": "4"},
     "main_settings": {"TopPage": "3", "Subpage": "11"},
     "system_data": {"TopPage": "1", "Subpage": "2"},
+    # Read only when 'main' is missing (see regs.synthetic_main)
+    "operating_hours": {"TopPage": "3", "Subpage": "5"},
 }
 
 # Queries for SETting data (sending commands, POST)

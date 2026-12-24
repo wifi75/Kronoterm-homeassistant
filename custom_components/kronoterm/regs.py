@@ -36,6 +36,19 @@ _STATUS_FLAGS = {
     2065: "circle_3_circ_pump",
     2075: "circle_4_circ_pump",
 }
+# Registers from the 'operating_hours' page, in hours like the real ones, plus the
+# start counters. Heating and hot water starts are totals (history of the real
+# installation: 750..754 and 1147..1152, +1 a day), like the page: confirmed. The
+# defrost entity (2158) is a daily count that resets, while defrostNo is a total:
+# not mapped.
+_OPERATING_HOURS = {
+    2090: "compressorHeating",
+    2091: "compressorBoiler",
+    2095: "additionalSource1",
+    2155: "heatingOnNo",
+    2156: "coolingOnNo",
+    2157: "tapWaterOnNo",
+}
 # Values of register 2001 in the manufacturer's list (kronoterm.json)
 _WORKING_FUNCTIONS = (0, 1, 2, 3, 4, 5, 7)
 
@@ -82,6 +95,12 @@ def _flag(raw: Any) -> Optional[int]:
     return int(value) if value in (0, 1) else None
 
 
+def _hours(raw: Any) -> Optional[float]:
+    """Return a number of hours, or None if missing or negative."""
+    value = _number(raw)
+    return value if value is not None and value >= 0 else None
+
+
 def _working_function(raw: Any) -> Optional[int]:
     """Return a known value of register 2001, or None."""
     value = _number(raw)
@@ -107,18 +126,22 @@ def measured_pressure(data: Any) -> Optional[float]:
     return value if value is not None and value >= 0 else None
 
 
-def synthetic_main(system_data: Any) -> Optional[Dict[str, Any]]:
-    """Build a reduced 'main' page from 'system_data', when 'main' is missing.
+def synthetic_main(
+    system_data: Any, operating_hours: Any = None
+) -> Optional[Dict[str, Any]]:
+    """Build a reduced 'main' page from other pages, when 'main' is missing.
 
     It contains only the registers that can be deduced, with the values of the
     real page (temperatures already in °C). The others are left out, so their
     entities stay unavailable. None if nothing can be deduced.
     """
-    if not isinstance(system_data, dict):
-        return None
-    status = system_data.get("TemperaturesAndConfig")
-    if not isinstance(status, dict):
-        status = {}
+
+    def block(page: Any, name: str) -> Dict[str, Any]:
+        content = page.get(name) if isinstance(page, dict) else None
+        return content if isinstance(content, dict) else {}
+
+    status = block(system_data, "TemperaturesAndConfig")
+    hours = block(operating_hours, "OperatingHours")
     regs = [
         {"address": address, "value": value}
         for page, fields, convert in (
@@ -126,6 +149,7 @@ def synthetic_main(system_data: Any) -> Optional[Dict[str, Any]]:
             (status, _STATUS_TEMPERATURES, _temperature),
             (status, _STATUS_FLAGS, _flag),
             (_current_function_data(system_data), _FUNCTION_TEMPERATURES, _temperature),
+            (hours, _OPERATING_HOURS, _hours),
         )
         for address, field in fields.items()
         if (value := convert(page.get(field))) is not None

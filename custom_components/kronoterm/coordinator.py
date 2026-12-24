@@ -532,7 +532,7 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
         The last valid data is kept for a few polls (MAX_STALE_POLLS). The
         failures are logged together by _finish_poll.
         """
-        important = key in ("main", "shortcuts", "consumption")
+        important = key in ("main", "shortcuts", "consumption", "operating_hours")
         required = self._required_fields.get(key)
         denied = is_access_denied(result)
         if isinstance(result, dict) and (
@@ -617,7 +617,11 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
 class KronotermMainCoordinator(KronotermBaseCoordinator):
     """Coordinator for standard Heat Pumps (Main Cloud)."""
 
-    _required_fields = {"main": "ModbusReg", "consumption": "trend_consumption"}
+    _required_fields = {
+        "main": "ModbusReg",
+        "consumption": "trend_consumption",
+        "operating_hours": "OperatingHours",
+    }
 
     def __init__(self, hass, session, config_entry):
         super().__init__(
@@ -871,8 +875,12 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
                 consumption = err
             data["consumption"] = self._keep_last_good("consumption", consumption)
             if data["main"] is None:
-                # Fallback: a page already read above has part of the values.
-                data["main"] = synthetic_main(data["system_data"])
+                # Fallback: a page already read above has part of the values, the
+                # operating hours need one more request.
+                hours = await self._poll_pages("operating_hours")
+                data["main"] = synthetic_main(
+                    data["system_data"], hours["operating_hours"]
+                )
             self._finish_poll(data)
 
             if self.data and "info" in self.data:

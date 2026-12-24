@@ -55,6 +55,7 @@ def test_no_unsafe_access_to_the_main_page():
 FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 INFO = json.loads((FIXTURES / "info_base.json").read_text("utf-8"))
 SYSTEM = json.loads((FIXTURES / "system_data.json").read_text("utf-8"))
+HOURS = json.loads((FIXTURES / "operating_hours.json").read_text("utf-8"))
 STATUS_REGS = {
     2001: 0,
     2103: 4.5,
@@ -127,3 +128,23 @@ def test_real_low_temperatures_and_flags():
 )
 def test_no_synthetic_page_without_data(info):
     assert R.synthetic_main(info) is None
+
+
+def test_operating_hours():
+    # ore e avviamenti totali (755 e 1153 sono totali, +1 al giorno; sbrinamento escluso)
+    hours = {2090: 4469, 2091: 1038, 2095: 10, 2155: 755, 2156: 0, 2157: 1153}
+    page = R.synthetic_main(SYSTEM, HOURS)
+    regs = {reg["address"]: reg["value"] for reg in page["ModbusReg"]}
+    assert regs == {**_registers(SYSTEM), **hours}
+    # Anche da sole, se manca system_data
+    page = R.synthetic_main(None, HOURS)
+    assert {reg["address"]: reg["value"] for reg in page["ModbusReg"]} == hours
+
+
+@pytest.mark.parametrize(
+    "page",
+    [None, [], {}, {"OperatingHours": None}, {"OperatingHours": {"compressorHeating": -1}}],
+)
+def test_missing_operating_hours_are_left_out(page):
+    assert R.synthetic_main(SYSTEM, page) == R.synthetic_main(SYSTEM)
+    assert R.synthetic_main(None, page) is None
