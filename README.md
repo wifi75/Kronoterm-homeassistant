@@ -31,13 +31,34 @@ A maintained fork by **Tiziano Cassone** ([@wifi75](https://github.com/wifi75)) 
 
 ### 📊 Comprehensive Monitoring
 - **100+ Sensors**: Temperatures, pressures, energy consumption, operational hours
-- **Binary Sensors**: Status indicators for pumps, compressor, heating/cooling modes
+- **Binary Sensors**: Status indicators for pumps, compressor, heat sources, defrost, antifreeze and more
 - **Switches**: Control system operation, reserve source, additional source with **instant UI feedback**
 - **Number Entities**: Adjust temperature offsets and setpoints
 - **Select Entities**: Change operation modes and working functions
 
+**Read from the cloud pages** (Cloud API, heating systems). An entity is created only if your installation has the circuit and the cloud publishes the field for your account:
+
+| Group | Entities |
+|---|---|
+| Temperatures | outdoor, flow and return, compressor inlet and outlet, circuits 1-4 (measured, inlet, thermostat), hot water, pool, tank |
+| Circuits, hot water, tank | calculated setpoint, level in use (off / normal / eco / comfort), operation mode, Comfort and Eco offsets |
+| Heating curve | supply temperature at the first (-15 °C) and second (+15 °C) point for circuits and tank; adaptive curve active for the circuits |
+| Compressor | running, compressor hours and starts, electrical power, inverter frequency (Hz) \* |
+| Status | working function, error reported by the cloud, winter mode, holiday mode and days, passive cooling, antifreeze program, PV signal, screed drying, system filling, web module connected |
+| Heat sources | additional source, both additional sources, reserve source, alternative source, electric heater |
+| Advanced settings | thermal disinfection (temperature, period in days, start time in minutes from midnight), system pressure setting |
+| Device information | heat pump model, firmware, bootloader, controller version, thermostat model, firmware and KT thermostat active |
+| Operating hours \* | cooling, main pump, hot water pump, additional source 2, alternative source, heat source, passive, total defrost starts |
+| Last alarm \* | description of the most recent alarm, which may no longer be active; attributes `number`, `date`, `status` (raw cloud code) and `count_total` |
+
+\* Inverter frequency, these operating hours and the last alarm come from pages that are read only while the cloud refuses its main page: see [Cloud access denied](#cloud-access-denied-since-23122026).
+
+**System pressure** is the measured value. The cloud publishes it only from time to time, so the last one is kept for up to 6 hours. The value in register 2325 is the pressure *setting*, a different thing, and is never shown as the measure in Cloud mode.
+
+**Compressor starts** (heating, cooling, hot water) are totals since commissioning on the installation where they were checked, even if the entity name says "24 h".
+
 ### ⚡ Performance & Features
-- **Fast Polling**: Configurable update interval (5-600 seconds)
+- **Fast Polling**: Configurable update interval (5-600 seconds with Modbus, at least 30 seconds with the Cloud API)
 - **Optimistic Updates**: Switches update instantly when toggled (Modbus mode)
 - **Weekly schedules (Cloud)**: read and edit the floor heating and hot water schedules, with ready-made dashboard cards
 - **Automatic Controller Detection**: TT3000/TT4000 detected and mapped automatically
@@ -132,7 +153,7 @@ What the modes mean: **AUTO** follows the schedules (and applies the Comfort/ECO
 
 ### System card and shortcuts card (like the portal "Controllo del sistema" and "Scorciatoie")
 
-**System overview** - what the pump is doing (with an animated icon: the tap with a falling drop for hot water, the floor with rising heat for heating), flow/return temperature and pressure, and one tile per circuit (tank, floor heating, hot water) with mode, level in use, measured and calculated temperature. Tiles appear only for circuits found; `show_reservoir: false` hides the tank.
+**System overview** - what the pump is doing (with an animated icon: the tap with a falling drop for hot water, the floor with rising heat for heating), flow/return temperature and pressure, and one tile per circuit (tank, floor heating, hot water) with mode, level in use, measured and calculated temperature. A tank without its own sensor shows the calculated temperature, marked `calc.`. Tiles appear only for circuits found; `show_reservoir: false` hides the tank.
 
 ![System card](docs/images/system.png)
 
@@ -148,7 +169,9 @@ type: custom:kronoterm-system-card
 type: custom:kronoterm-shortcuts-card
 ```
 
-**Compressor** - load, instant consumption, heat output and COP, with compressor temperatures, operating hours and starts. With the Cloud connection the consumption is an estimate (heat output / COP), not a meter reading.
+**Compressor** - load, instant consumption, heat output and COP, with compressor temperatures, inverter frequency (when available), operating hours and heating starts. With the Cloud connection the consumption is an estimate (heat output / COP); while the cloud refuses its main page it is the inverter power taken from the portal trends.
+
+If the cloud does not publish a value, its tile stays in place and shows **N/A**: the value comes back by itself when the cloud publishes it again. Without the load, the running / stopped state comes from the *Compressor Running* sensor.
 
 ![Compressor card](docs/images/compressor.png)
 
@@ -184,6 +207,50 @@ data:
 
 With more than one Cloud account add `config_entry:` with the entry id.
 
+## Cloud access denied (since 23/12/2026)
+
+This section is about the **Cloud API** for heating systems. Modbus is not affected.
+
+**What happened.** The integration used to read most values from one page of the Kronoterm cloud (`TopPage=5`, `Subpage=3`). It is a hidden page: it is not in the portal menu. Since the evening of 23/12/2026 the cloud answers `Access denied!` to that page for some accounts, with both login modes. The password is correct and logging in again does not help. The reason is not known, and only Kronoterm can reopen the page.
+
+**What the integration does.** The last valid data is kept for 3 updates, then the values are rebuilt from the pages that the portal does show. Values are filled in only when their meaning, unit and scale are certain. The main page is still tried at every update, and its data takes over again as soon as it answers.
+
+### What is rebuilt
+
+| Values | Registers | Cloud page |
+|---|---|---|
+| Working function, outdoor temperature, defrost, alternative source, circulation of circuits 1-4 | 2001, 2103, 2011, 2004, 2045 / 2055 / 2065 / 2075 | System control (`1/2`) |
+| Flow and return temperature, compressor inlet and outlet temperature | 2104, 2101, 2105, 2106 | System control (`1/2`) |
+| Operation mode, Comfort and Eco offsets | circuits: 2042 / 2052 / 2062 / 2072, 2047-2048, 2057-2058, 2067-2068, 2077-2078; hot water: 2026, 2030-2031 | Circuits and hot water (`1/5`-`1/9`) |
+| Thermostat temperature of circuits 1-4 | 2160-2163 | Circuits (`1/5`-`1/8`) |
+| Compressor hours (heating, hot water), additional source 1 hours, compressor starts | 2090, 2091, 2095, 2155-2157 | Operating hours (`3/5`) |
+| Electrical power (inverter), used only if at most 10 minutes old | 2129 | Trends (`4/1`), series V29 |
+| Additional source and reserve source active | 2002 (bit 0), 2003 | Trends (`4/1`), on/off series D70 and D8 |
+
+These do not depend on the main page and work in both cases: system pressure, setpoints, level in use, heat source and status flags, device information, advanced settings (`1/1`, `1/2`, `1/4`-`1/9`, `3/11`), the switches (Shortcuts, `1/3`), daily energy (`4/4`) and the weekly schedules.
+
+Extra load on the cloud, only while the page is refused: two requests per update (operating hours and trends) and one every 30 minutes (alarms, `1/11`).
+
+### What stays unavailable
+
+| Values | Why |
+|---|---|
+| Compressor load (%) | not found in any portal page; the closest value is the inverter frequency in Hz |
+| COP and SCOP | not found in any portal page |
+| Heat output | not found in any portal page |
+| Total electrical and thermal energy | the portal only has theoretical daily consumption, which is an estimate |
+| Error / warning | the portal has an error flag (available as its own entity) but does not tell a warning from an error |
+| Operation regime (heating / cooling / off) | the portal codes do not match those of the register with certainty |
+| Defrost starts (24 h) | the portal gives a total, available as its own entity |
+| Main pump, circulation pump, hot water pump, alternative source pump | no portal field matches these pumps with certainty |
+| Comfort and Eco offsets of the heat pump (and of the pool, if installed) | not in the pages that are read |
+| Alternative source temperature (if installed) | the scale of the value is not confirmed |
+
+These entities are not removed: **the values come back by themselves if Kronoterm reopens the page**, with no update needed. If Home Assistant was started while the page was refused, some entities (pumps, heat pump offsets) could not be created: reload the integration once the page is back (*Settings → Devices & services → Kronoterm → ⋮ → Reload*).
+
+The opposite holds for the inverter frequency, the additional operating hours and the last alarm: they are created if the page is refused when the integration starts, and become unavailable when it works again.
+
+If you need the missing values now, use [Modbus](#modbus-setup): it reads them directly from the heat pump, as far as your controller supports them.
 
 ## Compatibility
 
@@ -219,7 +286,7 @@ With more than one Cloud account add `config_entry:` with the entry id.
 
 1. Select **Cloud API** as connection type
 2. Enter your Kronoterm mobile app username and password
-3. Configure update interval (default: 60 seconds)
+3. Configure update interval (default: 5 minutes, at least 30 seconds)
 
 ### Modbus Setup
 
@@ -288,11 +355,11 @@ ls /dev/tty* | grep -E "USB|AMA"
 | Feature | Cloud API | Modbus TCP | Modbus RTU |
 |---------|-----------|------------|------------|
 | **Connection** | Internet required | Local network (adapter) | Direct serial (RS485) |
-| **Speed** | ~60s refresh | 5-600s configurable | 5-600s configurable |
+| **Speed** | 5 min by default, at least 30s | 5-600s configurable | 5-600s configurable |
 | **Reliability** | Depends on cloud | Direct connection | Direct connection |
 | **Hardware** | None | RS485-to-Ethernet | USB/GPIO RS485 adapter |
 | **Climate Entities** | Limited | Full support (4 entities) | Full support (4 entities) |
-| **Sensors** | ~80 entities | ~120 entities | ~120 entities |
+| **Sensors** | ~80 entities, depending on what the cloud publishes | ~120 entities | ~120 entities |
 | **Offline Operation** | ❌ No | ✅ Yes | ✅ Yes |
 
 ## Advanced Features
@@ -313,8 +380,11 @@ When toggling switches in Modbus mode, the UI updates **instantly** without wait
 
 ### Cloud Connection Resilience
 Automatic retry logic handles transient connection issues:
-- 3 retry attempts with exponential backoff (1.5s, 3s)
-- Graceful handling of temporary network failures
+- Login: up to 3 attempts (after 1.5s and 3s, or after 5s and 15s if the cloud dropped the connection)
+- At most 2 requests at the same time, so as not to overload the cloud
+- A page that fails keeps its last valid data for 3 updates
+- New logins at least 2 minutes apart, up to 30 minutes while the failures last
+- 15 minute pause if the cloud cannot be reached at login during setup
 - Seamless fallback between authentication methods
 
 ### Reconfigure Flow
@@ -350,7 +420,43 @@ Modbus mode supports direct register writes:
 ### Cloud API Issues
 - Verify credentials match Kronoterm mobile app
 - Check internet connection
-- Some sensors may show as unavailable (normal)
+- Some sensors may show as unavailable: see [Cloud access denied](#cloud-access-denied-since-23122026)
+
+### "Server disconnected" in the log
+The cloud closed the connection without answering. It tends to do so when it receives many requests or logins close together.
+- The integration stops asking for that update, keeps the last valid data for 3 updates and logs in again only after a pause.
+- If it happens at login while the integration starts, **no call is made for 15 minutes**, then it tries once more. The log says `Kronoterm cloud not reachable, next attempt in … s`. Wait: restarting Home Assistant clears the pause and sends new logins, which can make the block last longer.
+- Avoid short update intervals and other tools that use the same account at the same time. The default of 5 minutes is a good choice.
+- Cloud requests are sent with a browser-like `User-Agent` (`Mozilla/5.0`) since v1.24.10. It is a precaution: it is not proven that the previous one caused the disconnections. There is nothing to configure.
+
+### Reading the log
+*Settings → System → Logs*, search `kronoterm`.
+
+| Message | Meaning |
+|---|---|
+| `The Kronoterm cloud denies access to page 'main'` | The main page is refused. Repeated at most every 6 hours |
+| `Kronoterm page 'main' is available again` | The page works again |
+| `Kronoterm pages not available, last valid data kept…` | Some pages failed in this update; the reason follows |
+| `Kronoterm cloud not reachable, next attempt in … s` | Pause after the login could not reach the cloud |
+| `Kronoterm alarms page not available` | Only the alarms failed; next attempt after 30 minutes |
+| `Invalid Kronoterm cloud credentials` | Wrong username or password |
+
+For more detail, add this to `configuration.yaml` and restart. Remove personal data before sharing the log.
+
+```yaml
+logger:
+  logs:
+    custom_components.kronoterm: debug
+```
+
+### Card Not Updated
+After an update the browser may keep the old card:
+1. **Restart Home Assistant**: reloading the integration is not enough.
+2. Reload the page with **Ctrl+F5** (**Cmd+Shift+R** on a Mac).
+3. Still the old one? Clear the site data of your Home Assistant address in the browser settings, then log in again.
+4. In the Home Assistant mobile app, reset the frontend cache from the app settings (Companion app, debugging / troubleshooting section), then close and reopen the app.
+
+To check which version is loaded, open `http://<your-home-assistant>:8123/kronoterm_static/kronoterm-schedule-card.js` and look for `CARD_VERSION` near the top: it must match the version of the integration.
 
 ### Modbus Connection Failed
 - Verify IP address is correct
@@ -359,8 +465,10 @@ Modbus mode supports direct register writes:
 - Try pinging the heat pump IP
 
 ### Entities Unavailable
-- **Cloud API**: Some registers not available via cloud (expected)
-- **Cloud API, "Access denied" in the log**: since 23/12/2026 the Kronoterm cloud refuses the hidden main page (`TopPage=5`, `Subpage=3`, not in the portal menu) for some accounts. The integration then builds what it can from the pages the portal does show (system control, operating hours, circuits, hot water, shortcuts, trends, alarms). Not published by any portal page, so unavailable while the page is refused: compressor load, COP/SCOP, heat output, total energies, error/warning, operation regime, defrost starts, main/circulation pumps, heat pump offsets. They come back by themselves if Kronoterm reopens the page.
+- **Cloud API**: some registers are not available via cloud (expected)
+- **Cloud API, "Access denied" in the log**: the cloud refuses its main page. See [Cloud access denied](#cloud-access-denied-since-23122026) for what still works, what does not and why
+- **Cloud API, switch "unknown"** (for example anti-legionella or hot water circulation): the cloud does not publish that field for your account, so the real state is not known
+- **Circuits that are not installed**: their temperatures are unavailable because the cloud reports about -60 °C for a missing sensor
 - **Modbus**: Check network connection and unit ID
 - Use reconfigure flow to refresh
 

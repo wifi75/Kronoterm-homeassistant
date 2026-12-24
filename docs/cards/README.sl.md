@@ -112,7 +112,7 @@ circuit: dhw
 ## 4. Sistemska kartica (kot *Controllo del sistema* na portalu)
 
 - **Pas na vrhu:** kaj trenutno dela črpalka, z animirano ikono: pipa s **padajočo kapljico** za toplo vodo, tla z dvigajočo se toploto za ogrevanje. Poleg tega temperatura dvižnega in povratnega voda (senzorja Cloud `hp_outlet_temperature` / `hp_inlet_temperature`) ter tlak sistema.
-- **Ploščice** (zalogovnik, talno ogrevanje, topla voda): način, stopnja v uporabi, obtočna črpalka (se vrti, ko deluje), izmerjena in izračunana temperatura. Talno ogrevanje kaže tudi temperaturo dvižnega voda kroga. Zalogovnik kaže *N/A*, če nima izmerjene temperature, kot portal.
+- **Ploščice** (zalogovnik, talno ogrevanje, topla voda): način, stopnja v uporabi, obtočna črpalka (se vrti, ko deluje), izmerjena in izračunana temperatura. Talno ogrevanje kaže tudi temperaturo dvižnega voda kroga. Zalogovnik kaže izmerjeno temperaturo, če ima tipalo; sicer kaže izračunano z oznako `calc.`, *N/A* pa samo, če manjkata obe.
 
 ![Sistemska kartica](../images/system.png)
 
@@ -155,9 +155,11 @@ Kako močno dela kompresor in koliko porabi, na prvi pogled:
 - zelena pika in **Kompresor deluje** (ali *stoji*), s trenutno funkcijo
 - **Obremenitev kompresorja** v odstotkih, s trakom
 - **Trenutna poraba** (električna), **oddana moč** (proizvedena toplota) in **trenutni COP**
-- vstopna in izstopna temperatura kompresorja, obratovalne ure in zagoni v zadnjih 24 urah
+- vstopna in izstopna temperatura kompresorja, frekvenca inverterja (samo, kadar jo oblak objavi), obratovalne ure in zagoni pri ogrevanju (števec)
 
-> **Od kod poraba.** Pri povezavi Cloud toplotna črpalka ne meri vatov: integracija jih izračuna kot *oddana moč ÷ COP*. To je ocena, ne vrednost merilnika. Kompresor nima senzorja vklop/izklop: kartica ga šteje za delujočega, ko je obremenitev nad 0 %. Podatki, ki jih vaš sistem nima, se ne prikažejo.
+> **Od kod poraba.** Pri povezavi Cloud jo integracija običajno izračuna kot *oddana moč ÷ COP*: to je ocena, ne vrednost merilnika. Ko oblak zavrača glavno stran, je to električna moč inverterja iz trendov portala, stara največ 10 minut.
+>
+> **Deluje ali stoji.** Kompresor deluje, ko je obremenitev nad 0 %. Če obremenitve ni, kartica uporabi senzor *Kompresor deluje*; če manjka tudi ta, pove samo, kaj dela črpalka.
 
 ![Kartica kompresorja](../images/compressor.png)
 
@@ -171,9 +173,21 @@ type: custom:kronoterm-compressor-card
 - `status_entity` - senzor *Trenutna funkcija* (če se trenutna funkcija ne prikaže)
 - `power_entity` - vaš senzor električne moči (merilnik ali pametna vtičnica): ima prednost pred izračunano porabo
 
+## Ko kartica kaže N/A
+
+**N/A** pomeni, da oblak te vrednosti trenutno ne objavlja: kartica ni pokvarjena in ničesar ni treba nastaviti. Ploščica ostane na svojem mestu in se sama izpolni, ko se vrednost vrne.
+
+Od 23. 12. 2026 oblak Kronoterm nekaterim računom zavrača svojo glavno stran. V tem primeru:
+
+- **Kartica kompresorja:** obremenitev, oddana moč in COP kažejo *N/A*, ker jih nima nobena stran portala. Stanje, poraba, temperature, frekvenca inverterja, ure in zagoni delujejo naprej.
+- **Sistemska kartica:** trenutna funkcija, temperature, načini in stopnje delujejo naprej. Tlak izgine, če ga oblak ni objavil 6 ur. Obtočna črpalka tople vode je lahko prikazana kot ustavljena, ker njeno stanje ni znano.
+- **Kartice urnika, upravljanja in bližnjic:** delujejo naprej. Pri bližnjicah gumb funkcije, katere stanja oblak ne objavi, ostane aktiven in deluje, vendar ne prikazuje pravega stanja (je »neznano«).
+
+Podrobnosti in celoten seznam manjkajočih vrednosti so v [glavnem README](../../README.md#cloud-access-denied-since-23122026) (v angleščini).
+
 ## Če se kaj ne prikaže
 
-- Star videz ali manjkajoča kartica: posodobite v HACS, znova zaženite Home Assistant, **Ctrl+F5**.
+- Star videz ali manjkajoča kartica: posodobite v HACS, znova zaženite Home Assistant, **Ctrl+F5**. V mobilni aplikaciji ponastavite predpomnilnik vmesnika v nastavitvah aplikacije.
 - Animirana ikona ostaja siva: dodajte `status_entity: sensor.…` s senzorjem *Funzione della pompa adesso*.
 - Manjka temperatura: dodajte ustrezen ključ `*_entity` (glej neobvezne ključe).
 - Manjka gumb bližnjice: vaš sistem te entitete ne ponuja (npr. način dopusta obstaja samo pri sistemih samo s toplo vodo).

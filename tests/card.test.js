@@ -156,3 +156,125 @@ test("compressorStatus: acceso se il carico è sopra 0, sconosciuto se manca", (
   assert.match(L.compressorStatus(0, "dhw").text, /fermo/);
   assert.equal(L.compressorStatus(null, "dhw").known, false);
 });
+
+test("compressorStatus: senza carico usa il sensore del compressore, poi la funzione", () => {
+  assert.equal(L.compressorStatus(null, "heating", "on").on, true);
+  assert.equal(L.compressorStatus(null, "heating", "on").text, "Compressore in funzione");
+  assert.match(L.compressorStatus(null, "heating", "on").fn, /riscaldamento/);
+  assert.equal(L.compressorStatus(null, "standby", "off").text, "Compressore fermo");
+  // Il carico, quando c'è, vince sempre
+  assert.equal(L.compressorStatus(0, "heating", "on").on, false);
+  assert.equal(L.compressorStatus(62, "heating", "off").on, true);
+  // Solo la funzione: dice cosa fa la pompa, non che il compressore gira
+  for (const running of [undefined, "unavailable", "unknown"]) {
+    const st = L.compressorStatus(null, "heating", running);
+    assert.deepEqual([st.known, st.on, st.text], [false, false, "Pompa in funzione riscaldamento"]);
+  }
+  assert.match(L.compressorStatus(null, "", "").text, /non disponibile/);
+});
+
+/* Disegna una scheda senza browser. entities: "dominio.translation_key" -> stato, oppure [stato, attributi]. */
+function render(Card, entities, config) {
+  const hass = { states: {}, entities: {} };
+  for (const [id, value] of Object.entries(entities)) {
+    const [state, attributes] = Array.isArray(value) ? value : [value, {}];
+    hass.states[id] = { entity_id: id, state, attributes };
+    hass.entities[id] = { platform: "kronoterm", translation_key: id.split(".")[1] };
+  }
+  const card = Object.create(Card.prototype);
+  Object.assign(card, { _hass: hass, _config: config || {}, _card: { innerHTML: "" } });
+  card._render();
+  return card._card.innerHTML;
+}
+const count = (html, text) => html.split(text).length - 1;
+
+/* Impianto reale con la pagina principale rifiutata dal cloud. */
+const COMPRESSOR_DENIED = {
+  "sensor.hp_load": "unavailable",
+  "sensor.current_heating_cooling_capacity": "unavailable",
+  "sensor.cop_value": "unavailable",
+  "sensor.operation_regime": "unavailable",
+  "sensor.current_heating_cooling_power": ["2394", { unit_of_measurement: "W" }],
+  "sensor.working_function": "heating",
+  "sensor.temperature_compressor_inlet": "-2.5",
+  "sensor.temperature_compressor_outlet": "85.4",
+  "sensor.operating_hours_compressor_heating": "4469",
+  "sensor.operating_hours_compressor_dhw": "1038",
+  "sensor.compressor_activations_heating": "755",
+  "sensor.inverter_frequency": "100",
+  "binary_sensor.compressor_running": "on",
+};
+
+test("scheda compressore con main negata: stato e frequenza noti, i campi mancanti restano N/A", () => {
+  const html = render(L.KronotermCompressorCard, COMPRESSOR_DENIED);
+  assert.match(html, /class="led on"/);
+  assert.match(html, /Compressore in funzione<small>riscaldamento/);
+  assert.doesNotMatch(html, /stato non disponibile/);
+  assert.match(html, /Freq\. inverter<b>100 Hz/);
+  assert.match(html, /2,39<small>kW/);
+  for (const name of ["Carico compressore", "Consumo istantaneo", "Potenza resa", "COP istantaneo"]) assert.ok(html.includes(name));
+  assert.equal(count(html, "N/A"), 3); // carico, potenza resa, COP
+});
+
+test("scheda compressore: la frequenza senza valore non compare", () => {
+  for (const state of ["unavailable", "unknown"]) {
+    const html = render(L.KronotermCompressorCard, { ...COMPRESSOR_DENIED, "sensor.inverter_frequency": state });
+    assert.doesNotMatch(html, /inverter/);
+  }
+});
+
+test("scheda compressore con main valida: niente N/A e il carico decide lo stato", () => {
+  const html = render(L.KronotermCompressorCard, {
+    ...COMPRESSOR_DENIED,
+    "sensor.hp_load": "62",
+    "sensor.current_heating_cooling_capacity": ["5600", { unit_of_measurement: "W" }],
+    "sensor.cop_value": "4.2",
+    "sensor.inverter_frequency": "unavailable",
+    "binary_sensor.compressor_running": "off",
+  });
+  assert.equal(count(html, "N/A"), 0);
+  assert.match(html, /class="led on"/);
+  assert.match(html, /62<small>%/);
+});
+
+const SYSTEM_DENIED = {
+  "sensor.working_function": "heating",
+  "climate.reservoir_temperature": ["heat", { current_temperature: 39.8, temperature: 19.9, preset_mode: "AUTO" }],
+  "sensor.reservoir_current_setpoint": "39.8",
+  "climate.loop_1_temperature": ["heat", { current_temperature: 21.4, temperature: 21.3, preset_mode: "AUTO" }],
+  "sensor.loop_1_current_setpoint": "21.3",
+  "climate.dhw_temperature": ["heat", { current_temperature: 42.7, temperature: 45, preset_mode: "AUTO" }],
+};
+
+test("scheda sistema: il serbatoio senza sonda mostra il valore calcolato, e lo dice", () => {
+  const html = render(L.KronotermSystemCard, SYSTEM_DENIED);
+  assert.equal(count(html, "N/A"), 0);
+  assert.match(html, /class="cur">39,8<small>°C calc\.<\/small>/);
+  assert.equal(count(html, "calc."), 1);
+});
+
+test("scheda sistema: la temperatura misurata del serbatoio vince su quella calcolata", () => {
+  const html = render(L.KronotermSystemCard, { ...SYSTEM_DENIED, "sensor.reservoir_temperature": "37.2" });
+  assert.match(html, /class="cur">37,2<small>°C<\/small>/);
+  assert.match(html, /39,8<small>°C<\/small>/);
+});
+
+test("scheda sistema: sensore calcolato assente o senza valore, uso il termostato", () => {
+  const { "sensor.reservoir_current_setpoint": _, ...without } = SYSTEM_DENIED;
+  for (const states of [without, { ...without, "sensor.reservoir_current_setpoint": "unavailable" }]) {
+    assert.equal(count(render(L.KronotermSystemCard, states), "39,8"), 2);
+  }
+  const none = { ...without, "climate.reservoir_temperature": ["heat", { current_temperature: null, preset_mode: "AUTO" }] };
+  assert.equal(count(render(L.KronotermSystemCard, none), "N/A"), 1);
+});
+
+test("un'entità non disponibile non nasconde quella che ha il valore", () => {
+  const html = render(L.KronotermSystemCard, {
+    ...SYSTEM_DENIED,
+    "sensor.supply_temperature": "unavailable",
+    "sensor.hp_outlet_temperature": "38.6",
+    "sensor.loop_1_room_current_setpoint": "unavailable",
+  });
+  assert.match(html, /38,6 °C/);
+  assert.match(html, /21,3<small>/);
+});

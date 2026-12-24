@@ -112,7 +112,7 @@ circuit: dhw
 ## 4. Systemkarte (wie *Controllo del sistema* im Portal)
 
 - **Banner:** was die Pumpe gerade tut, mit animiertem Symbol: Wasserhahn mit **fallendem Tropfen** für Warmwasser, Fußboden mit aufsteigender Wärme für Heizen. Dazu Vorlauf- und Rücklauftemperatur (Cloud-Sensoren `hp_outlet_temperature` / `hp_inlet_temperature`) und Systemdruck.
-- **Kacheln** (Speicher, Fußbodenheizung, Warmwasser): Modus, aktive Stufe, Umwälzpumpe (dreht sich im Betrieb), gemessene und berechnete Temperatur. Die Fußbodenheizung zeigt auch die Vorlauftemperatur des Kreises. Der Speicher zeigt *N/A*, wenn er keine gemessene Temperatur hat, wie das Portal.
+- **Kacheln** (Speicher, Fußbodenheizung, Warmwasser): Modus, aktive Stufe, Umwälzpumpe (dreht sich im Betrieb), gemessene und berechnete Temperatur. Die Fußbodenheizung zeigt auch die Vorlauftemperatur des Kreises. Der Speicher zeigt die gemessene Temperatur, wenn er einen Fühler hat; sonst die berechnete mit dem Zusatz `calc.` und *N/A* nur, wenn beide fehlen.
 
 ![Systemkarte](../images/system.png)
 
@@ -155,9 +155,11 @@ Wie stark der Kompressor arbeitet und was er verbraucht, auf einen Blick:
 - grüner Punkt und **Kompressor läuft** (oder *steht*), mit der aktuellen Funktion
 - **Kompressorlast** in Prozent, mit Balken
 - **Momentaner Verbrauch** (elektrisch), **Heizleistung** (erzeugte Wärme) und **momentaner COP**
-- Ein- und Austrittstemperatur des Kompressors, Betriebsstunden und Starts in den letzten 24 Stunden
+- Ein- und Austrittstemperatur des Kompressors, Inverterfrequenz (nur wenn die Cloud sie liefert), Betriebsstunden und Starts im Heizbetrieb (Zähler)
 
-> **Woher der Verbrauch kommt.** Bei der Cloud-Verbindung misst die Pumpe keine Watt: die Integration berechnet sie als *Heizleistung ÷ COP*. Das ist eine Schätzung, kein Zählerwert. Der Kompressor hat keinen Ein/Aus-Sensor: die Karte betrachtet ihn als laufend, wenn die Last über 0 % liegt. Fehlende Daten Ihrer Anlage werden nicht angezeigt.
+> **Woher der Verbrauch kommt.** Bei der Cloud-Verbindung berechnet die Integration ihn normalerweise als *Heizleistung ÷ COP*: das ist eine Schätzung, kein Zählerwert. Solange die Cloud ihre Hauptseite verweigert, ist es die elektrische Leistung des Inverters aus den Trends des Portals, höchstens 10 Minuten alt.
+>
+> **Läuft oder steht.** Der Kompressor läuft, wenn die Last über 0 % liegt. Fehlt die Last, verwendet die Karte den Sensor *Kompressor in Betrieb*; fehlt auch dieser, zeigt sie nur, was die Pumpe gerade tut.
 
 ![Kompressorkarte](../images/compressor.png)
 
@@ -171,9 +173,21 @@ type: custom:kronoterm-compressor-card
 - `status_entity` - Sensor *Aktuelle Funktion* (falls die laufende Funktion nicht erscheint)
 - `power_entity` - Ihr eigener Leistungssensor (Zähler oder Messsteckdose): hat Vorrang vor dem berechneten Verbrauch
 
+## Wenn eine Karte N/A zeigt
+
+**N/A** bedeutet, dass die Cloud diesen Wert gerade nicht liefert: Die Karte ist nicht defekt und es gibt nichts einzustellen. Die Kachel bleibt an ihrem Platz und füllt sich von selbst, sobald der Wert zurückkommt.
+
+Seit dem 23.12.2026 verweigert die Kronoterm-Cloud einigen Konten ihre Hauptseite. In diesem Fall:
+
+- **Kompressorkarte:** Last, Heizleistung und COP zeigen *N/A*, weil keine Seite des Portals sie enthält. Status, Verbrauch, Temperaturen, Inverterfrequenz, Stunden und Starts funktionieren weiter.
+- **Systemkarte:** Aktuelle Funktion, Temperaturen, Modi und Stufen funktionieren weiter. Der Druck verschwindet, wenn die Cloud ihn seit 6 Stunden nicht geliefert hat. Die Warmwasser-Umwälzpumpe kann stehend erscheinen, weil ihr Zustand nicht bekannt ist.
+- **Zeitplan-, Steuerungs- und Verknüpfungskarte:** funktionieren weiter. Bei den Verknüpfungen bleibt die Taste einer Funktion, deren Zustand die Cloud nicht liefert, aktiv und funktioniert, zeigt aber nicht den echten Zustand (er ist „unbekannt“).
+
+Einzelheiten und die vollständige Liste der fehlenden Werte stehen in der [Haupt-README](../../README.md#cloud-access-denied-since-23122026) (auf Englisch).
+
 ## Wenn etwas nicht erscheint
 
-- Altes Aussehen oder Karte fehlt: in HACS aktualisieren, Home Assistant neu starten, **Strg+F5**.
+- Altes Aussehen oder Karte fehlt: in HACS aktualisieren, Home Assistant neu starten, **Strg+F5**. In der Mobil-App den Frontend-Cache in den App-Einstellungen zurücksetzen.
 - Das animierte Symbol bleibt grau: `status_entity: sensor.…` mit dem Sensor *Funzione della pompa adesso* ergänzen.
 - Eine Temperatur fehlt: den passenden `*_entity`-Schlüssel ergänzen (siehe optionale Schlüssel).
 - Eine Verknüpfungstaste fehlt: Ihr System stellt diese Entität nicht bereit (z. B. gibt es den Urlaubsmodus nur bei reinen Warmwassersystemen).

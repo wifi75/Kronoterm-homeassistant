@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.24.13";
+const CARD_VERSION = "1.24.14";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -317,6 +317,12 @@ class KronotermScheduleCard extends BaseElement {
     if (!h.entities) return null;
     const id = Object.keys(h.entities).find((k) => k.startsWith(domain + ".") && h.entities[k].platform === "kronoterm" && h.entities[k].translation_key === key);
     return id ? h.states[id] || null : null;
+  }
+
+  /* Prima entità con un valore tra più nomi possibili (cloud e Modbus li chiamano in modo diverso); se nessuna ha un valore, la prima che esiste. */
+  _findAny(domain, keys) {
+    const found = (Array.isArray(keys) ? keys : [keys]).map((key) => this._find(domain, key)).filter(Boolean);
+    return found.find((st) => st.state !== "unavailable" && st.state !== "unknown") || found[0] || null;
   }
 
   _num(st) {
@@ -796,12 +802,12 @@ class KronotermSystemCard extends BaseElement {
   set hass(h) { this._hass = h; if (this._config) this._render(); }
 }
 KronotermSystemCard.prototype._find = KronotermScheduleCard.prototype._find;
+KronotermSystemCard.prototype._findAny = KronotermScheduleCard.prototype._findAny;
 KronotermSystemCard.prototype._num = KronotermScheduleCard.prototype._num;
 KronotermSystemCard.prototype._statusEntity = KronotermScheduleCard.prototype._statusEntity;
 
 KronotermSystemCard.prototype._render = function () {
-  /* Cerca la prima entità esistente tra più nomi possibili (cloud e Modbus li chiamano in modo diverso). */
-  const f = (d, k) => { for (const key of Array.isArray(k) ? k : [k]) { const st = this._find(d, key); if (st) return st; } return null; };
+  const f = (d, k) => this._findAny(d, k);
   const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
   const val = (st) => this._num(st);
   const fnSt = this._statusEntity();
@@ -824,7 +830,7 @@ KronotermSystemCard.prototype._render = function () {
     }
     const modeTxt = cm ? cm.toUpperCase() : "";
     const lvIcon = off ? "" : `<span class="lv" title="Livello in uso: ${MODES[lvl].label}">${ICONS[lvl]}</span>`;
-    const cur = o.actual === null || o.actual === undefined ? "N/A" : `${nf(o.actual)}<small>°C</small>`;
+    const cur = o.actual === null || o.actual === undefined ? "N/A" : `${nf(o.actual)}<small>°C${o.actualNote ? ` ${o.actualNote}` : ""}</small>`;
     const side = o.side ? `<small>${nf(o.side)} °C</small>` : "";
     const pump = o.pump === undefined ? "" : PUMP(o.pump);
     return `<div class="t"><div class="nm">${name}</div><div class="mid">${icon}<div class="md">${modeTxt ? `<span>${modeTxt}</span>` : ""}${lvIcon}${side}</div>${pump}</div><div class="cur">${cur}</div><div class="cal">${CALC}${off || calc === null ? "OFF" : `${nf(calc)}<small>°C</small>`}</div></div>`;
@@ -836,15 +842,22 @@ KronotermSystemCard.prototype._render = function () {
   const tiles = [];
   const resCalc = f("sensor", "reservoir_current_setpoint");
   if (this._config.show_reservoir !== false && (resCl || resCalc)) {
-    /* Come nel portale: il serbatoio non ha una misura (N/A) e il valore azzurro è quello che la pompa riporta come temperatura del serbatoio. */
-    const resVal = resCalc ? null : resCl && resCl.attributes ? Number(resCl.attributes.current_temperature) : NaN;
-    tiles.push(tile("Serbatoio", TANK, { climate: resCl, calc: resCalc || (Number.isFinite(resVal) ? { state: String(resVal) } : null), actual: null }));
+    /* Valore azzurro: temperatura calcolata dalla pompa; se il sensore non ha un valore uso quella del termostato, che è la stessa. */
+    let calc = val(resCalc);
+    if (calc === null && resCl && resCl.attributes) calc = this._num({ state: resCl.attributes.current_temperature });
+    if (calc !== null && calc >= 500) calc = null;
+    /* Valore principale: la misura, se il serbatoio ha una sonda; altrimenti quella calcolata, e lo dico ("calc."). N/A solo se mancano tutte e due. */
+    const measured = val(f("sensor", "reservoir_temperature"));
+    tiles.push(tile("Serbatoio", TANK, {
+      climate: resCl, calc: calc === null ? null : { state: String(calc) },
+      actual: measured !== null ? measured : calc, actualNote: measured === null ? "calc." : "",
+    }));
   }
   if (floorCl) {
     tiles.push(tile("Risc. pavimento", houseIcon(40), {
       climate: floorCl, sched: f("sensor", "schedule_floor"),
       normal: Number(floorCl.attributes.temperature), comfort: val(f("number", "loop_1_comfort_offset")), eco: val(f("number", "loop_1_eco_offset")),
-      calc: f("sensor", "loop_1_room_current_setpoint") || f("sensor", "loop_1_current_setpoint"),
+      calc: f("sensor", ["loop_1_room_current_setpoint", "loop_1_current_setpoint"]),
       actual: this._num({ state: floorCl.attributes.current_temperature }),
       side: val(f("sensor", ["loop_1_inlet_temperature", "loop_1_inlet_temp"])), pump: isOn(f("binary_sensor", "circulation_loop_1")),
     }));
@@ -880,9 +893,14 @@ function fmtPower(v, unit) {
   return { n: (w / 1000).toFixed(2).replace(".", ","), u: "kW" };
 }
 
-/* Il compressore non ha un sensore acceso/spento: è acceso se il carico è sopra 0 %. */
-function compressorStatus(load, fn) {
-  if (load === null || load === undefined || !Number.isFinite(load)) return { known: false, on: false, text: "Compressore: stato non disponibile", fn: "" };
+/* Acceso se il carico è sopra 0 %. Senza carico (il cloud non lo pubblica) uso il sensore "Compressore in funzione" (running: "on"/"off");
+   senza neanche quello dico cosa sta facendo la pompa, senza affermare che il compressore gira. */
+function compressorStatus(load, fn, running) {
+  if (load === null || load === undefined || !Number.isFinite(load)) {
+    if (running === "on" || running === "off") return compressorStatus(running === "on" ? 1 : 0, fn);
+    const pump = SYS_TEXT[fn] || fn === "standby" || fn === "remote_deactivation";
+    return { known: false, on: false, text: pump ? systemStatus(fn).text : "Compressore: stato non disponibile", fn: "" };
+  }
   if (load > 0) return { known: true, on: true, text: "Compressore in funzione", fn: SYS_TEXT[fn] ? SYS_TEXT[fn][1] : "" };
   return { known: true, on: false, text: "Compressore fermo", fn: "" };
 }
@@ -934,17 +952,19 @@ class KronotermCompressorCard extends BaseElement {
   set hass(h) { this._hass = h; if (this._config) this._render(); }
 }
 KronotermCompressorCard.prototype._find = KronotermScheduleCard.prototype._find;
+KronotermCompressorCard.prototype._findAny = KronotermScheduleCard.prototype._findAny;
 KronotermCompressorCard.prototype._num = KronotermScheduleCard.prototype._num;
 KronotermCompressorCard.prototype._statusEntity = KronotermScheduleCard.prototype._statusEntity;
 
 KronotermCompressorCard.prototype._render = function () {
-  const f = (k) => { for (const key of Array.isArray(k) ? k : [k]) { const st = this._find("sensor", key); if (st) return st; } return null; };
+  const f = (k) => this._findAny("sensor", k);
   const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
   const unitOf = (st, d) => (st && st.attributes && st.attributes.unit_of_measurement) || d;
   const loadSt = f("hp_load");
   const load = this._num(loadSt);
   const fnSt = this._statusEntity();
-  const st = compressorStatus(load, fnSt ? fnSt.state : "");
+  const runSt = this._find("binary_sensor", "compressor_running");
+  const st = compressorStatus(load, fnSt ? fnSt.state : "", runSt ? runSt.state : "");
 
   const capSt = f("current_heating_cooling_capacity");
   const cap = this._num(capSt);
@@ -969,11 +989,11 @@ KronotermCompressorCard.prototype._render = function () {
   const small = (label, v, unit) => (v === null ? "" : `<div>${label}<b>${nf(v)}${unit ? " " + unit : ""}</b></div>`);
   const tIn = this._num(f("temperature_compressor_inlet"));
   const tOut = this._num(f("temperature_compressor_outlet"));
-  const top = small("Temp. ingresso", tIn, "°C") + small("Temp. uscita", tOut, "°C");
+  const top = small("Temp. ingresso", tIn, "°C") + small("Temp. uscita", tOut, "°C") + small("Freq. inverter", this._num(f("inverter_frequency")), "Hz");
   const hrH = this._num(f("operating_hours_compressor_heating"));
   const hrD = this._num(f("operating_hours_compressor_dhw"));
   const act = this._num(f("compressor_activations_heating"));
-  const bottom = small("Ore comp. risc.", hrH, "h") + small("Ore comp. acs", hrD, "h") + small("Avvii (24 h)", act, "");
+  const bottom = small("Ore comp. risc.", hrH, "h") + small("Ore comp. acs", hrD, "h") + small("Avvii risc.", act, "");
 
   const tile = (name, body, lab) => `<div class="t"><h4>${name}</h4>${body}${lab ? `<div class="lab">${lab}</div>` : ""}</div>`;
   const val = (x, cls) => (x ? `<div class="v ${cls || ""}">${x.n}<small>${x.u}</small></div>` : `<div class="v">N/A</div>`);
@@ -983,7 +1003,7 @@ KronotermCompressorCard.prototype._render = function () {
     tile("Potenza resa", val(capT), "calore prodotto ora"),
     tile("COP istantaneo", cop === null ? `<div class="v">N/A</div>` : `<div class="v">${nf(cop)}</div>`, "resa ÷ consumo"),
   ];
-  const any = loadSt || capSt || copSt || pwSt;
+  const any = loadSt || capSt || copSt || pwSt || runSt;
   this._card.innerHTML = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}${any ? `<div class="box"><div class="btop"><i class="led${st.on ? " on" : ""}" aria-hidden="true"></i><div>${esc(st.text)}${st.fn ? `<small>${esc(st.fn)}</small>` : ""}</div></div>${top ? `<div class="row">${top}</div>` : ""}</div><div class="grid">${tiles.join("")}</div>${bottom ? `<div class="box"><div class="row solo">${bottom}</div></div>` : ""}` : `<div class="warn">Non trovo i sensori del compressore Kronoterm.</div>`}`;
 };
 
@@ -1086,7 +1106,8 @@ KronotermShortcutsCard.prototype._render = function () {
       let st = null;
       for (const k of list) { st = this._find(dom, k); if (st) break; }
       if (!st) return "";
-      const unavailable = st.state === "unavailable" || st.state === "unknown";
+      // "unknown" means the cloud does not publish the state: the command still works
+      const unavailable = st.state === "unavailable";
       return `<button class="sc" data-e="${st.entity_id}"${confirm ? ' data-confirm="1"' : ""} aria-pressed="${st.state === "on"}" ${unavailable ? "disabled" : ""} aria-label="${esc(label)}${st.state === "on" ? ", attivo" : ""}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${SC_ICON[icon]}</svg></span>${esc(label)}</button>`;
     }).join("");
     return btns ? `<div class="grp"><div class="gn">${name}</div><div class="btns">${btns}</div></div>` : "";
@@ -1115,5 +1136,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-shor
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon, fmtPower, compressorStatus };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon, fmtPower, compressorStatus, KronotermSystemCard, KronotermCompressorCard };
 }

@@ -112,7 +112,7 @@ circuit: dhw
 ## 4. System card (like the portal *Controllo del sistema*)
 
 - **Banner:** what the pump is doing, with an animated icon: tap with a **falling drop** for hot water, floor with rising heat for heating. Plus flow temperature, return temperature (Cloud sensors `hp_outlet_temperature` / `hp_inlet_temperature`) and system pressure.
-- **Tiles** (tank, floor heating, hot water): mode, level in use, circulation pump (turns when running), measured and calculated temperature. Floor heating also shows the circuit flow temperature. The tank shows *N/A* when it has no measured temperature, like the portal.
+- **Tiles** (tank, floor heating, hot water): mode, level in use, circulation pump (turns when running), measured and calculated temperature. Floor heating also shows the circuit flow temperature. The tank shows its measured temperature if it has a sensor; otherwise it shows the calculated one, marked `calc.`, and *N/A* only if both are missing.
 
 ![System card](../images/system.png)
 
@@ -155,9 +155,11 @@ How hard the compressor works and what it uses, at a glance:
 - a green dot and **Compressor running** (or *stopped*), with the current function
 - **Compressor load** in percent, with a bar
 - **Instant consumption** (electric), **heat output** and **instant COP**
-- compressor inlet and outlet temperature, operating hours and starts in the last 24 hours
+- compressor inlet and outlet temperature, inverter frequency (only when the cloud publishes it), operating hours and heating starts (counter)
 
-> **Where the consumption comes from.** With the Cloud connection the pump does not measure watts: the integration computes them as *heat output ÷ COP*. It is an estimate, not a meter reading. The compressor has no on/off sensor: the card treats it as running when the load is above 0 %. Data missing on your system is simply not shown.
+> **Where the consumption comes from.** With the Cloud connection the integration normally computes it as *heat output ÷ COP*: it is an estimate, not a meter reading. While the cloud refuses its main page, it is the electrical power of the inverter taken from the portal trends, at most 10 minutes old.
+>
+> **Running or stopped.** The compressor is running when the load is above 0 %. If the load is missing, the card uses the *Compressor Running* sensor; if that is missing too, it only says what the pump is doing.
 
 ![Compressor card](../images/compressor.png)
 
@@ -171,9 +173,21 @@ type: custom:kronoterm-compressor-card
 - `status_entity` - *Working function* sensor (if the current function does not show)
 - `power_entity` - your own electric power sensor (meter or smart plug): takes precedence over the calculated consumption
 
+## When a card shows N/A
+
+**N/A** means that the cloud is not publishing that value right now: the card is not broken and there is nothing to configure. The tile stays in place and fills in by itself when the value comes back.
+
+Since 23/12/2026 the Kronoterm cloud refuses its main page for some accounts. In that case:
+
+- **Compressor card:** load, heat output and COP show *N/A*, because no portal page has them. State, consumption, temperatures, inverter frequency, hours and starts keep working.
+- **System card:** working function, temperatures, modes and levels keep working. Pressure disappears if the cloud has not published it for 6 hours. The hot water circulation pump may look stopped, because its state is not known.
+- **Schedule, control and shortcuts cards:** they keep working. In the shortcuts, the button of a function whose state the cloud does not publish stays active and works, but it does not show the real state (it is "unknown").
+
+Details, and the full list of missing values, in the [main README](../../README.md#cloud-access-denied-since-23122026).
+
 ## If something does not show
 
-- Old look or missing card: update in HACS, restart Home Assistant, **Ctrl+F5**.
+- Old look or missing card: update in HACS, restart Home Assistant, **Ctrl+F5**. In the mobile app, reset the frontend cache from the app settings.
 - The animated icon stays grey: add `status_entity: sensor.…` pointing to the sensor *Funzione della pompa adesso*.
 - A temperature is missing: add the matching `*_entity` key (see optional keys).
 - A shortcut button is missing: your system does not expose that entity (for example holiday mode exists only on hot-water-only systems).

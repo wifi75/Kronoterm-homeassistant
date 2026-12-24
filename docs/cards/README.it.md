@@ -112,7 +112,7 @@ circuit: dhw
 ## 4. Scheda sistema (come *Controllo del sistema* del portale)
 
 - **Riquadro in alto:** cosa sta facendo la pompa, con un'icona animata: rubinetto con **goccia che cade** per l'acqua calda, pavimento con calore che sale per il riscaldamento. Più temperatura di mandata e di ritorno (sensori Cloud `hp_outlet_temperature` / `hp_inlet_temperature`) e pressione del sistema.
-- **Riquadri** (serbatoio, pavimento, acqua calda): modo, livello in uso, pompa di circolazione (gira quando è in funzione), temperatura misurata e calcolata. Il pavimento mostra anche la temperatura di mandata del circuito. Il serbatoio mostra *N/A* se non ha una temperatura misurata, come il portale.
+- **Riquadri** (serbatoio, pavimento, acqua calda): modo, livello in uso, pompa di circolazione (gira quando è in funzione), temperatura misurata e calcolata. Il pavimento mostra anche la temperatura di mandata del circuito. Il serbatoio mostra la temperatura misurata se ha una sonda; altrimenti mostra quella calcolata, con la scritta `calc.`, e *N/A* solo se mancano tutte e due.
 
 ![Scheda sistema](../images/system.png)
 
@@ -155,9 +155,11 @@ Quanto lavora il compressore e quanto consuma, in un colpo d'occhio:
 - pallina verde e scritta **Compressore in funzione** (o *fermo*), con la funzione in corso
 - **Carico del compressore** in percentuale, con barra
 - **Consumo istantaneo** (elettrico), **potenza resa** (calore prodotto) e **COP istantaneo**
-- temperature di ingresso e uscita del compressore, ore di funzionamento e avvii nelle ultime 24 ore
+- temperature di ingresso e uscita del compressore, frequenza dell'inverter (solo quando il cloud la pubblica), ore di funzionamento e avvii in riscaldamento (contatore)
 
-> **Da dove arriva il consumo.** Con la connessione Cloud la pompa non misura i watt: l'integrazione li calcola come *potenza resa ÷ COP*. È una stima, non il valore di un contatore. Il compressore non ha un sensore acceso/spento: la scheda lo considera acceso quando il carico è sopra 0 %. I dati che mancano nel tuo impianto non vengono mostrati.
+> **Da dove arriva il consumo.** Con la connessione Cloud di norma l'integrazione lo calcola come *potenza resa ÷ COP*: è una stima, non il valore di un contatore. Quando il cloud rifiuta la pagina principale, è la potenza elettrica dell'inverter presa dalle Tendenze del portale, vecchia al massimo di 10 minuti.
+>
+> **In funzione o fermo.** Il compressore è in funzione quando il carico è sopra 0 %. Se il carico manca, la scheda usa il sensore *Compressore · In funzione*; se manca anche quello, dice solo cosa sta facendo la pompa.
 
 ![Scheda compressore](../images/compressor.png)
 
@@ -171,9 +173,21 @@ type: custom:kronoterm-compressor-card
 - `status_entity` - sensore *Funzione della pompa adesso* (se la funzione in corso non compare)
 - `power_entity` - tuo sensore di potenza elettrica (contatore o presa misuratrice): ha la precedenza sul consumo calcolato
 
+## Quando una scheda mostra N/A
+
+**N/A** vuol dire che in questo momento il cloud non pubblica quel valore: la scheda non è guasta e non c'è niente da configurare. Il riquadro resta al suo posto e si riempie da solo quando il valore torna.
+
+Dal 23/12/2026 il cloud Kronoterm rifiuta la sua pagina principale ad alcuni account. In questo caso:
+
+- **Scheda compressore:** carico, potenza resa e COP mostrano *N/A*, perché nessuna pagina del portale li contiene. Stato, consumo, temperature, frequenza dell'inverter, ore e avvii continuano a funzionare.
+- **Scheda sistema:** funzione in corso, temperature, modi e livelli continuano a funzionare. La pressione sparisce se il cloud non la pubblica da 6 ore. La pompa di circolazione dell'acqua calda può sembrare ferma, perché il suo stato non è noto.
+- **Schede orari, comandi e scorciatoie:** continuano a funzionare. Nelle scorciatoie, il pulsante di una funzione di cui il cloud non pubblica lo stato resta attivo e funziona, ma non mostra lo stato reale (è «sconosciuto»).
+
+I dettagli e l'elenco completo dei valori mancanti sono nel [README principale](../../README.md#cloud-access-denied-since-23122026) (in inglese).
+
 ## Se qualcosa non compare
 
-- Aspetto vecchio o scheda assente: aggiorna da HACS, riavvia Home Assistant, **Ctrl+F5**.
+- Aspetto vecchio o scheda assente: aggiorna da HACS, riavvia Home Assistant, **Ctrl+F5**. Nell'app per telefono, azzera la cache del frontend dalle impostazioni dell'app.
 - L'icona animata resta grigia: aggiungi `status_entity: sensor.…` con il sensore *Funzione della pompa adesso*.
 - Manca una temperatura: aggiungi la chiave `*_entity` corrispondente (vedi chiavi facoltative).
 - Manca un pulsante delle scorciatoie: il tuo impianto non ha quell'entità (per esempio la modalità vacanza esiste solo negli impianti con la sola acqua calda).

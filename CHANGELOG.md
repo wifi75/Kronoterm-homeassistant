@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-24 — v1.24.14
+
+### Changed
+- Compressor card: when the cloud does not publish the load, the running / stopped state comes from the "Compressor running" sensor. If that is missing too, the card says what the pump is doing instead of "state not available". Load, heat output and COP stay in place and show N/A until the cloud publishes them again.
+- Compressor card: shows the inverter frequency (Hz) next to the compressor temperatures, only when it has a value.
+- Compressor card: the starts are labelled "Avvii risc." instead of "Avvii (24 h)", because the counter is a total.
+- System card: the tank shows its measured temperature, if it has a sensor. Otherwise it shows the calculated temperature, marked "calc.", instead of N/A.
+
+### Fixed
+- Shortcuts card: a button whose state the cloud does not publish ("unknown") stays active instead of being disabled.
+- System and compressor cards: an unavailable entity no longer hides another one that has the value (for example an entity left over from a Modbus connection).
+
+### Documentation
+- README: list of the cloud entities, new section "Cloud access denied" (what is rebuilt, what stays unavailable and why), troubleshooting for "Server disconnected", log messages and card cache. The default Cloud update interval is corrected (5 minutes, not 60 seconds).
+- Card guides (English, Italian, German, Slovenian): fallbacks, meaning of N/A, consumption and starts.
+
 ## 2026-12-24 — v1.24.13
 
 ### Added
