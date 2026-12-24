@@ -294,6 +294,8 @@ The integration supports both **Modbus TCP** (network) and **Modbus RTU** (seria
 
 #### Where to connect (ADAPT, VERSI, WPLV, ETERA, ADAPT MAX with the KSM controller)
 
+**Models covered by this wiring:** the heat pump systems **ADAPT** (all sizes, with the HYDRO C2 or HYDRO S2 indoor unit), **VERSI**, **WPLV**, **ETERA** and **ADAPT MAX**, all with the **KSM** controller (manual for KSM software V3.14-1). Other controllers (for example the older TT3000 / Termotronic 3000) are not covered by that manual: check their own documentation.
+
 Kronoterm's own BMS manual ([Installation and operating manual for the BMS system, KSM V3.14-1](https://nau-gmbh.ch/wp-content/uploads/2025/03/Installation-and-Operating-Manual-for-BMS-System-Datenpunktliste.pdf), section 2, Figure 1) says:
 
 - The BMS is connected to the **TEX** terminals of the KSM controller board: **A+**, **B-** and **GND** (three wires). The other Modbus terminal, **TE2**, is for the room thermostats (KT-1, KT-2): do not use it for Home Assistant.
