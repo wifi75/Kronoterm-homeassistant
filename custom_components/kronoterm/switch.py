@@ -29,20 +29,25 @@ class SwitchConfig:
     set_method_name: str  # method name on coordinator
 
 
-def _get_shortcuts_value(data: Optional[Dict[str, Any]], key: str) -> bool:
-    """Extract a boolean state from the 'ShortcutsData' in the coordinator data."""
+def _get_shortcuts_value(data: Optional[Dict[str, Any]], key: str) -> Optional[bool]:
+    """Extract a boolean state from the 'ShortcutsData' in the coordinator data.
+
+    None when no page publishes the field: unknown, not "off".
+    """
     if not data:
-        return False
+        return None
 
     shortcuts = data.get("shortcuts") or {}
-    shortcuts_data = shortcuts.get("ShortcutsData", {})
-    temp_config = shortcuts.get("TemperaturesAndConfig", {})
+    shortcuts_data = shortcuts.get("ShortcutsData") or {}
+    temp_config = shortcuts.get("TemperaturesAndConfig") or {}
 
     raw = shortcuts_data.get(key)
     if raw is None:
         raw = temp_config.get(key)
     if raw is None:
-        raw = (main_page(data).get("TemperaturesAndConfig") or {}).get(key, 0)
+        raw = (main_page(data).get("TemperaturesAndConfig") or {}).get(key)
+    if raw is None:
+        return None
     # Normalize strings like "0"/"1"
     try:
         return int(raw) == 1
@@ -252,7 +257,7 @@ class KronotermSwitch(CoordinatorEntity, SwitchEntity):
         )
 
     @property
-    def is_on(self) -> bool:
+    def is_on(self) -> Optional[bool]:
         """Return true if the switch is on, based on coordinator's data."""
         return _get_shortcuts_value(self.coordinator.data, self._config.json_key)
 

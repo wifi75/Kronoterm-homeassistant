@@ -360,6 +360,7 @@ Modbus mode supports direct register writes:
 
 ### Entities Unavailable
 - **Cloud API**: Some registers not available via cloud (expected)
+- **Cloud API, "Access denied" in the log**: since 23/12/2026 the Kronoterm cloud refuses the hidden main page (`TopPage=5`, `Subpage=3`, not in the portal menu) for some accounts. The integration then builds what it can from the pages the portal does show (system control, operating hours, circuits, hot water, shortcuts, trends, alarms). Not published by any portal page, so unavailable while the page is refused: compressor load, COP/SCOP, heat output, total energies, error/warning, operation regime, defrost starts, main/circulation pumps, heat pump offsets. They come back by themselves if Kronoterm reopens the page.
 - **Modbus**: Check network connection and unit ID
 - Use reconfigure flow to refresh
 

@@ -1,13 +1,24 @@
 import logging
 from dataclasses import dataclass
-from typing import List, Optional
+from typing import Any, Dict, List, Optional
 
+from homeassistant.components.binary_sensor import (
+    BinarySensorDeviceClass,
+    BinarySensorEntity,
+)
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
+from homeassistant.helpers.entity import EntityCategory
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.update_coordinator import (
+    CoordinatorEntity,
+    DataUpdateCoordinator,
+)
 
 from .entities import KronotermBinarySensor
+from .cloud_data import BINARY_SENSORS, CloudValue, is_published, read
 from .const import DOMAIN
+from .coordinator import KronotermMainCoordinator
 from .grouping import apply_grouping
 from .regs import main_modbus_regs
 
@@ -52,6 +63,39 @@ BINARY_SENSOR_DEFINITIONS: List[BinarySensorConfig] = [
     # BinarySensorConfig(LOOP3_THERMOSTAT_FLAG_ADDR, "thermostat_loop_3", icon="mdi:thermostat", install_flag="loop3_installed"),
     # BinarySensorConfig(LOOP4_THERMOSTAT_FLAG_ADDR, "thermostat_loop_4", icon="mdi:thermostat", install_flag="loop4_installed"),
 ]
+
+
+class KronotermCloudValueBinarySensor(CoordinatorEntity, BinarySensorEntity):
+    """Read-only flag of a cloud page (see cloud_data.py)."""
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: DataUpdateCoordinator,
+        device_info: Dict[str, Any],
+        definition: CloudValue,
+    ) -> None:
+        super().__init__(coordinator)
+        self._definition = definition
+        self._attr_device_info = device_info
+        self._attr_translation_key = definition.key
+        self._attr_unique_id = (
+            f"{coordinator.config_entry.entry_id}_{DOMAIN}_{definition.key}"
+        )
+        self._attr_icon = definition.icon
+        if definition.device_class:
+            self._attr_device_class = BinarySensorDeviceClass(definition.device_class)
+        if definition.diagnostic:
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def available(self) -> bool:
+        return super().available and read(self._definition, self.coordinator.data)[0]
+
+    @property
+    def is_on(self) -> Optional[bool]:
+        return read(self._definition, self.coordinator.data)[1]
 
 
 async def async_setup_entry(
@@ -105,6 +149,13 @@ async def async_setup_entry(
                 config.address,
                 is_available,
             )
+
+    if isinstance(coordinator, KronotermMainCoordinator):
+        binary_sensors += [
+            KronotermCloudValueBinarySensor(coordinator, shared_device_info, definition)
+            for definition in BINARY_SENSORS
+            if is_published(definition, coordinator)
+        ]
 
     apply_grouping("binary_sensor", binary_sensors)
     async_add_entities(binary_sensors, update_before_add=False)

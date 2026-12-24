@@ -153,6 +153,72 @@
       },
       "thermostat_loop_4": {
         "name": "Thermostat Loop 4 Active"
+      },
+      "compressor_running": {
+        "name": "Compressor Running"
+      },
+      "cloud_error": {
+        "name": "Heat Pump Error"
+      },
+      "additional_source_running": {
+        "name": "Additional Source Running"
+      },
+      "additional_sources_both_active": {
+        "name": "Both Additional Sources Active"
+      },
+      "antifreeze_program": {
+        "name": "Antifreeze Program"
+      },
+      "pv_signal": {
+        "name": "PV Signal"
+      },
+      "electric_heater": {
+        "name": "Electric Heater"
+      },
+      "passive_cooling": {
+        "name": "Passive Cooling"
+      },
+      "holiday_mode": {
+        "name": "Holiday Mode"
+      },
+      "screed_drying": {
+        "name": "Screed Drying"
+      },
+      "cloud_module_connection": {
+        "name": "Cloud Module Connection"
+      },
+      "winter_mode": {
+        "name": "Winter Mode"
+      },
+      "system_filling": {
+        "name": "Heating System Filling"
+      },
+      "pool_enabled": {
+        "name": "Pool Enabled"
+      },
+      "loop_1_adaptive_curve": {
+        "name": "Loop 1 Adaptive Curve"
+      },
+      "loop_1_kt_thermostat": {
+        "name": "Loop 1 KT Thermostat Active"
+      },
+      "loop_2_adaptive_curve": {
+        "name": "Loop 2 Adaptive Curve"
+      },
+      "loop_2_kt_thermostat": {
+        "name": "Loop 2 KT Thermostat Active"
+      },
+      "loop_3_adaptive_curve": {
+        "name": "Loop 3 Adaptive Curve"
+      },
+      "loop_3_kt_thermostat": {
+        "name": "Loop 3 KT Thermostat Active"
+      },
+      "loop_4_adaptive_curve": {
+        "name": "Loop 4 Adaptive Curve"
+      },
+      "loop_4_kt_thermostat": {
+        "name": "Loop 4 KT Thermostat Active"
       }
     },
     "sensor": {
@@ -375,7 +441,9 @@
           "pool_heating": "Pool Heating",
           "thermal_disinfection": "Thermal Disinfection",
           "standby": "Standby",
-          "remote_deactivation": "Remote Deactivation"
+          "remote_deactivation": "Remote Deactivation",
+          "start": "Start",
+          "protection": "Compressor Protection"
         }
       },
       "error_warning": {
@@ -445,7 +513,13 @@
         "name": "DHW Current Setpoint"
       },
       "dhw_schedule_status": {
-        "name": "DHW Schedule Status"
+        "name": "DHW Schedule Status",
+        "state": {
+          "off": "Off",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Comfort"
+        }
       },
       "dhw_eco_offset": {
         "name": "DHW Eco Offset"
@@ -457,7 +531,13 @@
         "name": "Reservoir Current Setpoint"
       },
       "reservoir_schedule_status": {
-        "name": "Reservoir Schedule Status"
+        "name": "Reservoir Schedule Status",
+        "state": {
+          "off": "Off",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Comfort"
+        }
       },
       "main_pump_status": {
         "name": "Main Pump Status"
@@ -472,7 +552,13 @@
         "name": "HP Comfort Offset"
       },
       "loop_1_schedule_status": {
-        "name": "Loop 1 Schedule Status"
+        "name": "Loop 1 Schedule Status",
+        "state": {
+          "off": "Off",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Comfort"
+        }
       },
       "loop_1_pump_status": {
         "name": "Loop 1 Pump Status"
@@ -493,7 +579,13 @@
         "name": "Loop 2 Current Setpoint"
       },
       "loop_2_schedule_status": {
-        "name": "Loop 2 Schedule Status"
+        "name": "Loop 2 Schedule Status",
+        "state": {
+          "off": "Off",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Comfort"
+        }
       },
       "loop_2_pump_status": {
         "name": "Loop 2 Pump Status"
@@ -517,7 +609,13 @@
         "name": "Loop 3 Current Setpoint"
       },
       "loop_3_schedule_status": {
-        "name": "Loop 3 Schedule Status"
+        "name": "Loop 3 Schedule Status",
+        "state": {
+          "off": "Off",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Comfort"
+        }
       },
       "loop_3_pump_status": {
         "name": "Loop 3 Pump Status"
@@ -541,7 +639,13 @@
         "name": "Loop 4 Current Setpoint"
       },
       "loop_4_schedule_status": {
-        "name": "Loop 4 Schedule Status"
+        "name": "Loop 4 Schedule Status",
+        "state": {
+          "off": "Off",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Comfort"
+        }
       },
       "loop_4_pump_status": {
         "name": "Loop 4 Pump Status"
@@ -722,6 +826,54 @@
           "eco": "Eco",
           "comfort": "Comfort"
         }
+      },
+      "reservoir_temperature": {
+        "name": "Reservoir Temperature"
+      },
+      "info_pump_model": {
+        "name": "Heat Pump Model"
+      },
+      "info_firmware": {
+        "name": "Firmware"
+      },
+      "info_bootloader": {
+        "name": "Bootloader"
+      },
+      "info_controller": {
+        "name": "Controller Version"
+      },
+      "activations_defrost_total": {
+        "name": "Activations Defrost (total)"
+      },
+      "inverter_frequency": {
+        "name": "Inverter Frequency"
+      },
+      "loop_1_thermostat_firmware": {
+        "name": "Loop 1 Thermostat Firmware"
+      },
+      "loop_2_thermostat_firmware": {
+        "name": "Loop 2 Thermostat Firmware"
+      },
+      "loop_3_thermostat_firmware": {
+        "name": "Loop 3 Thermostat Firmware"
+      },
+      "loop_4_thermostat_firmware": {
+        "name": "Loop 4 Thermostat Firmware"
+      },
+      "last_alarm": {
+        "name": "Last Alarm"
+      },
+      "loop_1_thermostat_model": {
+        "name": "Loop 1 Thermostat Model"
+      },
+      "loop_2_thermostat_model": {
+        "name": "Loop 2 Thermostat Model"
+      },
+      "loop_3_thermostat_model": {
+        "name": "Loop 3 Thermostat Model"
+      },
+      "loop_4_thermostat_model": {
+        "name": "Loop 4 Thermostat Model"
       }
     },
     "switch": {

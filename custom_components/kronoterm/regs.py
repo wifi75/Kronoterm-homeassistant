@@ -15,7 +15,8 @@ _MISSING_SENSOR_MAX = -59.0
 # Left out on purpose:
 # - error (2006): the register also tells warnings, 0 here may hide one;
 # - reserve_source_on (2003), additional_source_on (2002): these are also the
-#   names of the portal commands, so they may be the setting and not the status;
+#   names of the portal commands, so they may be the setting and not the status
+#   (the status comes from the trends, see _TREND_STATES);
 # - compressor_status: the compressor is not the main pump (2038);
 # - alt_source_temp (2107): the scale of the register is not confirmed;
 # - reservoir_temp: 2101 is the return temperature here, not the tank.
@@ -63,8 +64,29 @@ _OFFSET_REGISTERS = {
 # our clock (a point further ahead belongs to another hour).
 _POWER_MAX_AGE = 600
 _POWER_MAX_AHEAD = 120
-# Values of register 2001 in the manufacturer's list (kronoterm.json)
-_WORKING_FUNCTIONS = (0, 1, 2, 3, 4, 5, 7)
+# Operation mode of each circuit page: the register is the one the integration
+# writes (modbus_writes.async_set_loop_mode_by_page) and the page field is the
+# same value (the hot water climate already reads it as such).
+_MODE_REGISTERS = {
+    "loop1": 2042,
+    "loop2": 2052,
+    "loop3": 2062,
+    "loop4": 2072,
+    "dhw": 2026,
+}
+# Room thermostat temperature of each heating circuit (circle_termo_temp).
+_THERMOSTAT_REGISTERS = {"loop1": 2160, "loop2": 2161, "loop3": 2162, "loop4": 2163}
+# On/off series of the trends with the same meaning as a register. For 2002 only
+# bit 0 (additional source) is known: it is the only one read by an entity.
+# Left out on purpose:
+# - D0 (hot water pump): 2028 holds two pumps, circulation (bit 0) and hot water
+#   (bit 1); it is not confirmed which one it is and the other would read as off;
+# - D25 (tank pump) is not the main pump (2038);
+# - D27 (regime): its codes are not known, 2007 has three values.
+_TREND_STATES = {2002: "D70", 2003: "D8"}
+# Values of register 2001 (kronoterm.json; 6 = start and 8 = compressor protection
+# are in the portal's list of the same field)
+_WORKING_FUNCTIONS = (0, 1, 2, 3, 4, 5, 6, 7, 8)
 
 
 def main_page(data: Any) -> Dict[str, Any]:
@@ -109,6 +131,11 @@ def _flag(raw: Any) -> Optional[int]:
     return int(value) if value in (0, 1) else None
 
 
+def _thermostat(raw: Any) -> Optional[float]:
+    """Return a thermostat temperature, or None: 0.0 means no thermostat."""
+    return _temperature(raw) or None
+
+
 def _hours(raw: Any) -> Optional[float]:
     """Return a number of hours, or None if missing or negative."""
     value = _number(raw)
@@ -140,16 +167,48 @@ def measured_pressure(data: Any) -> Optional[float]:
     return value if value is not None and value >= 0 else None
 
 
-def synthetic_power(trend_page: Any, now_seconds_in_hour: float) -> Optional[float]:
-    """Return the current electrical power in W from the trend of this hour.
-
-    It is the last point of V29 that is not null. None if it is not recent, not
-    valid or missing (for example in the first minutes of the hour).
-    """
+def _trend_data(trend_page: Any) -> Dict[str, Any]:
     trend = trend_page.get("trend_data") if isinstance(trend_page, dict) else None
-    if not isinstance(trend, dict):
+    return trend if isinstance(trend, dict) else {}
+
+
+def trend_state(trend_page: Any, series: str) -> Optional[int]:
+    """Return the current state (0 or 1) of an on/off series of the trends.
+
+    'ts' and 'ev' are the changes in this hour, 'last' is the change before it:
+    {"ts": [time], "ev": [0], "last": [time, 1], "next": [null, null]}.
+    """
+    data = _trend_data(trend_page).get(series)
+    if not isinstance(data, dict):
         return None
-    seconds, powers = trend.get("x"), trend.get("V29")
+    times, events, last = data.get("ts"), data.get("ev"), data.get("last")
+    if times or events:
+        if not (isinstance(times, list) and isinstance(events, list)):
+            return None
+        if len(times) != len(events) or any(_number(t) is None for t in times):
+            return None
+        newest = max(range(len(events)), key=lambda i: (float(times[i]), i))
+        return _flag(events[newest])
+    if isinstance(last, list) and len(last) == 2:
+        return _flag(last[1])
+    return None
+
+
+def synthetic_power(trend_page: Any, now_seconds_in_hour: float) -> Optional[float]:
+    """Return the current electrical power in W from the trend of this hour."""
+    return trend_value(trend_page, "V29", now_seconds_in_hour)
+
+
+def trend_value(
+    trend_page: Any, series: str, now_seconds_in_hour: float
+) -> Optional[float]:
+    """Return the current value of a series from the trend of this hour.
+
+    It is the last point that is not null. None if it is not recent, not valid
+    or missing (for example in the first minutes of the hour).
+    """
+    trend = _trend_data(trend_page)
+    seconds, powers = trend.get("x"), trend.get(series)
     if not isinstance(seconds, list) or not isinstance(powers, list):
         return None
     for second, power in reversed(list(zip(seconds, powers))):
@@ -168,6 +227,7 @@ def synthetic_main(
     operating_hours: Any = None,
     circuits: Optional[Dict[str, Any]] = None,
     power: Optional[float] = None,
+    trend_page: Any = None,
 ) -> Optional[Dict[str, Any]]:
     """Build a reduced 'main' page from other pages, when 'main' is missing.
 
@@ -200,6 +260,20 @@ def synthetic_main(
             value = _number(circuit.get(field))
             if value is not None:
                 regs.append({"address": address, "value": value})
+    for name, address in _THERMOSTAT_REGISTERS.items():
+        circuit = block((circuits or {}).get(name), "HeatingCircleData")
+        value = _thermostat(circuit.get("circle_termo_temp"))
+        if value is not None:
+            regs.append({"address": address, "value": value})
     if power is not None:
         regs.append({"address": 2129, "value": power})
+    for address, series in _TREND_STATES.items():
+        value = trend_state(trend_page, series)
+        if value is not None:
+            regs.append({"address": address, "value": value})
+    for name, address in _MODE_REGISTERS.items():
+        circuit = block((circuits or {}).get(name), "HeatingCircleData")
+        value = _number(circuit.get("circle_mode"))
+        if value is not None and value in range(0, 8):
+            regs.append({"address": address, "value": int(value)})
     return {"ModbusReg": regs} if regs else None

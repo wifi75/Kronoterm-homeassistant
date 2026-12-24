@@ -114,6 +114,72 @@
       },
       "alternative_source_pump": {
         "name": "Alternativquellen-Pumpe"
+      },
+      "compressor_running": {
+        "name": "Kompressor in Betrieb"
+      },
+      "cloud_error": {
+        "name": "Wärmepumpenfehler"
+      },
+      "additional_source_running": {
+        "name": "Zusätzliche Quelle in Betrieb"
+      },
+      "additional_sources_both_active": {
+        "name": "Beide zusätzlichen Quellen aktiv"
+      },
+      "antifreeze_program": {
+        "name": "Frostschutzprogramm"
+      },
+      "pv_signal": {
+        "name": "PV-Signal"
+      },
+      "electric_heater": {
+        "name": "Elektroheizung"
+      },
+      "passive_cooling": {
+        "name": "Passive Kühlung"
+      },
+      "holiday_mode": {
+        "name": "Urlaubsmodus"
+      },
+      "screed_drying": {
+        "name": "Estrichtrocknung"
+      },
+      "cloud_module_connection": {
+        "name": "Verbindung des Webmoduls"
+      },
+      "winter_mode": {
+        "name": "Winterbetrieb"
+      },
+      "system_filling": {
+        "name": "Befüllung der Heizungsanlage"
+      },
+      "pool_enabled": {
+        "name": "Pool aktiviert"
+      },
+      "loop_1_adaptive_curve": {
+        "name": "Adaptive Heizkurve Kreis 1"
+      },
+      "loop_1_kt_thermostat": {
+        "name": "KT-Thermostat Kreis 1 aktiv"
+      },
+      "loop_2_adaptive_curve": {
+        "name": "Adaptive Heizkurve Kreis 2"
+      },
+      "loop_2_kt_thermostat": {
+        "name": "KT-Thermostat Kreis 2 aktiv"
+      },
+      "loop_3_adaptive_curve": {
+        "name": "Adaptive Heizkurve Kreis 3"
+      },
+      "loop_3_kt_thermostat": {
+        "name": "KT-Thermostat Kreis 3 aktiv"
+      },
+      "loop_4_adaptive_curve": {
+        "name": "Adaptive Heizkurve Kreis 4"
+      },
+      "loop_4_kt_thermostat": {
+        "name": "KT-Thermostat Kreis 4 aktiv"
       }
     },
     "sensor": {
@@ -258,7 +324,9 @@
           "pool_heating": "Poolheizung",
           "thermal_disinfection": "Thermische Desinfektion",
           "standby": "Bereitschaft",
-          "remote_deactivation": "Fernabschaltung"
+          "remote_deactivation": "Fernabschaltung",
+          "start": "Start",
+          "protection": "Verdichterschutz"
         }
       },
       "error_warning": {
@@ -305,7 +373,13 @@
         "name": "Aktueller Warmwasser-Sollwert"
       },
       "dhw_schedule_status": {
-        "name": "Warmwasser Zeitplanstatus"
+        "name": "Warmwasser Zeitplanstatus",
+        "state": {
+          "off": "Aus",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Komfort"
+        }
       },
       "dhw_eco_offset": {
         "name": "Warmwasser ECO-Offset"
@@ -317,7 +391,13 @@
         "name": "Aktueller Pufferspeicher-Sollwert"
       },
       "reservoir_schedule_status": {
-        "name": "Pufferspeicher Zeitplanstatus"
+        "name": "Pufferspeicher Zeitplanstatus",
+        "state": {
+          "off": "Aus",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Komfort"
+        }
       },
       "main_pump_status": {
         "name": "Hauptumwälzpumpe"
@@ -329,7 +409,13 @@
         "name": "Wärmepumpe Komfort-Offset"
       },
       "loop_1_schedule_status": {
-        "name": "Zeitplanstatus Kreis 1"
+        "name": "Zeitplanstatus Kreis 1",
+        "state": {
+          "off": "Aus",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Komfort"
+        }
       },
       "loop_1_pump_status": {
         "name": "Pumpenstatus Kreis 1"
@@ -350,7 +436,13 @@
         "name": "Aktueller Sollwert Kreis 2"
       },
       "loop_2_schedule_status": {
-        "name": "Zeitplanstatus Kreis 2"
+        "name": "Zeitplanstatus Kreis 2",
+        "state": {
+          "off": "Aus",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Komfort"
+        }
       },
       "loop_2_pump_status": {
         "name": "Pumpenstatus Kreis 2"
@@ -374,7 +466,13 @@
         "name": "Aktueller Sollwert Kreis 3"
       },
       "loop_3_schedule_status": {
-        "name": "Zeitplanstatus Kreis 3"
+        "name": "Zeitplanstatus Kreis 3",
+        "state": {
+          "off": "Aus",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Komfort"
+        }
       },
       "loop_3_pump_status": {
         "name": "Pumpenstatus Kreis 3"
@@ -398,7 +496,13 @@
         "name": "Aktueller Sollwert Kreis 4"
       },
       "loop_4_schedule_status": {
-        "name": "Zeitplanstatus Kreis 4"
+        "name": "Zeitplanstatus Kreis 4",
+        "state": {
+          "off": "Aus",
+          "normal": "Normal",
+          "eco": "Eco",
+          "comfort": "Komfort"
+        }
       },
       "loop_4_pump_status": {
         "name": "Pumpenstatus Kreis 4"
@@ -629,6 +733,54 @@
           "eco": "Eco",
           "comfort": "Komfort"
         }
+      },
+      "reservoir_temperature": {
+        "name": "Pufferspeichertemperatur"
+      },
+      "info_pump_model": {
+        "name": "Wärmepumpenmodell"
+      },
+      "info_firmware": {
+        "name": "Firmware"
+      },
+      "info_bootloader": {
+        "name": "Bootloader"
+      },
+      "info_controller": {
+        "name": "Reglerversion"
+      },
+      "activations_defrost_total": {
+        "name": "Abtauaktivierungen (gesamt)"
+      },
+      "inverter_frequency": {
+        "name": "Inverterfrequenz"
+      },
+      "loop_1_thermostat_firmware": {
+        "name": "Thermostat-Firmware Kreis 1"
+      },
+      "loop_2_thermostat_firmware": {
+        "name": "Thermostat-Firmware Kreis 2"
+      },
+      "loop_3_thermostat_firmware": {
+        "name": "Thermostat-Firmware Kreis 3"
+      },
+      "loop_4_thermostat_firmware": {
+        "name": "Thermostat-Firmware Kreis 4"
+      },
+      "last_alarm": {
+        "name": "Letzter Alarm"
+      },
+      "loop_1_thermostat_model": {
+        "name": "Thermostatmodell Kreis 1"
+      },
+      "loop_2_thermostat_model": {
+        "name": "Thermostatmodell Kreis 2"
+      },
+      "loop_3_thermostat_model": {
+        "name": "Thermostatmodell Kreis 3"
+      },
+      "loop_4_thermostat_model": {
+        "name": "Thermostatmodell Kreis 4"
       }
     },
     "switch": {

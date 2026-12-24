@@ -66,6 +66,8 @@ API_QUERIES_GET = {
     "system_data": {"TopPage": "1", "Subpage": "2"},
     # Read only when 'main' is missing (see regs.synthetic_main)
     "operating_hours": {"TopPage": "3", "Subpage": "5"},
+    # Read only as a fallback too, at most every ALARMS_INTERVAL seconds
+    "alarms": {"TopPage": "1", "Subpage": "11"},
     # POST, also only when 'main' is missing: trends of one hour
     "trend_power": {"TopPage": "4", "Subpage": "1", "Action": "3"},
 }
@@ -132,12 +134,18 @@ MAIN_MODE_OPTIONS = {
     2: "comfort",
 }
 
+# Seconds between two reads of the alarms page
+ALARMS_INTERVAL = 1800
+
 # Base form data for the hourly trends (year, d1 and d2 = hour added dynamically):
-# V27 = inverter frequency (Hz), V29 = inverter electrical power (W)
+# V27 = inverter frequency (Hz), V29 = inverter electrical power (W),
+# D8 = reserve source, D70 = additional source (on/off)
 TREND_POWER_FORM_BASE = [
     ("type", "hour"),
     ("aValues[]", "27"),
     ("aValues[]", "29"),
+    ("dValues[]", "8"),
+    ("dValues[]", "70"),
 ]
 
 # Base form data for consumption fetching (date params added dynamically)

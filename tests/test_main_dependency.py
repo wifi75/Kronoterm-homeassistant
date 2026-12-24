@@ -71,13 +71,13 @@ def test_pressure_setting_is_not_shown_as_measured_pressure():
 # certezza. Un registro nuovo va messo qui oppure ricavato in regs.py.
 NOT_RECOVERABLE = {
     # sensori
-    2107, 2158, 2160, 2161, 2162, 2163, 2327, 2329, 2362, 2364, 2371, 2372,
+    2107, 2158, 2327, 2329, 2362, 2364, 2371, 2372,
     # 2325 è l'impostazione: la pressione misurata non passa dai registri
     2325,
     # sensori a elenco
     2006, 2007,
     # sensori binari
-    2002, 2003, 2028, 2038, 2088,
+    2028, 2038, 2088,
     # offset di pompa di calore e piscina
     2040, 2041, 2086, 2087,
 }  # fmt: skip
@@ -99,7 +99,11 @@ def test_every_cloud_register_is_classified():
         _fixture("operating_hours"),
         {**circuits, "dhw": _fixture("dhw")},
         R.synthetic_power(_fixture("trend_power"), 2220),
+        {"trend_data": {"D8": {"last": [1, 0]}, "D70": {"last": [1, 0]}}},
     )
     recovered = {reg["address"] for reg in page["ModbusReg"]}
     assert not recovered & NOT_RECOVERABLE
-    assert used == recovered | NOT_RECOVERABLE
+    # The circuit modes (climate entities) are not in the sensor/offset lists.
+    modes = {2026, 2042, 2052, 2062, 2072}
+    assert modes <= recovered
+    assert used == (recovered - modes) | NOT_RECOVERABLE

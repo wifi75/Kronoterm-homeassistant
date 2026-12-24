@@ -48,9 +48,10 @@ from .const import (
     RETRY_DELAY_BASE,
     SCHEDULE_MAX_CHANGES_PER_DAY,
     SCHEDULE_REFRESH_MINUTES,
+    ALARMS_INTERVAL,
     TREND_POWER_FORM_BASE,
 )
-from .regs import is_access_denied, synthetic_main, synthetic_power
+from .regs import is_access_denied, synthetic_main, synthetic_power, trend_value
 from .schedule import (
     CIRCUITS,
     Interval,
@@ -638,6 +639,8 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         _LOGGER.info("Initializing Kronoterm Main Coordinator")
         self._last_stats_sync_date = None
         self._consumption_date = None
+        self._alarms: Optional[Dict[str, Any]] = None
+        self._alarms_read_at: Optional[float] = None
         self._energy_statistic_ids = None
         self._stats_metadata_reset = False
         # Orari settimanali: circuito -> giorno (0 = lunedì) -> intervalli
@@ -779,8 +782,36 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
             "POST", self.api_queries_get["consumption"], form, polling=True
         )
 
-    async def _async_read_power(self) -> Optional[float]:
-        """Read the current electrical power (W) from the trends of this hour."""
+    async def _async_read_alarms(self) -> Optional[Dict[str, Any]]:
+        """Return the alarms page, read at most every ALARMS_INTERVAL seconds.
+
+        A failed read counts too: the last valid page is kept until the next one.
+        """
+        now = time.monotonic()
+        read_at = self._alarms_read_at
+        if self._down_reason or (
+            read_at is not None and now - read_at < ALARMS_INTERVAL
+        ):
+            return self._alarms
+        self._alarms_read_at = now
+        try:
+            page = await self._request_with_retries(
+                "GET", self.api_queries_get["alarms"], polling=True
+            )
+        except Exception as err:  # noqa: BLE001 - the alarms must not stop the poll
+            _LOGGER.warning("Kronoterm alarms page not available: %s", err)
+            return self._alarms
+        if is_access_denied(page):
+            self._log_denied("alarms", page)
+        elif isinstance(page, dict) and isinstance(page.get("AlarmsData"), list):
+            self._denied_logged_at.pop("alarms", None)
+            self._alarms = page
+        else:
+            _LOGGER.warning("Kronoterm alarms page without data")
+        return self._alarms
+
+    async def _async_read_trend(self) -> tuple[Any, float]:
+        """Read the trends of this hour: the page and the seconds in the hour."""
         now = dt_util.now()
         form = TREND_POWER_FORM_BASE + [
             ("year", str(now.year)),
@@ -796,7 +827,7 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         # An old page is never reused: its times are relative to its own hour.
         self._last_good.pop("trend_power", None)
         page = self._keep_last_good("trend_power", page)
-        return synthetic_power(page, now.minute * 60 + now.second)
+        return page, now.minute * 60 + now.second
 
     def _get_headers(self) -> Dict[str, str]:
         if getattr(self, "_use_web_session", False):
@@ -904,13 +935,19 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
             if data["main"] is None:
                 # Fallback: the pages already read above have part of the values,
                 # operating hours and power need one more request each.
-                hours = await self._poll_pages("operating_hours")
+                data.update(await self._poll_pages("operating_hours"))
+                trend_page, seconds = await self._async_read_trend()
                 data["main"] = synthetic_main(
                     data["system_data"],
-                    hours["operating_hours"],
+                    data["operating_hours"],
                     {k: data.get(k) for k in ("loop1", "loop2", "loop3", "loop4", "dhw")},
-                    await self._async_read_power(),
+                    synthetic_power(trend_page, seconds),
+                    trend_page,
                 )
+                data["trend"] = trend_page and {
+                    "inverter_frequency": trend_value(trend_page, "V27", seconds)
+                }
+                data["alarms"] = await self._async_read_alarms()
             self._finish_poll(data)
 
             if self.data and "info" in self.data:

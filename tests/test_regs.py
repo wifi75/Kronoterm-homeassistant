@@ -99,8 +99,9 @@ def test_missing_measured_values_are_left_out():
 
 def test_working_function_only_with_known_values():
     assert _synthetic(working_function="1")[2001] == 1
-    assert _synthetic(working_function=7)[2001] == 7
-    for unknown in (6, 8, 99, -1, None, "x"):
+    for known in (6, 7, 8):  # avvio, spegnimento remoto, protezione compressore
+        assert _synthetic(working_function=known)[2001] == known
+    for unknown in (9, 99, -1, None, "x"):
         assert 2001 not in _synthetic(working_function=unknown)
 
 
@@ -158,7 +159,7 @@ TREND = json.loads((FIXTURES / "trend_power.json").read_text("utf-8"))
 def test_offsets_from_the_circuit_pages():
     page = R.synthetic_main(None, None, {"loop1": LOOP1, "loop2": None, "dhw": DHW})
     regs = {reg["address"]: reg["value"] for reg in page["ModbusReg"]}
-    assert regs == {2047: -0.5, 2048: 0.5, 2030: -5, 2031: 6}
+    assert regs == {2047: -0.5, 2048: 0.5, 2030: -5, 2031: 6, 2042: 2, 2026: 2, 2160: 21.4}
 
 
 @pytest.mark.parametrize("loop", [1, 2, 3, 4])
@@ -168,6 +169,8 @@ def test_each_loop_has_its_own_registers(loop):
     assert page["ModbusReg"] == [
         {"address": eco, "value": -0.5},
         {"address": eco + 1, "value": 0.5},
+        {"address": 2159 + loop, "value": 21.4},
+        {"address": 2032 + 10 * loop, "value": 2},
     ]
 
 
@@ -229,3 +232,68 @@ def test_power_must_be_recent():
 )
 def test_no_power_without_valid_data(page):
     assert R.synthetic_power(page, 2220) is None
+
+
+@pytest.mark.parametrize("mode", [None, "x", -1, 99, 1.5e9])
+def test_invalid_circuit_mode_is_left_out(mode):
+    page = {"HeatingCircleData": {"circle_mode": mode}}
+    assert R.synthetic_main(None, None, {"loop1": page}) is None
+
+
+def test_circuit_mode_registers_match_the_write_path():
+    page = R.synthetic_main(None, None, {k: LOOP1 for k in ("loop1", "loop2", "loop3", "loop4", "dhw")})
+    modes = {reg["address"]: reg["value"] for reg in page["ModbusReg"] if reg["value"] == 2 and reg["address"] in (2042, 2052, 2062, 2072, 2026)}
+    assert set(modes) == {2042, 2052, 2062, 2072, 2026}
+
+
+# Serie reali della richiesta Tendenze del 24/12 (D90 riscaldamento, D24 sbrinamento)
+D90 = {"ts": [1798101416], "ev": [0], "last": [1798091789, 1], "next": [None, None]}
+D24 = {"ts": [], "ev": [], "last": [1797878392, 0], "next": [None, None]}
+
+
+def _digital(**series):
+    return {"trend_data": series}
+
+
+def test_trend_state_uses_the_last_event_then_the_previous_state():
+    page = _digital(D90=D90, D24=D24)
+    assert R.trend_state(page, "D90") == 0  # l'evento dell'ora vince su last = 1
+    assert R.trend_state(page, "D24") == 0
+    assert R.trend_state(_digital(D90={**D90, "ts": [], "ev": []}), "D90") == 1
+    two = {**D90, "ts": [1798101416, 1798101000], "ev": [0, 1]}
+    assert R.trend_state(_digital(D90=two), "D90") == 0
+
+
+@pytest.mark.parametrize(
+    "series",
+    [
+        None,
+        [],
+        {},
+        {"last": [None, None]},
+        {"last": [1797878392]},
+        {"last": [1797878392, 7]},
+        {"ts": [1798101416], "ev": [], "last": [1797878392, 1]},
+        {"ts": [None], "ev": [1], "last": [1797878392, 1]},
+        {"ts": [1798101416], "ev": [None], "last": [1797878392, 1]},
+    ],
+)
+def test_invalid_trend_state(series):
+    assert R.trend_state(_digital(D8=series), "D8") is None
+    assert R.synthetic_main(None, trend_page=_digital(D8=series)) is None
+
+
+def test_trend_states_become_registers():
+    page = R.synthetic_main(None, trend_page=_digital(D8=D24, D70=D90, D0=D90, D25=D90))
+    assert page == {
+        "ModbusReg": [{"address": 2002, "value": 0}, {"address": 2003, "value": 0}]
+    }
+
+
+def test_thermostat_temperature_of_a_loop_without_thermostat_is_left_out():
+    def loop(value):
+        return {"HeatingCircleData": {"circle_termo_temp": value}}
+
+    circuits = {"loop1": loop("21.4"), "loop2": loop("0.0"), "loop3": loop("-60.0")}
+    page = R.synthetic_main(None, circuits=circuits)
+    assert page == {"ModbusReg": [{"address": 2160, "value": 21.4}]}

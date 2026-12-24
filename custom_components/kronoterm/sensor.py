@@ -1,5 +1,6 @@
 import logging
 import re
+import time
 from typing import Any, Dict, List, Optional
 
 from homeassistant.config_entries import ConfigEntry
@@ -20,6 +21,7 @@ from .energy import (
     KronotermDailyEnergySensor,
     KronotermDailyEnergyCombinedSensor,
 )
+from .cloud_data import SENSORS, CloudValue, attributes, is_published, read
 from .const import (
     DOMAIN,
     SENSOR_DEFINITIONS,
@@ -169,13 +171,27 @@ class KronotermModbusRegSensor(KronotermModbusBase, SensorEntity):
 class KronotermCloudPressureSensor(KronotermModbusRegSensor):
     """Measured system pressure (cloud).
 
-    The register of the 'main' page is the pressure setting: it is used only if
-    the cloud does not publish the measured value.
+    The cloud publishes the measured value only from time to time. The last one
+    is kept for a few hours so the sensor does not flicker. The register of the
+    'main' page (2325) is the pressure setting, never the measure.
     """
+
+    KEEP_SECONDS = 6 * 3600
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        self._last_pressure: Optional[float] = None
+        self._last_pressure_at: float = 0.0
 
     def _get_modbus_value(self) -> Optional[Any]:
         measured = measured_pressure(self.coordinator.data)
-        return measured if measured is not None else super()._get_modbus_value()
+        now = time.monotonic()
+        if measured is not None:
+            self._last_pressure, self._last_pressure_at = measured, now
+            return measured
+        if self._last_pressure is not None and now - self._last_pressure_at < self.KEEP_SECONDS:
+            return self._last_pressure
+        return None
 
 
 class KronotermEnumSensor(KronotermModbusBase, SensorEntity):
@@ -258,6 +274,11 @@ class KronotermJsonSensor(CoordinatorEntity, SensorEntity):
         return self._device_info
 
     @property
+    def available(self) -> bool:
+        """Not available without a value, for example if the sensor is not there."""
+        return super().available and self.native_value is not None
+
+    @property
     def native_value(self) -> Optional[float]:
         value = self.coordinator.data
         if not value:
@@ -271,7 +292,9 @@ class KronotermJsonSensor(CoordinatorEntity, SensorEntity):
                 value = re.sub(r"[^\d\.\-]", "", value)
                 if value == "":
                     return None
-            return round(float(value), 2)
+            number = round(float(value), 2)
+            # About -60 °C is how the cloud reports a sensor that is not there.
+            return None if number <= -59.0 else number
         except (KeyError, IndexError, TypeError, ValueError):
             return None
 
@@ -321,6 +344,48 @@ class KronotermJsonEnumSensor(CoordinatorEntity, SensorEntity):
             return self._options.get(int_val)
         except (KeyError, IndexError, TypeError, ValueError):
             return None
+
+
+class KronotermCloudValueSensor(CoordinatorEntity, SensorEntity):
+    """Read-only value of a cloud page (see cloud_data.py)."""
+
+    _attr_has_entity_name = True
+
+    def __init__(
+        self,
+        coordinator: DataUpdateCoordinator,
+        device_info: Dict[str, Any],
+        definition: CloudValue,
+    ) -> None:
+        super().__init__(coordinator)
+        self._definition = definition
+        self._attr_device_info = device_info
+        self._attr_translation_key = definition.key
+        self._attr_unique_id = (
+            f"{coordinator.config_entry.entry_id}_{DOMAIN}_{definition.key}"
+        )
+        self._attr_icon = definition.icon
+        self._attr_native_unit_of_measurement = definition.unit
+        if definition.device_class:
+            self._attr_device_class = SensorDeviceClass(definition.device_class)
+        if definition.state_class:
+            self._attr_state_class = SensorStateClass(definition.state_class)
+        if definition.options:
+            self._attr_options = list(definition.options)
+        if definition.diagnostic:
+            self._attr_entity_category = EntityCategory.DIAGNOSTIC
+
+    @property
+    def available(self) -> bool:
+        return super().available and read(self._definition, self.coordinator.data)[0]
+
+    @property
+    def native_value(self) -> Any:
+        return read(self._definition, self.coordinator.data)[1]
+
+    @property
+    def extra_state_attributes(self) -> Optional[Dict[str, Any]]:
+        return attributes(self._definition, self.coordinator.data)
 
 
 class KronotermCalculatedPowerFromCapacitySensor(CoordinatorEntity, SensorEntity):
@@ -738,6 +803,12 @@ async def _async_setup_cloud_entities(
                             state_class=SensorStateClass.MEASUREMENT,
                         )
                     )
+
+    json_entities += [
+        KronotermCloudValueSensor(coordinator, device_info, definition)
+        for definition in SENSORS
+        if is_published(definition, coordinator)
+    ]
 
     # Energy sensors
     energy_sensors = [

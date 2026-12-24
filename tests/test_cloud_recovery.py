@@ -147,6 +147,8 @@ class Cloud:
             return HOURS
         if page == "4/1":
             return TREND
+        if page == "1/11":
+            return {"AlarmsData": [], "result": "success"}
         if page == "4/4":
             return {"trend_consumption": {"CompHeating": [1]}}
         return {"result": "success"}
@@ -241,6 +243,7 @@ def test_denied_main_page_degrades_without_new_logins(env, caplog):
         assert env.cloud.pages.count("1/2") == 5  # già letta, nessuna in più
         assert env.cloud.pages.count("3/5") == 5  # ore: una in più per ciclo
         assert env.cloud.pages.count("4/1") == 5  # potenza: una in più per ciclo
+        assert env.cloud.pages.count("1/11") == 1  # allarmi: una ogni 30 minuti
         assert "1/1" not in env.cloud.pages
         assert len(warnings()) == 1 and "denies access" in warnings()[0]
 
@@ -275,7 +278,8 @@ def test_fallback_starts_when_the_last_good_data_expires(env):
         for page in ("3/5", "4/1"):
             assert page not in env.cloud.pages[:requests]
             assert env.cloud.pages.count(page) == 1
-        assert len(env.cloud.pages) - requests == requests // 4 + 2
+        assert env.cloud.pages.count("1/11") == 1
+        assert len(env.cloud.pages) - requests == requests // 4 + 3
 
         env.cloud.answer = lambda page, web: Cloud.good(page)
         assert (await c._async_update_data())["main"] == MAIN  # i dati veri vincono
@@ -336,7 +340,8 @@ def test_offsets_and_power_reach_the_registers(env):
         await c._perform_login()
         regs = _registers(await c._async_update_data())
         assert (regs[2047], regs[2048], regs[2030], regs[2031]) == (-0.5, 0.5, -5, 6)
-        assert regs[2129] == 2394
+        assert regs[2129] == 2394 and regs[2160] == 21.4
+        assert not {2002, 2003} & set(regs)  # serie non presenti nella risposta
 
     asyncio.run(run())
     assert sorted(env.cloud.forms["4/1"]) == [
@@ -344,6 +349,8 @@ def test_offsets_and_power_reach_the_registers(env):
         ("aValues[]", "29"),
         ("d1", "358"),
         ("d2", "9"),
+        ("dValues[]", "70"),
+        ("dValues[]", "8"),
         ("type", "hour"),
         ("year", "2026"),
     ]
@@ -361,6 +368,69 @@ def test_failed_power_page_leaves_the_rest_and_is_never_reused(env, answer):
         pages["4/1"] = answer
         regs = _registers(await c._async_update_data())
         assert 2129 not in regs and regs[2090] == 4469
+        assert c._session_valid
+
+    asyncio.run(run())
+    assert env.cloud.handshakes == 1 and env.cloud.web_logins == 0
+
+
+def test_hours_and_trend_are_stored_only_while_main_is_denied(env):
+    trend = json.loads(json.dumps(TREND))
+    trend["trend_data"]["D8"] = {"ts": [], "ev": [], "last": [1797878392, 0]}
+    trend["trend_data"]["D70"] = {"ts": [1798101416], "ev": [1], "last": [1798091789, 0]}
+    pages = {"5/3": DENIED, "4/1": trend}
+    env.cloud.answer = lambda page, web: pages.get(page) or Cloud.good(page)
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        data = await c._async_update_data()
+        assert data["operating_hours"]["OperatingHours"]["mainCircPump"] == 6099
+        assert data["trend"] == {"inverter_frequency": 100}
+        regs = _registers(data)
+        assert (regs[2003], regs[2002]) == (0, 1)
+
+        del pages["5/3"]
+        requests = len(env.cloud.pages)
+        data = await c._async_update_data()
+        assert "operating_hours" not in data and "trend" not in data
+        assert not {"3/5", "4/1"} & set(env.cloud.pages[requests:])
+
+    asyncio.run(run())
+
+
+def test_alarms_are_read_every_half_hour_and_only_while_main_is_denied(env):
+    alarms = {"AlarmsData": [{"number": "5051", "desc": "x"}], "result": "success"}
+    pages = {"1/11": alarms}
+    env.cloud.answer = lambda page, web: pages.get(page) or Cloud.good(page)
+
+    def reads():
+        return env.cloud.pages.count("1/11")
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        assert "alarms" not in await c._async_update_data()
+        assert reads() == 0
+
+        pages["5/3"] = DENIED
+        c._last_good.clear()
+        for _ in range(6):  # 25 minuti
+            assert (await c._async_update_data())["alarms"] == alarms
+            env.clock.now += 299
+        assert reads() == 1
+        env.clock.now += 10
+        for answer in (DENIED, {"result": "success"}, FAIL):
+            pages["1/11"] = answer
+            env.clock.now += 1800
+            before = reads()
+            for _ in range(2):  # anche una lettura fallita vale per mezz'ora
+                data = await c._async_update_data()
+                assert data["alarms"] == alarms and data["main"]
+            assert reads() > before
+            done = reads()
+            await c._async_update_data()
+            assert reads() == done
         assert c._session_valid
 
     asyncio.run(run())

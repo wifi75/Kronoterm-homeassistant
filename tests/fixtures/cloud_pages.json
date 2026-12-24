@@ -1,0 +1,369 @@
+{
+  "system_data": {
+    "TemperaturesAndConfig": {
+      "heatpump_on": 1,
+      "working_function": 0,
+      "additional_source_on": 0,
+      "actual_additional_source_on": 0,
+      "additional_antifrost_program": 0,
+      "pv_status": 0,
+      "electric_heater_on": 0,
+      "both_add_sources_on": 0,
+      "reserve_source_on": 0,
+      "error": 0,
+      "service_on": 0,
+      "alt_source_on": 0,
+      "defrost_on": 0,
+      "passive_cooling": 0,
+      "main_mode": 0,
+      "force_tap_water_heating": 0,
+      "air_water_pump": 5,
+      "annual_winter_mode_on": 1,
+      "optimization_enabled": 0,
+      "holiday_mode_enabled": 0,
+      "compressor_protection_status": 0,
+      "compressor_status": 1,
+      "circle_1_circ_pump": 1,
+      "circle_2_circ_pump": 0,
+      "circle_3_circ_pump": 0,
+      "circle_4_circ_pump": 0,
+      "reservoir_temp": "33.8",
+      "heating_circle_1_temp": "21.4",
+      "tap_water_temp": "42.7",
+      "outside_temp": "4.5",
+      "alt_source_temp": "-60.0",
+      "pool_temp": "-60.0",
+      "heating_circle_2_temp": "-59.9",
+      "heating_circle_3_temp": "-60.0",
+      "heating_circle_4_temp": "-60.0",
+      "alt_source_temp_visible": 0,
+      "pool_active": 0,
+      "reservoir_installed": 0,
+      "optimized_OC": 0,
+      "circle_1_installed": 1,
+      "circle_2_installed": 0,
+      "circle_3_installed": 0,
+      "circle_4_installed": 0,
+      "tap_water_installed": 1,
+      "circle_1_type": 3,
+      "circle_2_type": 0,
+      "circle_3_type": 0,
+      "circle_4_type": 0,
+      "building_type": 0,
+      "passive_cooling_enabled": 0
+    },
+    "SystemData": [
+      {
+        "circle_id": 0,
+        "circle_temp": "33.8",
+        "calc_temp": "39.4",
+        "circle_mode": 2,
+        "circle_status": 1,
+        "calc_circ_pump": 1,
+        "circle_curve": 1,
+        "is_installed": 0
+      },
+      {
+        "circle_id": 1,
+        "circle_temp": "21.4",
+        "calc_temp": "21.3",
+        "inlet_temp": "33.8",
+        "circle_mode": 2,
+        "circle_status": 1,
+        "calc_circ_pump": 1,
+        "circle_curve": 1,
+        "calc_termo": 1,
+        "is_installed": 1,
+        "circle_type": 3
+      },
+      {
+        "circle_id": 2,
+        "circle_temp": "-59.9",
+        "calc_temp": "19.9",
+        "circle_mode": 2,
+        "calc_circ_pump": 0,
+        "calc_termo": 0,
+        "circle_status": 1,
+        "circle_curve": 1,
+        "is_installed": 0,
+        "circle_type": 0
+      },
+      {
+        "circle_id": 3,
+        "circle_temp": "-60.0",
+        "calc_temp": "19.9",
+        "circle_mode": 2,
+        "calc_circ_pump": 0,
+        "calc_termo": 0,
+        "circle_status": 1,
+        "circle_curve": 1,
+        "is_installed": 0,
+        "circle_type": 0
+      },
+      {
+        "circle_id": 4,
+        "circle_temp": "-60.0",
+        "calc_temp": "19.9",
+        "circle_mode": 2,
+        "calc_circ_pump": 0,
+        "calc_termo": 0,
+        "circle_status": 1,
+        "circle_curve": 1,
+        "is_installed": 0,
+        "circle_type": 0
+      },
+      {
+        "circle_id": 5,
+        "circle_temp": "42.7",
+        "calc_temp": "500.0",
+        "circle_mode": 2,
+        "circle_status": 0,
+        "calc_circ_pump": 0,
+        "is_installed": 1
+      },
+      {
+        "circle_id": 6,
+        "circle_temp": "-60.0",
+        "calc_temp": "23.0",
+        "circle_mode": 2,
+        "circle_status": 1,
+        "calc_circ_pump": 0,
+        "calc_termo": 0,
+        "is_installed": 0
+      },
+      {
+        "circle_id": 7,
+        "circle_temp": "-60.0",
+        "calc_circ_pump": 0,
+        "is_installed": 0
+      }
+    ],
+    "CurrentFunctionData": [
+      {
+        "pv_temp": "33.8",
+        "dv_temp": "38.6",
+        "in_temp": "-2.5",
+        "out_temp": "85.4"
+      }
+    ],
+    "ConnectionStatus": {
+      "module": 1,
+      "cloud": 1
+    }
+  },
+  "info": {
+    "TemperaturesAndConfig": {
+      "heatpump_on": 1,
+      "working_function": 0,
+      "additional_source_on": 0,
+      "actual_additional_source_on": 0,
+      "additional_antifrost_program": 0,
+      "pv_status": 0,
+      "electric_heater_on": 0,
+      "both_add_sources_on": 0,
+      "reserve_source_on": 0,
+      "error": 0,
+      "service_on": 0,
+      "alt_source_on": 0,
+      "defrost_on": 0,
+      "passive_cooling": 0,
+      "main_mode": 0,
+      "force_tap_water_heating": 0,
+      "air_water_pump": 5,
+      "annual_winter_mode_on": 1,
+      "optimization_enabled": 0,
+      "holiday_mode_enabled": 0,
+      "compressor_protection_status": 0,
+      "compressor_status": 1,
+      "circle_1_circ_pump": 1,
+      "circle_2_circ_pump": 0,
+      "circle_3_circ_pump": 0,
+      "circle_4_circ_pump": 0,
+      "reservoir_temp": "33.7",
+      "heating_circle_1_temp": "21.4",
+      "tap_water_temp": "42.7",
+      "outside_temp": "4.5",
+      "alt_source_temp": "-60.0",
+      "pool_temp": "-60.0",
+      "heating_circle_2_temp": "-59.9",
+      "heating_circle_3_temp": "-60.0",
+      "heating_circle_4_temp": "-60.0",
+      "alt_source_temp_visible": 0,
+      "pool_active": 0,
+      "reservoir_installed": 0,
+      "optimized_OC": 0,
+      "circle_1_installed": 1,
+      "circle_2_installed": 0,
+      "circle_3_installed": 0,
+      "circle_4_installed": 0,
+      "tap_water_installed": 1,
+      "circle_1_type": 3,
+      "circle_2_type": 0,
+      "circle_3_type": 0,
+      "circle_4_type": 0,
+      "building_type": 0,
+      "passive_cooling_enabled": 0
+    },
+    "InfoData": {
+      "firmware": "3.7.0 (0xA801)",
+      "bootloader": "3.0.0",
+      "controller": "3.16-1",
+      "pumpModel": "Hydro C 2 + Adapt 0312-K3 HT / HK 1F",
+      "C1_thermostat_type": 202,
+      "C1_thermostat_fw": "2.9",
+      "C2_thermostat_type": 0,
+      "C2_thermostat_fw": "0.0",
+      "C3_thermostat_type": 0,
+      "C3_thermostat_fw": "0.0",
+      "C4_thermostat_type": 0,
+      "C4_thermostat_fw": "0.0",
+      "forcedCSVupdate": 0,
+      "update_mode": 1
+    }
+  },
+  "shortcuts": {
+    "ShortcutsData": {
+      "heatpump_on": 1,
+      "fast_water_heating": 0,
+      "additional_source": 0,
+      "annual_winter_mode": 2,
+      "reserve_source": 0,
+      "pool": 0,
+      "defrost": 0
+    }
+  },
+  "reservoir": {
+    "HeatingCircleData": {
+      "circle_temp": "19.9",
+      "circle_curve": 1,
+      "circle_calc_temp": "39.4",
+      "circle_mode": 2,
+      "circle_status": 1,
+      "circle_circ_pump": 1,
+      "circle_eco_offset": 0,
+      "circle_comfort_offset": 0
+    }
+  },
+  "loop1": {
+    "HeatingCircleData": {
+      "circle_temp": "21.3",
+      "circle_curve": 1,
+      "circle_calc_temp": "21.3",
+      "circle_mode": 2,
+      "circle_status": 1,
+      "circle_circ_pump": 1,
+      "circle_termo": 1,
+      "circle_eco_offset": -0.5,
+      "circle_comfort_offset": 0.5,
+      "circle_termo_temp": "21.4",
+      "circle_type": 3
+    }
+  },
+  "loop2": {
+    "HeatingCircleData": {
+      "circle_temp": "19.9",
+      "circle_curve": 1,
+      "circle_calc_temp": "19.9",
+      "circle_mode": 2,
+      "circle_status": 1,
+      "circle_circ_pump": 0,
+      "circle_termo": 0,
+      "circle_eco_offset": 0,
+      "circle_comfort_offset": 1,
+      "circle_termo_temp": "0.0",
+      "circle_type": 0
+    }
+  },
+  "loop3": {
+    "HeatingCircleData": {
+      "circle_temp": "19.9",
+      "circle_curve": 1,
+      "circle_calc_temp": "19.9",
+      "circle_mode": 2,
+      "circle_status": 1,
+      "circle_circ_pump": 0,
+      "circle_termo": 0,
+      "circle_eco_offset": 0,
+      "circle_comfort_offset": 0,
+      "circle_termo_temp": "0.0",
+      "circle_type": 0
+    }
+  },
+  "loop4": {
+    "HeatingCircleData": {
+      "circle_temp": "19.9",
+      "circle_curve": 1,
+      "circle_calc_temp": "19.9",
+      "circle_mode": 2,
+      "circle_status": 1,
+      "circle_circ_pump": 0,
+      "circle_termo": 0,
+      "circle_eco_offset": 0,
+      "circle_comfort_offset": 0,
+      "circle_termo_temp": "0.0",
+      "circle_type": 0
+    }
+  },
+  "dhw": {
+    "HeatingCircleData": {
+      "circle_temp": "45.0",
+      "circle_calc_temp": "500.0",
+      "circle_mode": 2,
+      "circle_status": 0,
+      "circle_circ_pump": 0,
+      "circle_eco_offset": -5,
+      "circle_comfort_offset": 6
+    }
+  },
+  "main_settings": {
+    "AdvancedSettings": {
+      "main_mode": 0,
+      "system_temperature_correction": -1,
+      "regime": 2
+    }
+  },
+  "operating_hours": {
+    "OperatingHours": {
+      "compressorCooling": 0,
+      "compressorHeating": 4469,
+      "compressorBoiler": 1038,
+      "compressorDaily": 0,
+      "mainCircPump": 6100,
+      "boilerCircPump": 1087,
+      "additionalSource1": 10,
+      "additionalSource2": 0,
+      "alternativeSource": 0,
+      "heatingSource": 5553,
+      "passive": 0,
+      "heatingOnNo": 755,
+      "coolingOnNo": 0,
+      "tapWaterOnNo": 1153,
+      "defrostNo": 1
+    }
+  },
+  "alarms": {
+    "AlarmsData": [
+      {
+        "number": "5051",
+        "type": "1.5.0",
+        "desc": "Connessione con modulo Web non è attiva. Si prega di verificare la connessione a Internet.",
+        "date": "30.11.2026 13:33",
+        "error_status": 3
+      },
+      {
+        "number": "2115-b5",
+        "type": "1.5.0",
+        "desc": "Interruzione Unità esterna - inverter",
+        "date": "17.08.2026 16:45",
+        "error_status": 0
+      },
+      {
+        "number": "2335-b4",
+        "type": "1.5.0",
+        "desc": "Tensione AC troppo bassa",
+        "date": "01.07.2026 21:29",
+        "error_status": 0
+      }
+    ]
+  }
+}

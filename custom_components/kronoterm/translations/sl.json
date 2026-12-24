@@ -114,6 +114,72 @@
       },
       "alternative_source_pump": {
         "name": "Črpalka alternativnega vira"
+      },
+      "compressor_running": {
+        "name": "Kompresor deluje"
+      },
+      "cloud_error": {
+        "name": "Napaka toplotne črpalke"
+      },
+      "additional_source_running": {
+        "name": "Dodatni vir deluje"
+      },
+      "additional_sources_both_active": {
+        "name": "Oba dodatna vira aktivna"
+      },
+      "antifreeze_program": {
+        "name": "Protizmrzovalni program"
+      },
+      "pv_signal": {
+        "name": "PV signal"
+      },
+      "electric_heater": {
+        "name": "Električni grelnik"
+      },
+      "passive_cooling": {
+        "name": "Pasivno hlajenje"
+      },
+      "holiday_mode": {
+        "name": "Dopust"
+      },
+      "screed_drying": {
+        "name": "Sušenje estriha"
+      },
+      "cloud_module_connection": {
+        "name": "Povezava spletnega modula"
+      },
+      "winter_mode": {
+        "name": "Zimski režim"
+      },
+      "system_filling": {
+        "name": "Polnjenje ogrevalnega sistema"
+      },
+      "pool_enabled": {
+        "name": "Bazen vklopljen"
+      },
+      "loop_1_adaptive_curve": {
+        "name": "Adaptivna krivulja kroga 1"
+      },
+      "loop_1_kt_thermostat": {
+        "name": "Termostat KT kroga 1 aktiven"
+      },
+      "loop_2_adaptive_curve": {
+        "name": "Adaptivna krivulja kroga 2"
+      },
+      "loop_2_kt_thermostat": {
+        "name": "Termostat KT kroga 2 aktiven"
+      },
+      "loop_3_adaptive_curve": {
+        "name": "Adaptivna krivulja kroga 3"
+      },
+      "loop_3_kt_thermostat": {
+        "name": "Termostat KT kroga 3 aktiven"
+      },
+      "loop_4_adaptive_curve": {
+        "name": "Adaptivna krivulja kroga 4"
+      },
+      "loop_4_kt_thermostat": {
+        "name": "Termostat KT kroga 4 aktiven"
       }
     },
     "sensor": {
@@ -258,7 +324,9 @@
           "pool_heating": "Ogrevanje bazena",
           "thermal_disinfection": "Toplotna dezinfekcija",
           "standby": "Spanje",
-          "remote_deactivation": "Oddaljena deaktivacija"
+          "remote_deactivation": "Oddaljena deaktivacija",
+          "start": "Zagon",
+          "protection": "Zaščita kompresorja"
         }
       },
       "error_warning": {
@@ -305,7 +373,13 @@
         "name": "Trenutna nastavljena vrednost sanitarne vode"
       },
       "dhw_schedule_status": {
-        "name": "Status urnika sanitarne vode"
+        "name": "Status urnika sanitarne vode",
+        "state": {
+          "off": "Izklopljeno",
+          "normal": "Normalno",
+          "eco": "Eko",
+          "comfort": "Udobje"
+        }
       },
       "dhw_eco_offset": {
         "name": "Odmik ECO sanitarne vode"
@@ -317,7 +391,13 @@
         "name": "Trenutna nastavljena vrednost zalogovnika"
       },
       "reservoir_schedule_status": {
-        "name": "Status urnika zalogovnika"
+        "name": "Status urnika zalogovnika",
+        "state": {
+          "off": "Izklopljeno",
+          "normal": "Normalno",
+          "eco": "Eko",
+          "comfort": "Udobje"
+        }
       },
       "main_pump_status": {
         "name": "Glavna obtočna črpalka"
@@ -329,7 +409,13 @@
         "name": "Odmik komfort toplotne črpalke"
       },
       "loop_1_schedule_status": {
-        "name": "Status urnika kroga 1"
+        "name": "Status urnika kroga 1",
+        "state": {
+          "off": "Izklopljeno",
+          "normal": "Normalno",
+          "eco": "Eko",
+          "comfort": "Udobje"
+        }
       },
       "loop_1_pump_status": {
         "name": "Status črpalke kroga 1"
@@ -350,7 +436,13 @@
         "name": "Trenutna nastavljena vrednost kroga 2"
       },
       "loop_2_schedule_status": {
-        "name": "Status urnika kroga 2"
+        "name": "Status urnika kroga 2",
+        "state": {
+          "off": "Izklopljeno",
+          "normal": "Normalno",
+          "eco": "Eko",
+          "comfort": "Udobje"
+        }
       },
       "loop_2_pump_status": {
         "name": "Status črpalke kroga 2"
@@ -374,7 +466,13 @@
         "name": "Trenutna nastavljena vrednost kroga 3"
       },
       "loop_3_schedule_status": {
-        "name": "Status urnika kroga 3"
+        "name": "Status urnika kroga 3",
+        "state": {
+          "off": "Izklopljeno",
+          "normal": "Normalno",
+          "eco": "Eko",
+          "comfort": "Udobje"
+        }
       },
       "loop_3_pump_status": {
         "name": "Status črpalke kroga 3"
@@ -398,7 +496,13 @@
         "name": "Trenutna nastavljena vrednost kroga 4"
       },
       "loop_4_schedule_status": {
-        "name": "Status urnika kroga 4"
+        "name": "Status urnika kroga 4",
+        "state": {
+          "off": "Izklopljeno",
+          "normal": "Normalno",
+          "eco": "Eko",
+          "comfort": "Udobje"
+        }
       },
       "loop_4_pump_status": {
         "name": "Status črpalke kroga 4"
@@ -629,6 +733,54 @@
           "eco": "Eko",
           "comfort": "Udobje"
         }
+      },
+      "reservoir_temperature": {
+        "name": "Temperatura zalogovnika"
+      },
+      "info_pump_model": {
+        "name": "Model toplotne črpalke"
+      },
+      "info_firmware": {
+        "name": "Vdelana programska oprema"
+      },
+      "info_bootloader": {
+        "name": "Zagonski nalagalnik"
+      },
+      "info_controller": {
+        "name": "Različica krmilnika"
+      },
+      "activations_defrost_total": {
+        "name": "Aktivacije odmrzovanja (skupaj)"
+      },
+      "inverter_frequency": {
+        "name": "Frekvenca inverterja"
+      },
+      "loop_1_thermostat_firmware": {
+        "name": "Programska oprema termostata kroga 1"
+      },
+      "loop_2_thermostat_firmware": {
+        "name": "Programska oprema termostata kroga 2"
+      },
+      "loop_3_thermostat_firmware": {
+        "name": "Programska oprema termostata kroga 3"
+      },
+      "loop_4_thermostat_firmware": {
+        "name": "Programska oprema termostata kroga 4"
+      },
+      "last_alarm": {
+        "name": "Zadnji alarm"
+      },
+      "loop_1_thermostat_model": {
+        "name": "Model termostata kroga 1"
+      },
+      "loop_2_thermostat_model": {
+        "name": "Model termostata kroga 2"
+      },
+      "loop_3_thermostat_model": {
+        "name": "Model termostata kroga 3"
+      },
+      "loop_4_thermostat_model": {
+        "name": "Model termostata kroga 4"
       }
     },
     "switch": {

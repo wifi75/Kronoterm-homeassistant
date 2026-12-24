@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026-12-24 — v1.24.13
+
+### Added
+- Every value that the cloud publishes in the pages the portal shows now has an entity, even if the bundled cards do not use it: hot water, pool and tank temperatures, calculated setpoints, circuit schedule status, compressor running, error, additional/alternative/electric sources, antifreeze, PV signal, holiday, passive cooling, firmware and controller info, thermostat model/firmware/active, heating curve points and adaptive curve, advanced settings (disinfection, screed drying), operating hours (cooling, pumps, additional source 2, defrost total, ...), inverter frequency (Hz) and the last alarm. They read pages that are already polled; the alarm page is read at most every 30 minutes, and only while the main page is refused.
+- Circuit and hot water operation mode is read from the circuit pages (same value the integration writes), so the circuit climate entities do not show "off" while heating when the main page is refused.
+- Reserve and additional source states from the digital series of the hourly trends (same request as the power).
+
+### Fixed
+- The measured pressure is published by the cloud only from time to time: the last value is kept for 6 hours, and the pressure setting (register 2325) is never shown as the measure.
+- Sensors of circuits that are not installed (about -60 °C) are unavailable instead of showing -59.9.
+- Switches whose field the cloud does not publish (anti-legionella, circulation) are "unknown" instead of "off".
+
 ## 2026-12-24 — v1.24.12
 
 ### Added
