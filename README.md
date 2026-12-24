@@ -292,6 +292,17 @@ If you need the missing values now, use [Modbus](#modbus-setup): it reads them d
 
 The integration supports both **Modbus TCP** (network) and **Modbus RTU** (serial) connections.
 
+#### Where to connect (ADAPT, VERSI, WPLV, ETERA, ADAPT MAX with the KSM controller)
+
+Kronoterm's own BMS manual ([Installation and operating manual for the BMS system, KSM V3.14-1](https://nau-gmbh.ch/wp-content/uploads/2025/03/Installation-and-Operating-Manual-for-BMS-System-Datenpunktliste.pdf), section 2, Figure 1) says:
+
+- The BMS is connected to the **TEX** terminals of the KSM controller board: **A+**, **B-** and **GND** (three wires). The other Modbus terminal, **TE2**, is for the room thermostats (KT-1, KT-2): do not use it for Home Assistant.
+- Settings: **8 data bits, no parity, 1 stop bit**, **baud rate 115200 (factory setting)** or 19200 (selectable with register 4270 from software version 3.09-1; some controllers are delivered with 19200), **Modbus address 20** (factory setting, changeable with register 4268). Whatever the controller uses, the adapter must use the same values.
+- The board also has a **12 V / GND** terminal marked "P. SUPPLY". The manual does not say it can power an adapter, so power the adapter from its own supply.
+- The registers of the BMS table include the values the Cloud no longer publishes (since 23/12/2026) in the main page: heat pump load (2327), heat output (2329), COP (2371), SCOP (2372), electrical energy (2361), thermal energy (2363), measured pressure (2326).
+
+Check the position of the TEX terminals on your own board before wiring. This has not been tested on a real heat pump yet.
+
 #### Option 1: Modbus TCP (via RS485-to-Ethernet Adapter)
 
 **⚠️ Hardware Requirement:**  
@@ -304,7 +315,7 @@ Kronoterm heat pumps use **Modbus RTU** (RS-485) by default and do not have buil
 - Any RS485-to-TCP converter with configurable serial settings
 
 **Adapter configuration:**
-- Baud rate: 19200
+- Baud rate: the same as the controller (115200 factory setting, or 19200: see above)
 - Data bits: 8
 - Parity: None (N)
 - Stop bits: 1
@@ -335,7 +346,7 @@ Direct RS-485 connection from your Home Assistant host to the heat pump.
 
 1. Select **Modbus RTU** as transport type
 2. Serial port: `/dev/ttyUSB0` (or your device path)
-3. Baud rate: `19200` (default)
+3. Baud rate: `19200` (default; set the value the controller uses, 115200 at the factory according to the Kronoterm BMS manual)
 4. Data bits: `8`
 5. Parity: `None`
 6. Stop bits: `1`
