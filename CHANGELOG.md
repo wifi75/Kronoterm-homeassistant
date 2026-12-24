@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-24 — v1.24.7
+
+### Added
+- Fallback while the cloud refuses its main page: the integration reads the Base page (`TopPage=1`, `Subpage=1`), which still works, once per poll, and fills the entities that can be taken from it with certainty: outdoor temperature, circulation pumps of circuits 1-4, defrost and alternative source. Nothing extra is requested while the main page works, and the real data take over as soon as it is back.
+- Not available in this mode, because the Base page does not carry them: compressor load, system pressure, compressor hours and starts, power, COP, operating function, error/warning, main pump.
+
+### Known
+- If Home Assistant starts while the main page is refused, only part of the entities are created; reload the integration when the page is back.
+
 ## 2026-12-24 — v1.24.6
 
 ### Fixed

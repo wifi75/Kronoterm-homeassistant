@@ -532,7 +532,7 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
         The last valid data is kept for a few polls (MAX_STALE_POLLS). The
         failures are logged together by _finish_poll.
         """
-        important = key in ("main", "shortcuts", "consumption")
+        important = key in ("main", "shortcuts", "consumption", "info")
         required = self._required_fields.get(key)
         denied = is_access_denied(result)
         if isinstance(result, dict) and (
@@ -579,8 +579,8 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
         _LOGGER.warning(
             "The Kronoterm cloud denies access to page '%s' (%s). The login is valid:"
             " it is a restriction on the cloud side and logging in again does not"
-            " help. The entities that need this page stay unavailable until the"
-            " cloud allows it again; the others keep working",
+            " help. The values that only this page provides stay unavailable until"
+            " the cloud allows it again; the others keep working",
             key,
             result.get("desc"),
         )
@@ -617,7 +617,11 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
 class KronotermMainCoordinator(KronotermBaseCoordinator):
     """Coordinator for standard Heat Pumps (Main Cloud)."""
 
-    _required_fields = {"main": "ModbusReg", "consumption": "trend_consumption"}
+    _required_fields = {
+        "main": "ModbusReg",
+        "consumption": "trend_consumption",
+        "info": "TemperaturesAndConfig",
+    }
 
     def __init__(self, hass, session, config_entry):
         super().__init__(
@@ -790,9 +794,12 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
 
     async def _async_fetch_info_once(self) -> None:
         try:
-            info_data = await self._request_with_retries(
-                "GET", self.api_queries_get["info"]
-            )
+            # Already there if the first poll needed it as a fallback for 'main'
+            info_data = (self.data or {}).get("info")
+            if info_data is None:
+                info_data = await self._request_with_retries(
+                    "GET", self.api_queries_get["info"]
+                )
             if info_data is None:
                 raise UpdateFailed("No 'info' data returned from API")
             if not self.data:
@@ -867,11 +874,15 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
             except Exception as err:  # noqa: BLE001 - reported by _finish_poll
                 consumption = err
             data["consumption"] = self._keep_last_good("consumption", consumption)
-            self._finish_poll(data)
             if data["main"] is None:
-                data["main"] = synthetic_main(data)
+                # Fallback: the 'info' page has a few of the missing values.
+                info = (await self._poll_pages("info"))["info"]
+                data["main"] = synthetic_main(info)
+                if info is not None:
+                    data["info"] = info
+            self._finish_poll(data)
 
-            if self.data and "info" in self.data:
+            if "info" not in data and self.data and "info" in self.data:
                 data["info"] = self.data["info"]
 
             if self._down_reason:

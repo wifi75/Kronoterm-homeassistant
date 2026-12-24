@@ -16,6 +16,9 @@ import pytest
 
 COMPONENT = pathlib.Path(__file__).resolve().parent.parent / "custom_components/kronoterm"
 DENIED = {"result": "failure", "desc": "Errore (Access denied!)"}
+INFO = json.loads(
+    (pathlib.Path(__file__).parent / "fixtures/info_base.json").read_text("utf-8")
+)
 MAIN = {"ModbusReg": [{"address": 2103, "value": 5}]}
 
 
@@ -96,13 +99,16 @@ def mod(monkeypatch):
         del sys.modules[name]
 
 
+FAIL = object()
+
+
 class Response:
-    status = 200
     request_info = None
     history = ()
 
     def __init__(self, body):
         self.body = body
+        self.status = 500 if body is FAIL else 200
 
     async def json(self):
         return self.body
@@ -128,6 +134,8 @@ class Cloud:
     def good(page):
         if page == "5/3":
             return dict(MAIN)
+        if page == "1/1":
+            return INFO
         if page == "4/4":
             return {"trend_consumption": {"CompHeating": [1]}}
         return {"result": "success"}
@@ -212,10 +220,11 @@ def test_denied_main_page_degrades_without_new_logins(env, caplog):
         await c._perform_login()
         for _ in range(5):
             data = await c._async_update_data()
-            assert data["main"] is None
+            assert {"address": 2103, "value": 4.5} in data["main"]["ModbusReg"]
             assert data["loop1"] == {"result": "success"}
             env.clock.now += 300
         assert env.cloud.pages.count("5/3") == 5  # una richiesta per ciclo
+        assert env.cloud.pages.count("1/1") == 5
         assert len(warnings()) == 1 and "denies access" in warnings()[0]
 
         env.clock.now += 6 * 3600
@@ -230,10 +239,7 @@ def test_denied_main_page_degrades_without_new_logins(env, caplog):
     assert env.cloud.handshakes == 1 and env.cloud.web_logins == 0
 
 
-def test_fallback_is_used_only_when_main_is_missing(env, mod, monkeypatch):
-    fallback = {"ModbusReg": [{"address": 1, "value": 2}]}
-    monkeypatch.setattr(mod, "synthetic_main", lambda pages: fallback)
-
+def test_fallback_starts_when_the_last_good_data_expires(env):
     async def run():
         c = env.make()
         await c._perform_login()
@@ -241,10 +247,55 @@ def test_fallback_is_used_only_when_main_is_missing(env, mod, monkeypatch):
         env.cloud.answer = lambda page, web: (
             DENIED if page == "5/3" else Cloud.good(page)
         )
-        seen = [(await c._async_update_data())["main"] for _ in range(4)]
-        assert seen == [MAIN, MAIN, MAIN, fallback]
+        for _ in range(3):
+            assert (await c._async_update_data())["main"] == MAIN
+        assert "1/1" not in env.cloud.pages  # nessuna richiesta in più
+        data = await c._async_update_data()
+        assert data["main"] != MAIN and data["info"] == INFO
+        assert env.cloud.pages.count("1/1") == 1
+
+        env.cloud.answer = lambda page, web: Cloud.good(page)
+        assert (await c._async_update_data())["main"] == MAIN  # i dati veri vincono
+        assert env.cloud.pages.count("1/1") == 1
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize("answer", [DENIED, {}, {"result": "success"}, None])
+def test_failed_fallback_page_does_not_break_the_poll(env, answer):
+    env.cloud.answer = lambda page, web: (
+        DENIED if page == "5/3" else answer if page == "1/1" else Cloud.good(page)
+    )
+    if answer is None:  # errore HTTP
+        env.cloud.answer = lambda page, web: (
+            DENIED if page == "5/3" else FAIL if page == "1/1" else Cloud.good(page)
+        )
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        data = await c._async_update_data()
+        assert data["main"] is None
+        assert data["loop1"] == {"result": "success"}
+
+    asyncio.run(run())
+
+
+def test_startup_reads_the_info_page_once(env):
+    env.cloud.answer = lambda page, web: DENIED if page == "5/3" else Cloud.good(page)
+
+    async def run():
+        c = env.make()
+
+        async def first_refresh():
+            c.data = await c._async_update_data()
+
+        c.async_config_entry_first_refresh = first_refresh
+        await c.async_initialize()
+        assert c.loop1_installed and c.tap_water_installed
+
+    asyncio.run(run())
+    assert env.cloud.pages.count("1/1") == 1
 
 
 def test_last_good_data_is_kept_then_dropped(env):
@@ -259,7 +310,7 @@ def test_last_good_data_is_kept_then_dropped(env):
         for _ in range(4):
             env.clock.now += 300
             seen.append((await c._async_update_data())["main"])
-        assert seen == [MAIN, MAIN, MAIN, None]
+        assert seen[:3] == [MAIN, MAIN, MAIN] and seen[3] != MAIN
 
     asyncio.run(run())
 
@@ -332,7 +383,7 @@ def test_dhw_coordinator_still_works(env):
         c = env.make("KronotermDHWCoordinator")
         await c._perform_login()
         good = await c._async_update_data()
-        assert good["main"] == {"result": "success"}
+        assert good["main"] == INFO  # nel cloud ACS la pagina main è 1/1
         assert good["loop1"] is None
         env.cloud.down = True
         assert await c._async_update_data() == good

@@ -1,6 +1,7 @@
 """Letture sicure dei dati cloud: una pagina non riuscita vale None."""
 
 import importlib.util
+import json
 import pathlib
 import re
 
@@ -49,3 +50,45 @@ def test_no_unsafe_access_to_the_main_page():
         if path.name != "regs.py":
             text = path.read_text(encoding="utf-8")
             assert not re.search(r'\.get\(\s*"main"', text), path.name
+
+
+INFO = json.loads(
+    (pathlib.Path(__file__).parent / "fixtures/info_base.json").read_text("utf-8")
+)
+
+
+def _synthetic(**changes):
+    values = {**INFO["TemperaturesAndConfig"], **changes}
+    page = R.synthetic_main({"TemperaturesAndConfig": values})
+    return {reg["address"]: reg["value"] for reg in page["ModbusReg"]}
+
+
+def test_synthetic_registers_from_the_real_page():
+    assert _synthetic() == {
+        2103: 4.5,
+        2004: 0,
+        2011: 0,
+        2045: 1,
+        2055: 0,
+        2065: 0,
+        2075: 0,
+    }
+
+
+@pytest.mark.parametrize("missing", ["-59.9", "-60.0", -60, "", None, "nan", "x"])
+def test_missing_sensor_is_left_out(missing):
+    assert 2103 not in _synthetic(outside_temp=missing)
+
+
+def test_real_low_temperatures_and_flags():
+    assert _synthetic(outside_temp="-25.5")[2103] == -25.5
+    assert _synthetic(defrost_on="1")[2011] == 1
+    assert 2011 not in _synthetic(defrost_on=None)
+    assert 2011 not in _synthetic(defrost_on=7)
+
+
+@pytest.mark.parametrize(
+    "info", [None, [], {}, {"TemperaturesAndConfig": None}, {"TemperaturesAndConfig": {}}]
+)
+def test_no_synthetic_page_without_data(info):
+    assert R.synthetic_main(info) is None

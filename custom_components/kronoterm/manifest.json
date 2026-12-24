@@ -23,5 +23,5 @@
   "requirements": [
     "pymodbus>=3.8.0,<4.0.0"
   ],
-  "version": "1.24.6"
+  "version": "1.24.7"
 }

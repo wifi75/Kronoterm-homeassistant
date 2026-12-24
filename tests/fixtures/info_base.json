@@ -1,0 +1,25 @@
+{
+  "tableName": "Base",
+  "TemperaturesAndConfig": {
+    "heatpump_on": 1, "working_function": 0, "additional_source_on": 0,
+    "actual_additional_source_on": 0, "additional_antifrost_program": 0,
+    "pv_status": 0, "electric_heater_on": 0, "both_add_sources_on": 0,
+    "reserve_source_on": 0, "error": 0, "service_on": 0, "alt_source_on": 0,
+    "defrost_on": 0, "passive_cooling": 0, "main_mode": 0,
+    "force_tap_water_heating": 0, "air_water_pump": 5, "annual_winter_mode_on": 1,
+    "holiday_mode_enabled": 0, "compressor_protection_status": 0,
+    "compressor_status": 1, "circle_1_circ_pump": 1, "circle_2_circ_pump": 0,
+    "circle_3_circ_pump": 0, "circle_4_circ_pump": 0, "reservoir_temp": "-59.9",
+    "heating_circle_1_temp": "21.2", "tap_water_temp": "43.6",
+    "outside_temp": "4.5", "alt_source_temp": "-60.0", "pool_temp": "-60.0",
+    "heating_circle_2_temp": "-59.9", "heating_circle_3_temp": "-60.0",
+    "heating_circle_4_temp": "-60.0", "circle_1_installed": 1,
+    "tap_water_installed": 1, "reservoir_installed": 0
+  },
+  "BasicWindowData": {
+    "heatpump_on": 1, "main_mode": 0, "system_temperature_correction": -1,
+    "force_tap_water_heating": 0
+  },
+  "ConnectionStatus": {"module": 1, "cloud": 1},
+  "result": "success"
+}
