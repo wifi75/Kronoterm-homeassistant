@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-24 — v1.24.10
+
+### Fixed
+- Cloud requests in the legacy login mode now send a browser-like `User-Agent` (`Mozilla/5.0`), as the web-session mode already did. Without it the requests announced themselves as `Python/x aiohttp/y`, and since 23/12 the cloud drops connections quickly ("Server disconnected"). This is a precaution: it is not proven that the User-Agent is the cause.
+
 ## 2026-12-24 — v1.24.9
 
 ### Fixed

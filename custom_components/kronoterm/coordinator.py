@@ -786,6 +786,9 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
             "Referer": self.base_url,
             "Origin": "https://cloud.kronoterm.com",
             "Connection": "keep-alive",
+            # Without it aiohttp sends "Python/x aiohttp/y": the cloud now drops
+            # connections quickly, and the web-session mode already sends this.
+            "User-Agent": "Mozilla/5.0",
         }
 
     async def _async_fetch_info_once(self) -> None:
