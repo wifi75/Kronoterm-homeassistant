@@ -245,7 +245,7 @@ Pri povezavi Cloud kartica pokaže en graf na dan, danes na vrhu, skupaj 6 dni, 
 - Vsaka **modra oznaka** je eno odtaljevanje na isti časovni lestvici: začne se ob uri začetka in je široka toliko, kolikor je trajalo (tanka oznaka, če konec ni znan).
 - Število na desni pove, koliko odtaljevanj se je ta dan **začelo**; odtaljevanje čez polnoč je narisano v obeh dneh in šteto v prvem. Zgoraj desno je število v zadnjih 24 urah.
 - Navpična črta v današnji vrstici je trenutni čas.
-- **non ancora letto** in **–** pomenita, da dan še ni prebran: po ponovnem zagonu pretekli dnevi prihajajo po eden na posodobitev, s privzetim intervalom v približno pol ure.
+- **non ancora letto** in **–** pomenita, da dan še ni prebran: zgodovina se shrani in ob zagonu obnovi, zato je po ponovnem zagonu takoj na voljo. Samo ob prvi namestitvi jo je treba prebrati iz oblaka, v približno eni minuti; če se oblak ne odzove, se branje nadaljuje ob naslednji posodobitvi.
 
 **Ure po pasovih (Ore per frequenza)**
 

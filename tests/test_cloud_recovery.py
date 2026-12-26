@@ -55,6 +55,44 @@ class FakeUpdateCoordinator:
     def __init__(self, hass, logger, **kwargs):
         self.data = None
 
+    async def async_config_entry_first_refresh(self):
+        self.data = await self._async_update_data()
+
+    async def async_shutdown(self):
+        pass
+
+
+class FakeStore:
+    """Il disco è `files`: testo JSON per chiave, come il vero Store."""
+
+    files = {}
+
+    def __init__(self, hass, version, key, **kwargs):
+        self.version, self.key = version, key
+        self.pending = None
+        self.delays = []
+
+    async def async_load(self):
+        if self.key not in self.files:
+            return None
+        saved = json.loads(self.files[self.key])
+        if saved["version"] != self.version:
+            raise NotImplementedError
+        return saved["data"]
+
+    async def async_save(self, data):
+        self.pending = None
+        self.files[self.key] = json.dumps({"version": self.version, "data": data})
+
+    def async_delay_save(self, data_func, delay=0):
+        self.pending = data_func
+        self.delays.append(delay)
+
+    async def flush(self):
+        """Il tempo dell'attesa è passato, o Home Assistant si ferma."""
+        if self.pending:
+            await self.async_save(self.pending())
+
 
 @pytest.fixture
 def mod(monkeypatch):
@@ -90,6 +128,7 @@ def mod(monkeypatch):
         DataUpdateCoordinator=FakeUpdateCoordinator,
         UpdateFailed=UpdateFailed,
     )
+    fake("homeassistant.helpers.storage", Store=FakeStore)
     fake("homeassistant.components")
     fake("homeassistant.components.recorder", get_instance=None)
     fake("homeassistant.components.recorder.models", StatisticMeanType=None)
@@ -99,6 +138,7 @@ def mod(monkeypatch):
         statistics_during_period=None,
     )
     fake("homeassistant.util", dt=types.SimpleNamespace(now=datetime.datetime.now))
+    monkeypatch.setattr(FakeStore, "files", {})
     package = fake("kronoterm_fake")
     package.__path__ = [str(COMPONENT)]
     yield importlib.import_module("kronoterm_fake.coordinator")
@@ -273,6 +313,7 @@ def test_fallback_starts_when_the_last_good_data_expires(env):
         c = env.make()
         await c._perform_login()
         assert (await c._async_update_data())["main"] == MAIN
+        env.cloud.pages.clear()  # il primo aggiornamento legge anche i giorni passati
         env.cloud.answer = lambda page, web: (
             DENIED if page == "5/3" else Cloud.good(page)
         )
@@ -288,7 +329,7 @@ def test_fallback_starts_when_the_last_good_data_expires(env):
             assert page not in env.cloud.pages[:requests]
             assert env.cloud.pages.count(page) == 1
         assert env.cloud.pages.count("1/11") == 1
-        assert len(env.cloud.pages) - requests == requests // 4 + 3
+        assert len(env.cloud.pages) - requests == requests // 3 + 3
 
         env.cloud.answer = lambda page, web: Cloud.good(page)
         assert (await c._async_update_data())["main"] == MAIN  # i dati veri vincono
@@ -471,6 +512,7 @@ def test_dropped_connections_do_not_flood_the_cloud(env, caplog):
         assert env.cloud.peak <= 2
         env.cloud.down = True
         env.cloud.pages.clear()
+        env.clock.sleeps.clear()
         assert await c._async_update_data() == good
 
     asyncio.run(run())
@@ -559,27 +601,26 @@ def _defrost_cloud(env, failing=()):
     env.clock.today = _rome(2026, 12, 26, 12, 0)
 
 
-def test_defrost_backfill_reads_one_day_per_poll_and_then_only_today(env):
+def test_missing_days_are_read_in_one_poll_with_pauses_then_only_today(env):
     _defrost_cloud(env)
 
     async def run():
         c = env.make()
         await c._perform_login()
-        first = (await c._async_update_data())["defrost_history"]
-        # Solo oggi: ieri manca, quindi le ultime 24 ore non sono note
-        assert first["starts_24h"] is None
-        assert len(first["timeline"]["episodes"]) == 3
-        assert len(first["timeline"]["missing_days"]) == 6
-        second = (await c._async_update_data())["defrost_history"]
-        assert second["starts_24h"] == 3
-        for _ in range(8):
-            data = await c._async_update_data()
-        # 26 dicembre = 360. Oggi, i 6 giorni prima una volta sola, poi sempre oggi
-        assert env.cloud.defrost_days == [360, 359, 358, 357, 356, 355, 354, 360, 360, 360]
+        env.clock.sleeps.clear()
+        data = await c._async_update_data()
+        # 26 dicembre = 360. Oggi, poi i 6 giorni prima dal più recente
+        assert env.cloud.defrost_days == [360, 359, 358, 357, 356, 355, 354]
+        assert env.clock.sleeps == [2] * 6
+        assert data["defrost_history"]["starts_24h"] == 3
         timeline = data["defrost_history"]["timeline"]
         assert timeline["days"] == 6 and timeline["missing_days"] == []
         starts = [episode["start"] for episode in timeline["episodes"]]
         assert starts == [1798066680, 1798100000, 1798264978, 1798270227, 1798275610]
+        for _ in range(3):
+            await c._async_update_data()
+        assert env.cloud.defrost_days[7:] == [360, 360, 360]
+        assert env.clock.sleeps == [2] * 6
 
     asyncio.run(run())
     assert sorted(env.cloud.forms["4/1 day"]) == [
@@ -608,16 +649,12 @@ def test_inverter_frequency_comes_with_the_same_request(env):
     async def run():
         c = env.make()
         await c._perform_login()
-        first = await c._async_update_data()
-        assert first["inverter_history"]["estimated_load"] == 100
-        assert first["inverter_history"]["cycles_24h"] is None  # manca ieri
-        second = await c._async_update_data()
-        assert second["inverter_history"]["cycles_24h"] == 4
-        assert second["defrost_history"]["starts_24h"] == 3
-        for _ in range(5):
-            data = await c._async_update_data()
+        data = await c._async_update_data()
+        assert data["inverter_history"]["estimated_load"] == 100
+        assert data["inverter_history"]["cycles_24h"] == 4
+        assert data["defrost_history"]["starts_24h"] == 3
         assert all(day["hz"] for day in data["inverter_history"]["timeline"]["days"])
-        # Una richiesta per aggiornamento, per tutte e due le serie
+        # Una richiesta per giorno, per tutte e due le serie
         assert env.cloud.defrost_days == [360, 359, 358, 357, 356, 355, 354]
         # Cloud che nega tutto: dopo le letture tollerate il valore non c'è più
         env.cloud.answer = lambda page, web: DENIED if page == "4/1 day" else Cloud.good(page)
@@ -636,7 +673,7 @@ def test_heat_pump_without_the_frequency_keeps_its_defrosts(env):
         await c._perform_login()
         data = await c._async_update_data()
         assert data["inverter_history"] == {}
-        assert len(data["defrost_history"]["timeline"]["episodes"]) == 3
+        assert len(data["defrost_history"]["timeline"]["episodes"]) == 5
 
     asyncio.run(run())
 
@@ -658,13 +695,15 @@ def test_defrost_day_that_has_just_ended_is_read_once_more(env):
         env.clock.today = _rome(2026, 12, 27, 1, 3)
         for _ in range(3):
             await c._async_update_data()
-        assert env.cloud.defrost_days == [361, 361, 360, 361, 361]
+        assert env.cloud.defrost_days == [361, 361, 361, 360, 361, 361]
         # Capodanno: anno e giorno sono quelli del giorno chiesto
         env.clock.today = _rome(2027, 1, 1, 9, 0)
+        env.cloud.defrost_days.clear()
         await c._async_update_data()
-        assert ("year", "2027") in env.cloud.forms["4/1 day"]
+        assert env.cloud.defrost_days == [1, 365, 364, 363, 362, 361]
+        assert ("year", "2026") in env.cloud.forms["4/1 day"]
         await c._async_update_data()
-        assert {("year", "2026"), ("d1", "365")} <= set(env.cloud.forms["4/1 day"])
+        assert {("year", "2027"), ("d1", "1")} <= set(env.cloud.forms["4/1 day"])
 
     asyncio.run(run())
 
@@ -676,10 +715,14 @@ def test_defrost_past_day_that_fails_does_not_block_the_others(env):
     async def run():
         c = env.make()
         await c._perform_login()
-        for _ in range(10):
-            history = (await c._async_update_data())["defrost_history"]
-            assert history["starts_24h"] is None
-        assert env.cloud.defrost_days == [360, 359, 360, 358, 357, 356, 355, 354, 359, 360]
+        history = (await c._async_update_data())["defrost_history"]
+        # Al primo errore ci si ferma fino al prossimo aggiornamento
+        assert env.cloud.defrost_days == [360, 359]
+        assert history["starts_24h"] is None and len(history["timeline"]["missing_days"]) == 6
+        env.cloud.defrost_days.clear()
+        history = (await c._async_update_data())["defrost_history"]
+        assert env.cloud.defrost_days == [360, 358, 357, 356, 355, 354, 359]
+        assert history["starts_24h"] is None
         assert history["timeline"]["missing_days"] == ["2026-12-25"]
         failing.clear()
         history = (await c._async_update_data())["defrost_history"]
@@ -740,3 +783,164 @@ def test_defrosts_not_available_leave_the_rest_of_the_poll(env, answer):
 
     asyncio.run(run())
     assert env.cloud.handshakes == 1
+
+
+def _all_series_cloud(env):
+    """Tutti i giorni con sbrinamenti e frequenza insieme, come il vero cloud."""
+    _defrost_cloud(env)
+    defrosts = env.cloud.answer
+
+    def answer(page, web):
+        if page != "4/1 day":
+            return defrosts(page, web)
+        date = datetime.date(2026, 1, 1) + datetime.timedelta(env.cloud.defrost_days[-1] - 1)
+        frequency = FREQUENCIES.get(date.isoformat(), FREQUENCIES["2026-12-24"])
+        both = {**defrosts(page, web)["trend_data"], **frequency["trend_data"]}
+        both["D24"] = defrosts(page, web)["trend_data"]["D24"]
+        return {"trend_data": both}
+
+    env.cloud.answer = answer
+
+
+def test_restart_has_every_value_at_the_first_refresh_and_reads_only_today(env):
+    _all_series_cloud(env)
+
+    async def run():
+        first = env.make()
+        await first.async_initialize()
+        await first._trend_store.flush()
+        env.cloud.defrost_days.clear()
+        env.clock.sleeps.clear()
+        second = env.make()
+        await second.async_initialize()
+        assert env.cloud.defrost_days == [360] and env.clock.sleeps == []
+        for page in ("defrost_history", "inverter_history"):
+            assert second.data[page] == first.data[page]
+        assert second.data["defrost_history"]["starts_24h"] == 3
+        assert second.data["defrost_history"]["timeline"]["missing_days"] == []
+        assert second.data["inverter_history"]["cycles_24h"] == 4
+        assert all(day["hz"] for day in second.data["inverter_history"]["timeline"]["days"])
+
+    asyncio.run(run())
+
+
+def test_restart_after_a_stop_reads_only_the_days_not_complete(env):
+    _all_series_cloud(env)
+
+    async def run():
+        first = env.make()
+        await first.async_initialize()
+        await first._trend_store.flush()  # il 26 è salvato alle 12: non è completo
+        env.cloud.defrost_days.clear()
+        env.clock.today = _rome(2026, 12, 28, 9, 0)
+        second = env.make()
+        await second.async_initialize()
+        assert env.cloud.defrost_days == [362, 361, 360]
+        assert min(second._trend_days) == datetime.date(2026, 12, 22)  # il 20 e il 21 sono scaduti
+
+    asyncio.run(run())
+
+
+def test_restart_in_the_first_hour_reads_yesterday_now_and_again_after_one(env):
+    _all_series_cloud(env)
+
+    async def run():
+        first = env.make()
+        await first.async_initialize()
+        await first._trend_store.flush()
+        env.clock.today = _rome(2026, 12, 27, 0, 20)
+        env.cloud.defrost_days.clear()
+        second = env.make()
+        await second.async_initialize()
+        assert second.data["defrost_history"]["starts_24h"] == 3
+        assert env.cloud.defrost_days == [361, 360]
+        await second._trend_store.flush()
+        saved = await second._trend_store.async_load()
+        complete = {day["date"]: day["complete"] for day in saved["days"]}
+        assert complete["2026-12-26"] is False and complete["2026-12-25"] is True
+        env.clock.today = _rome(2026, 12, 27, 1, 5)
+        for _ in range(2):
+            await second._async_update_data()
+        assert env.cloud.defrost_days == [361, 360, 361, 360, 361]
+        # Riavvio dopo la rilettura: ieri è completo e non si chiede più
+        await second._trend_store.flush()
+        env.cloud.defrost_days.clear()
+        await env.make().async_initialize()
+        assert env.cloud.defrost_days == [361]
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    "content",
+    ["{", '{"version": 2, "data": {"days": []}}', '{"version": 1, "data": [1]}',
+     '{"version": 1, "data": {"days": [{"date": "2026-12-25", "complete": true}, 7]}}'],
+)
+def test_unusable_file_is_like_a_first_install(env, caplog, content):
+    _all_series_cloud(env)
+
+    async def run():
+        c = env.make()
+        c._trend_store.files[c._trend_store.key] = content
+        await c.async_initialize()
+        assert len(env.cloud.defrost_days) == 7
+        assert c.data["defrost_history"]["starts_24h"] == 3
+
+    asyncio.run(run())
+    assert not [r for r in caplog.records if r.levelname in ("WARNING", "ERROR")]
+
+
+def test_past_days_are_saved_soon_and_today_does_not_put_them_off(env):
+    _all_series_cloud(env)
+
+    async def run():
+        c = env.make()
+        await c.async_initialize()
+        await c._async_update_data()
+        assert c._trend_store.delays == [10, 10]
+        await c._trend_store.flush()
+        await c._async_update_data()
+        assert c._trend_store.delays[2:] == [1800]
+        # Ricaricare l'integrazione scrive subito quello che manca, una volta sola
+        c._trend_store.files.clear()
+        await c.async_shutdown()
+        assert list(c._trend_store.files) == ["kronoterm.e.trends"]
+        c._trend_store.files.clear()
+        await c.async_shutdown()
+        assert not c._trend_store.files
+
+    asyncio.run(run())
+
+
+def test_dropped_connection_during_the_backfill_stops_it(env):
+    _all_series_cloud(env)
+    answer = env.cloud.answer
+
+    def drop_at_358(page, web):
+        if page == "4/1 day" and env.cloud.defrost_days[-1] == 358:
+            raise ClientConnectionError("Server disconnected")
+        return answer(page, web)
+
+    env.cloud.answer = drop_at_358
+
+    async def run():
+        c = env.make()
+        await c.async_initialize()
+        # Tre tentativi con le attese lunghe, poi basta: gli altri giorni aspettano
+        assert env.cloud.defrost_days == [360, 359, 358, 358, 358]
+        assert env.clock.sleeps == [2, 2, 5, 15]
+        assert c.data["defrost_history"]["starts_24h"] == 3
+
+    asyncio.run(run())
+
+
+def test_today_failing_does_not_start_the_backfill(env):
+    _defrost_cloud(env, {360})
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        await c._async_update_data()
+        assert env.cloud.defrost_days == [360]
+
+    asyncio.run(run())

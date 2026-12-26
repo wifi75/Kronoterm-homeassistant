@@ -245,7 +245,7 @@ Con la connessione Cloud la scheda mostra un grafico per giorno, oggi in alto, 6
 - Ogni **segno azzurro** è uno sbrinamento, sulla stessa scala delle ore: comincia all'ora di inizio ed è largo quanto è durato (un segno sottile se la fine non è nota).
 - Il numero a destra dice quanti sbrinamenti sono **iniziati** quel giorno; uno a cavallo della mezzanotte è disegnato in tutti e due i giorni e contato nel primo. In alto a destra c'è il conteggio delle ultime 24 ore.
 - La linea verticale nella riga di oggi è l'ora attuale.
-- **non ancora letto** e **–** vogliono dire che il giorno non è ancora stato letto: dopo un riavvio i giorni passati arrivano uno per aggiornamento, in circa mezz'ora con l'intervallo predefinito.
+- **non ancora letto** e **–** vogliono dire che il giorno non è ancora stato letto: lo storico viene salvato e ripristinato all'avvio, quindi dopo un riavvio c'è subito. Solo alla prima installazione va letto dal cloud, in circa un minuto; se il cloud non risponde, la lettura riprende all'aggiornamento successivo.
 
 **Ore per frequenza**
 

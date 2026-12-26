@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-26 — v1.26.3
+
+### Fixed
+- After a restart of Home Assistant the frequency chart, the cycles, the hours per band and the defrosts of the last 24 hours have their values from the first update, instead of after 5 to 40 minutes. The past days are now saved on disk (one small file per heat pump in `.storage`) and restored at startup: only today is read again, plus the days that ended while Home Assistant was off.
+- A past day read in the first hour after midnight, when its last data may not be in the cloud yet, is always read once more after 01:00. Before, this did not happen if Home Assistant had been started in that hour.
+
+### Changed
+- Missing past days (first install, first start after this update, long stop) are read in a single update instead of one per update: one request at a time, with a pause of 2 seconds, the newest first. The first failure ends the round and the rest is read at the next update.
+- Today is read at every update, also while past days are missing.
+- The saved file is deleted together with the integration entry.
+
 ## 2026-12-26 — v1.26.2
 
 ### Changed

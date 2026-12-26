@@ -245,7 +245,7 @@ With the Cloud connection the card shows one chart per day, today at the top, 6 
 - Each **blue mark** is a defrost, on the same time scale: it begins at the start time and is as wide as the defrost lasted (a thin mark if the end is not known).
 - The number on the right is how many defrosts **started** that day; one across midnight is drawn on both days and counted on the first. At the top right, the count of the last 24 hours.
 - The vertical line in today's row is the current time.
-- **non ancora letto** and **–** mean that the day has not been read yet: after a restart the past days arrive one per update, in about half an hour with the default interval.
+- **non ancora letto** and **–** mean that the day has not been read yet: the history is saved and restored at startup, so after a restart it is there at once. Only a first install has to read it from the cloud, in about a minute; if the cloud does not answer, the reading goes on at the next update.
 
 **Hours per band (Ore per frequenza)**
 

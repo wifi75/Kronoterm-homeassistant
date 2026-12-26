@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.26.2";
+const CARD_VERSION = "1.26.3";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },

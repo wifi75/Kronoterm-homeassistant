@@ -159,6 +159,16 @@ TREND_DAY_FORM_BASE = [
 ]
 # Days of history before today: defrosts and inverter frequency
 TREND_DAYS = 6
+# Seconds between two requests when several past days are missing
+TREND_BACKFILL_PAUSE = 2
+# Saved past days, one file per config entry
+TREND_STORAGE_KEY = f"{DOMAIN}.{{}}.trends"
+TREND_STORAGE_VERSION = 1
+# Seconds before writing the file. A new past day is written soon. Today changes at
+# every poll and is read again after a restart anyway: each poll moves its write
+# forward, so in practice it is written when Home Assistant stops
+TREND_SAVE_DELAY = 10
+TREND_SAVE_DELAY_TODAY = 1800
 
 # Base form data for consumption fetching (date params added dynamically)
 CONSUMPTION_FORM_BASE = [

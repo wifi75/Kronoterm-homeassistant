@@ -307,6 +307,11 @@ def test_entity_values():
     assert {SENSORS[key].state_class for key in KEYS} == {"measurement"}
 
 
+def test_average_cycle_is_in_minutes():
+    average = SENSORS["compressor_avg_cycle_minutes_24h"]
+    assert (average.unit, average.device_class) == ("min", "duration")
+
+
 def test_entities_without_data():
     every = [*(SENSORS[key] for key in KEYS), SENSORS["inverter_history"], *(
         ALERTS[key] for key in ("compressor_high_load_alert", "compressor_short_cycles_alert")
@@ -353,6 +358,9 @@ def test_real_entities():
     for key in KEYS:
         entity = sensor.KronotermCloudValueSensor(coordinator, {}, SENSORS[key])
         assert entity.available and entity.native_value is not None
+        if key == "compressor_avg_cycle_minutes_24h":
+            assert entity.native_unit_of_measurement == "min"
+            assert entity.device_class == "duration"
     alert = binary.KronotermCloudValueBinarySensor(
         coordinator, {}, ALERTS["compressor_high_load_alert"]
     )

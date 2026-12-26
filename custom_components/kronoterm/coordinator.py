@@ -21,6 +21,7 @@ from homeassistant.components.recorder.statistics import (
 from homeassistant.components.recorder.models import StatisticMeanType
 from homeassistant.components.recorder import get_instance
 from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -37,7 +38,12 @@ from .const import (
     API_PARAM_KEYS,
     CONSUMPTION_FORM_BASE,
     DEFAULT_SCAN_INTERVAL,
+    TREND_BACKFILL_PAUSE,
     TREND_DAYS,
+    TREND_SAVE_DELAY,
+    TREND_SAVE_DELAY_TODAY,
+    TREND_STORAGE_KEY,
+    TREND_STORAGE_VERSION,
     DENIED_LOG_INTERVAL,
     REQUEST_TIMEOUT,
     CONNECTION_RETRY_DELAYS,
@@ -76,6 +82,7 @@ from .schedule import (
     save_query,
 )
 from .temperature import parse_temperature
+from .trend_cache import dump_days, load_days
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -656,11 +663,19 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         self._alarms: Optional[Dict[str, Any]] = None
         self._alarms_read_at: Optional[float] = None
         # Defrosts and frequency points by day (None: the answer did not have that
-        # series). A past day is final once it was read after it ended
+        # series). A past day is final once it was read after it ended. The days
+        # are saved to disk, see _async_load_trends
         self._trend_days: Dict[date, tuple[Optional[list], Optional[list]]] = {}
         self._trend_final: set[date] = set()
         self._trend_failures: Dict[date, int] = {}
-        self._trend_today_first = False
+        # Delay of the write still to do, None if everything is saved
+        self._trend_save_delay: Optional[int] = None
+        self._trend_store = Store(
+            hass,
+            TREND_STORAGE_VERSION,
+            TREND_STORAGE_KEY.format(config_entry.entry_id),
+            atomic_writes=True,
+        )
         self._energy_statistic_ids = None
         self._stats_metadata_reset = False
         # Orari settimanali: circuito -> giorno (0 = lunedì) -> intervalli
@@ -668,6 +683,17 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         self._schedules_fetched_at: Optional[datetime] = None
         self._schedule_lock = asyncio.Lock()
         self._schedule_task: Optional[asyncio.Task] = None
+
+    async def async_initialize(self) -> None:
+        """Restore the saved trends, so the first refresh already has the past days."""
+        await self._async_load_trends()
+        await super().async_initialize()
+
+    async def async_shutdown(self) -> None:
+        """Write what is not saved yet: a reload starts from the file."""
+        await super().async_shutdown()
+        if self._trend_save_delay is not None:
+            await self._trend_store.async_save(self._trends_to_save())
 
     # ------------------------------------------------------------------
     # Orari settimanali (pavimento e acqua calda sanitaria)
@@ -849,28 +875,51 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         page = self._keep_last_good("trend_power", page)
         return page, now.minute * 60 + now.second
 
-    def _next_trend_day(self, now: datetime) -> date:
-        """Return the only day to read in this poll.
+    async def _async_load_trends(self) -> None:
+        """Restore the past days saved before the restart.
 
-        Today comes first, then the past days still missing, the newest first (the
-        24 h count needs yesterday), then today again at every poll. After a past
-        day that failed it is the turn of today, so it never stops being updated.
+        Any problem with the file means an empty start: the days are read again.
         """
-        today = now.date()
-        if today not in self._trend_days or self._trend_today_first:
-            return today
+        now = dt_util.now()
+        try:
+            days = load_days(await self._trend_store.async_load(), now, TREND_DAYS)
+        except Exception as err:  # noqa: BLE001 - unknown version or unreadable file
+            _LOGGER.debug("Saved trends ignored: %s: %s", type(err).__name__, err)
+            return
+        self._trend_days = dict(days)
+        self._trend_final = set(days)
+        _LOGGER.debug("Trends restored for %d past days", len(days))
+
+    def _trends_to_save(self) -> Dict[str, Any]:
+        self._trend_save_delay = None
+        return dump_days(self._trend_days, self._trend_final, dt_util.now())
+
+    def _save_trends_later(self, delay: int) -> None:
+        # The change of today must not put off a past day still to be written.
+        if self._trend_save_delay is not None:
+            delay = min(delay, self._trend_save_delay)
+        self._trend_save_delay = delay
+        self._trend_store.async_delay_save(self._trends_to_save, delay)
+
+    def _missing_trend_days(self, now: datetime) -> list[date]:
+        """Return the past days to read, the newest first.
+
+        The 24 h count needs yesterday. The days that failed go last, so a bad one
+        does not block the others.
+        """
         missing = []
         for back in range(1, TREND_DAYS + 1):
-            day = today - timedelta(days=back)
+            day = now.date() - timedelta(days=back)
             # The day that has just ended is read again to complete it, but not in
             # the first hour: its last changes may not be in the cloud yet.
-            just_ended = back == 1 and now.hour == 0 and day in self._trend_days
-            if day not in self._trend_final and not just_ended:
+            waiting = self._just_ended(day, now) and day in self._trend_days
+            if day not in self._trend_final and not waiting:
                 missing.append(day)
-        # The day with fewer failures, so a bad one does not block the others
-        return min(
-            missing, key=lambda day: self._trend_failures.get(day, 0), default=today
-        )
+        return sorted(missing, key=lambda day: self._trend_failures.get(day, 0))
+
+    @staticmethod
+    def _just_ended(day: date, now: datetime) -> bool:
+        return now.hour == 0 and day == now.date() - timedelta(days=1)
 
     @staticmethod
     def _parse_day_trend(
@@ -881,10 +930,26 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         series = (defrost_episodes(page), frequency_points(page, midnight.timestamp()))
         return None if series == (None, None) else series
 
-    async def _async_read_day_trends(self) -> datetime:
-        """Read the trends of one day, defrosts and inverter frequency together.
+    async def _async_request_day_trend(self, day: date) -> Any:
+        """Return the page with the trends of a day, or the error of the request."""
+        form = TREND_DAY_FORM_BASE + [
+            ("year", str(day.year)),
+            ("d1", str(day.timetuple().tm_yday)),
+        ]
+        try:
+            return await self._request_with_retries(
+                "POST", self.api_queries_get["trend_power"], form, polling=True
+            )
+        except Exception as err:  # noqa: BLE001 - the trends must not stop the poll
+            return err
 
-        One request per poll, always: see _next_trend_day. The result goes in
+    async def _async_read_day_trends(self) -> datetime:
+        """Read the trends of today, then those of the past days still missing.
+
+        One request per day, defrosts and inverter frequency together. Normally
+        only today is read. The missing days are read one at a time, with a pause
+        in between, and the first failure ends the round until the next poll: the
+        cloud drops the connections of who asks too much. The result goes in
         _trend_days. Return the time of the read.
         """
         now = dt_util.now()
@@ -896,40 +961,34 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
             d: n for d, n in self._trend_failures.items() if d >= oldest
         }
 
-        day = self._next_trend_day(now)
-        form = TREND_DAY_FORM_BASE + [
-            ("year", str(day.year)),
-            ("d1", str(day.timetuple().tm_yday)),
-        ]
-        try:
-            page = await self._request_with_retries(
-                "POST", self.api_queries_get["trend_power"], form, polling=True
-            )
-        except Exception as err:  # noqa: BLE001 - the trends must not stop the poll
-            page = err
-
-        if day == today:
-            self._trend_today_first = False
-            if today not in self._trend_days:
-                # Yesterday's page must not be reused as today's.
-                self._last_good.pop("day_trend", None)
-            series = self._parse_day_trend(
-                self._keep_last_good("day_trend", page), day, now
-            )
-            if series is None:
-                self._trend_days.pop(today, None)
-            else:
-                self._trend_days[today] = series
+        page = await self._async_request_day_trend(today)
+        if today not in self._trend_days:
+            # Yesterday's page must not be reused as today's.
+            self._last_good.pop("day_trend", None)
+        series = self._parse_day_trend(
+            self._keep_last_good("day_trend", page), today, now
+        )
+        if series is None:
+            self._trend_days.pop(today, None)
         else:
+            self._trend_days[today] = series
+        if self._parse_day_trend(page, today, now) is None:
+            return now  # today failed, even if its last valid page is still in use
+
+        delay = TREND_SAVE_DELAY_TODAY
+        for day in self._missing_trend_days(now):
+            await asyncio.sleep(TREND_BACKFILL_PAUSE)
+            page = await self._async_request_day_trend(day)
             series = self._parse_day_trend(page, day, now)
             if series is None:
                 _LOGGER.debug("Trends of %s not available: %s", day, page)
                 self._trend_failures[day] = self._trend_failures.get(day, 0) + 1
-                self._trend_today_first = True
-            else:
-                self._trend_days[day] = series
+                break
+            self._trend_days[day] = series
+            if not self._just_ended(day, now):
                 self._trend_final.add(day)
-
+            delay = TREND_SAVE_DELAY
+        self._save_trends_later(delay)
         return now
 
     def _defrost_history(self, now: datetime) -> Optional[Dict[str, Any]]:

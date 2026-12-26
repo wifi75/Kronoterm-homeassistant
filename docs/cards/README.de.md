@@ -245,7 +245,7 @@ Mit der Cloud-Verbindung zeigt die Karte ein Diagramm pro Tag, heute oben, insge
 - Jede **blaue Markierung** ist eine Abtauung auf derselben Zeitskala: Sie beginnt zur Startzeit und ist so breit, wie die Abtauung gedauert hat (eine schmale Markierung, wenn das Ende nicht bekannt ist).
 - Die Zahl rechts sagt, wie viele Abtauungen an diesem Tag **begonnen** haben; eine über Mitternacht wird an beiden Tagen gezeichnet und am ersten gezählt. Oben rechts steht die Anzahl der letzten 24 Stunden.
 - Die senkrechte Linie in der heutigen Zeile ist die aktuelle Uhrzeit.
-- **non ancora letto** und **–** bedeuten, dass der Tag noch nicht gelesen wurde: Nach einem Neustart kommen die vergangenen Tage einzeln, einer pro Aktualisierung, mit dem Standardintervall in etwa einer halben Stunde.
+- **non ancora letto** und **–** bedeuten, dass der Tag noch nicht gelesen wurde: Der Verlauf wird gespeichert und beim Start wiederhergestellt, nach einem Neustart ist er also sofort da. Nur bei der ersten Installation muss er aus der Cloud gelesen werden, in etwa einer Minute; antwortet die Cloud nicht, geht es bei der nächsten Aktualisierung weiter.
 
 **Stunden je Bereich (Ore per frequenza)**
 
