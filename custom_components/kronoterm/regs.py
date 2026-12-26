@@ -5,7 +5,8 @@ so ``data.get("main", {})`` returns None and not the default.
 """
 
 import math
-from typing import Any, Dict, Iterable, List, Optional
+from datetime import date, datetime, timedelta
+from typing import Any, Dict, Iterable, List, Optional, Tuple
 
 # The cloud reports about -60 °C (-59.9, -60.0) for a sensor that is not there.
 _MISSING_SENSOR_MAX = -59.0
@@ -84,6 +85,26 @@ _THERMOSTAT_REGISTERS = {"loop1": 2160, "loop2": 2161, "loop3": 2162, "loop4": 2
 # - D25 (tank pump) is not the main pump (2038);
 # - D27 (regime): its codes are not known, 2007 has three values.
 _TREND_STATES = {2002: "D70", 2003: "D8"}
+
+# Inverter frequency (series V27 of the day trends, in Hz, 0 = compressor stopped)
+RUNNING_MIN_HZ = 1.0  # from here up the compressor is running
+LOW_MAX_HZ = 40.0  # low band: up to this value, included
+MEDIUM_MAX_HZ = 70.0  # medium band: up to this value, included; high band above it
+SHORT_CYCLE_SECONDS = 10 * 60  # a complete cycle shorter than this is a short one
+FULL_LOAD_MIN_HZ = 100.0  # 100 % of the estimated load is never below this value
+# Alert "high load": above this frequency, without a break, for this time
+HIGH_LOAD_HZ = 90.0
+HIGH_LOAD_SECONDS = 3 * 3600
+# Alert "short cycles": this many short cycles in the last 24 hours
+SHORT_CYCLES_ALERT = 6
+# Days in the history for the card, today included
+FREQUENCY_DAYS = 6
+_DAY_SECONDS = 86400
+_POINT_SECONDS = 300  # the cloud has a point every 5 minutes
+_SLOT_SECONDS = 900  # the history has the averages of 15 minutes
+# A hole up to this long does not interrupt a cycle: the last known value holds. It
+# is also how old the last point can be to be called the current value.
+_FREQUENCY_MAX_GAP = 1800
 # Values of register 2001 (kronoterm.json; 6 = start and 8 = compressor protection
 # are in the portal's list of the same field)
 _WORKING_FUNCTIONS = (0, 1, 2, 3, 4, 5, 6, 7, 8)
@@ -260,6 +281,232 @@ def count_defrost_starts(
 ) -> int:
     """Return how many defrosts started in the last 24 hours (or `seconds`)."""
     return sum(now - seconds < episode["start"] <= now for episode in episodes)
+
+
+# (epoch seconds, Hz) and (start, end, Hz) with epoch seconds
+FrequencyPoint = Tuple[float, float]
+FrequencySpan = Tuple[float, float, float]
+
+
+def frequency_points(trend_page: Any, day_start: float) -> Optional[List[FrequencyPoint]]:
+    """Return the known inverter frequencies of a day trend, the oldest first.
+
+    `day_start` is the local midnight of that day (epoch). The points without a
+    value are left out. None if the series is missing or not valid: not the same
+    as a day without known points ([]).
+    """
+    trend = _trend_data(trend_page)
+    offsets, values = trend.get("x"), trend.get("V27")
+    if not isinstance(offsets, list) or not isinstance(values, list):
+        return None
+    if len(offsets) != len(values):
+        return None
+    times = [_number(offset) for offset in offsets]
+    known = sorted({time for time in times if time is not None})
+    steps = [after - before for before, after in zip(known, known[1:])]
+    # The points are 5 minutes apart: the step tells minutes (5) from seconds (300).
+    unit = 1 if steps and min(steps) >= 60 else 60
+    points = {
+        day_start + time * unit: hertz
+        for time, raw in zip(times, values)
+        if time is not None
+        and 0 <= time * unit < _DAY_SECONDS
+        and (hertz := _number(raw)) is not None
+        and hertz >= 0
+    }
+    return sorted(points.items())
+
+
+def frequency_spans(points: List[FrequencyPoint], until: float) -> List[FrequencySpan]:
+    """Turn the points into intervals: a value holds until the next point.
+
+    After a longer hole (see _FREQUENCY_MAX_GAP) and at the end of the data it
+    holds for the 5 minutes of its point. Nothing goes past `until`.
+    """
+    spans = []
+    for index, (time, hertz) in enumerate(points):
+        end = time + _POINT_SECONDS
+        if index + 1 < len(points) and points[index + 1][0] - time <= _FREQUENCY_MAX_GAP:
+            end = points[index + 1][0]
+        if time < until:
+            spans.append((time, min(end, until), hertz))
+    return spans
+
+
+def frequency_cycles(spans: List[FrequencySpan]) -> List[Dict[str, Any]]:
+    """Return the cycles of the compressor: from when it starts to when it stops.
+
+    Each one has `start` and `end` (epoch), `duration` (seconds), `mean` and `max`
+    (Hz) and `short`. A cycle is short only if it was seen both starting and
+    stopping: one still running, or cut by a hole in the data, is not.
+    """
+    cycles: List[Dict[str, Any]] = []
+    previous: Optional[FrequencySpan] = None
+    for span in spans:
+        start, end, hertz = span
+        joined = previous is not None and previous[1] == start
+        was_running = joined and previous[2] >= RUNNING_MIN_HZ
+        if hertz >= RUNNING_MIN_HZ:
+            if not was_running:
+                cycles.append(
+                    {"start": start, "sum": 0.0, "max": 0.0, "seen": joined, "short": False}
+                )
+            cycle = cycles[-1]
+            cycle["end"] = end
+            cycle["sum"] += hertz * (end - start)
+            cycle["max"] = max(cycle["max"], hertz)
+        elif was_running:
+            cycle = cycles[-1]
+            length = cycle["end"] - cycle["start"]
+            cycle["short"] = cycle["seen"] and length < SHORT_CYCLE_SECONDS
+        previous = span
+    return [
+        {
+            "start": cycle["start"],
+            "end": cycle["end"],
+            "duration": cycle["end"] - cycle["start"],
+            "mean": round(cycle["sum"] / (cycle["end"] - cycle["start"]), 1),
+            "max": cycle["max"],
+            "short": cycle["short"],
+        }
+        for cycle in cycles
+    ]
+
+
+def cycles_between(
+    cycles: Iterable[Dict[str, Any]], start: float, end: float
+) -> List[Dict[str, Any]]:
+    """Return the cycles that ran, even only in part, between two times."""
+    return [cycle for cycle in cycles if cycle["end"] > start and cycle["start"] < end]
+
+
+def band_hours(spans: Iterable[FrequencySpan], start: float, end: float) -> Dict[str, float]:
+    """Return the hours spent stopped and in each band between two times.
+
+    Only the time with known data counts, so the sum can be less than the period.
+    """
+    seconds = {"stopped": 0.0, "low": 0.0, "medium": 0.0, "high": 0.0}
+    for span_start, span_end, hertz in spans:
+        if hertz < RUNNING_MIN_HZ:
+            band = "stopped"
+        elif hertz <= LOW_MAX_HZ:
+            band = "low"
+        elif hertz <= MEDIUM_MAX_HZ:
+            band = "medium"
+        else:
+            band = "high"
+        seconds[band] += max(0.0, min(span_end, end) - max(span_start, start))
+    return {band: round(value / 3600, 2) for band, value in seconds.items()}
+
+
+def current_frequency(points: List[FrequencyPoint], now: float) -> Optional[float]:
+    """Return the last known frequency, or None if it is too old."""
+    if not points or now - points[-1][0] > _FREQUENCY_MAX_GAP:
+        return None
+    return points[-1][1]
+
+
+def estimated_load(current: Optional[float], points: Iterable[FrequencyPoint]) -> Optional[int]:
+    """Return the current frequency as a percentage of the highest one observed.
+
+    The reference is at least FULL_LOAD_MIN_HZ: a few mild days without a high
+    frequency would otherwise make a normal load look like the full one.
+    """
+    if current is None:
+        return None
+    highest = max((hertz for _, hertz in points), default=0.0)
+    return round(current / max(FULL_LOAD_MIN_HZ, highest, current) * 100)
+
+
+def high_load_seconds(spans: List[FrequencySpan], now: float) -> Optional[float]:
+    """Return for how long the frequency has been above HIGH_LOAD_HZ without a break.
+
+    0 if it is not above it now, None if the current value is not known.
+    """
+    if not spans or now - spans[-1][0] > _FREQUENCY_MAX_GAP:
+        return None
+    end = since = spans[-1][1]
+    for start, span_end, hertz in reversed(spans):
+        if hertz <= HIGH_LOAD_HZ or span_end != since:
+            break
+        since = start
+    return end - since
+
+
+def quarter_averages(points: Iterable[FrequencyPoint], day_start: float) -> List[Optional[int]]:
+    """Return the averages of each 15 minutes from midnight, in whole Hz.
+
+    None where there is no data. The list stops at the last quarter with data.
+    """
+    slots: Dict[int, List[float]] = {}
+    for time, hertz in points:
+        slots.setdefault(int((time - day_start) // _SLOT_SECONDS), []).append(hertz)
+    return [
+        round(sum(slots[slot]) / len(slots[slot])) if slot in slots else None
+        for slot in range(max(slots, default=-1) + 1)
+    ]
+
+
+def frequency_history(
+    days: Dict[date, Optional[List[FrequencyPoint]]],
+    now: datetime,
+    live: Optional[float] = None,
+) -> Dict[str, Any]:
+    """Return everything the entities show about the inverter frequency.
+
+    `days` has the points of each day already read (None: the cloud has no
+    frequency for it), `live` is a fresher current value, if there is one.
+    The values of the last 24 hours are None until yesterday is read too.
+    """
+
+    def midnight(day: date) -> float:
+        return datetime.combine(day, datetime.min.time(), tzinfo=now.tzinfo).timestamp()
+
+    epoch, today = now.timestamp(), now.date()
+    points = [point for day in sorted(days) for point in days[day] or []]
+    spans = frequency_spans(points, epoch)
+    cycles = frequency_cycles(spans)
+    current = live if live is not None else current_frequency(points, epoch)
+
+    history = []
+    for back in reversed(range(FREQUENCY_DAYS)):
+        day = today - timedelta(days=back)
+        start, end = midnight(day), midnight(day + timedelta(days=1))
+        row: Dict[str, Any] = {"date": day.isoformat(), "hz": None, "cycles": None}
+        hours: Dict[str, Optional[float]] = {}
+        if days.get(day):
+            row["hz"] = quarter_averages(days[day], start)
+            row["cycles"] = len(cycles_between(cycles, start, end))
+            hours = band_hours(spans, start, end)
+        for band in ("low", "medium", "high"):
+            row[f"hours_{band}"] = hours.get(band)
+        history.append(row)
+
+    result: Dict[str, Any] = {
+        "timeline": {"current": current, "days": history},
+        "estimated_load": estimated_load(current, points),
+        "cycles_24h": None,
+        "avg_cycle_minutes_24h": None,
+        "hours_low_24h": None,
+        "hours_medium_24h": None,
+        "hours_high_24h": None,
+        "high_load": None,
+        "short_cycles": None,
+    }
+    high = high_load_seconds(spans, epoch)
+    if high is not None:
+        result["high_load"] = high >= HIGH_LOAD_SECONDS
+    if points and days.get(today) is not None and days.get(today - timedelta(days=1)) is not None:
+        recent = cycles_between(cycles, epoch - _DAY_SECONDS, epoch)
+        hours = band_hours(spans, epoch - _DAY_SECONDS, epoch)
+        result["cycles_24h"] = len(recent)
+        if recent:
+            average = sum(cycle["duration"] for cycle in recent) / len(recent)
+            result["avg_cycle_minutes_24h"] = round(average / 60)
+        for band in ("low", "medium", "high"):
+            result[f"hours_{band}_24h"] = hours[band]
+        result["short_cycles"] = sum(c["short"] for c in recent) >= SHORT_CYCLES_ALERT
+    return result
 
 
 def synthetic_power(trend_page: Any, now_seconds_in_hour: float) -> Optional[float]:

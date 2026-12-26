@@ -344,3 +344,146 @@ test("todayIso usa il fuso di Home Assistant, cambio di mese incluso", () => {
   assert.match(L.todayIso("fuso/sbagliato", now), /^202[67]-/);
   assert.equal(L.defrostRows({ episodes: [] }, "2027-01-01")[1].label, "Gio 31");
 });
+
+/* Frequenza dell'inverter: un giorno con dati, uno con buchi, uno fermo, uno non letto. */
+const quarters = (...parts) => parts.flatMap(([n, v]) => Array(n).fill(v));
+const FREQUENCY = {
+  days: [
+    { date: "2026-12-23", hz: null, cycles: null, hours_low: null, hours_medium: null, hours_high: null },
+    { date: "2026-12-24", hz: quarters([96, 0]), cycles: 0, hours_low: 0, hours_medium: 0, hours_high: 0 },
+    { date: "2026-12-25", hz: quarters([24, 60], [2, null], [70, 0]), cycles: 1, hours_low: 0, hours_medium: 6, hours_high: 0 },
+    { date: "2026-12-26", hz: quarters([4, 40], [4, 70], [4, 100]), cycles: 2, hours_low: 1, hours_medium: 1, hours_high: 1.25 },
+  ],
+};
+const HZ = { state: "100", attributes: FREQUENCY };
+const DF = { state: "x", attributes: DEFROSTS };
+
+test("hzBand: soglie comprese nella fascia più bassa, sotto 1 Hz è fermo", () => {
+  assert.deepEqual([0, 0.9, 1, 40, 40.1, 70, 70.1, 120].map(L.hzBand), [null, null, "low", "low", "medium", "medium", "high", "high"]);
+  for (const v of [null, undefined, NaN, "50"]) assert.equal(L.hzBand(v), null);
+});
+
+test("frequencyPaths: gradini di 15 minuti alla loro ora, buchi separati dal compressore fermo", () => {
+  const p = L.frequencyPaths([40, 0, null, 70, 150], 100);
+  assert.equal(p.low, "M0 100V60h15V100z");
+  assert.equal(p.gap, "M30 0h15V100h-15z");
+  assert.equal(p.medium, "M45 100V30h15V100z");
+  assert.equal(p.high, "M60 100V0h15V100z"); // non esce dal riquadro
+  assert.deepEqual(L.frequencyPaths(null, 100), { low: "", medium: "", high: "", gap: "" });
+  assert.equal(count(L.frequencyPaths(Array(200).fill(50), 100).medium, "M"), 96);
+});
+
+test("grafico della frequenza: sbrinamenti e ora attuale sulla stessa scala", () => {
+  const html = L.frequencySection(HZ, DF, TODAY, 720, 2);
+  assert.equal(count(html, 'class="pl"'), 6);
+  assert.deepEqual(marksOf(html), [[25, 0.5], [75, 0], [0, 0.417], [99.861, 0.139]]);
+  assert.equal(count(html, 'class="now" style="left:50.000%"'), 1); // solo oggi
+  assert.match(html, /Sbrinamenti in 24 ore <b>2<\/b>/);
+  assert.match(html, /aria-label="oggi: massimo 100 Hz; sbrinamenti: 06:00–06:07, 18:00"/);
+  assert.match(html, /aria-label="giovedì 24: compressore sempre fermo; sbrinamenti: 23:58–00:06"/);
+  assert.match(html, /aria-label="mercoledì 23: frequenza non ancora letta/);
+  assert.equal(count(html, "<em>non ancora letto</em>"), 3); // 23, più 22 e 21 che non sono nell'elenco
+  assert.equal(count(html, "senza dati"), 1);
+});
+
+test("grafico della frequenza: la scala cresce sopra 100 Hz", () => {
+  const st = { state: "118", attributes: { days: [{ date: TODAY, hz: [118], cycles: 1 }] } };
+  const html = L.frequencySection(st, null, TODAY, 0, null);
+  assert.equal(count(html, 'viewBox="0 0 1440 120"'), 6);
+  assert.match(html, /<span>120<\/span><span>0<\/span>/);
+});
+
+test("grafico della frequenza senza sbrinamenti: niente segni, conteggi e legenda", () => {
+  for (const defrosts of [null, { state: "unavailable", attributes: {} }]) {
+    const html = L.frequencySection(HZ, defrosts, TODAY, 720, 3);
+    assert.equal(marksOf(html).length, 0);
+    assert.doesNotMatch(html, /[Ss]brinament/);
+  }
+});
+
+test("senza storico della frequenza le due sezioni non compaiono; dati malformati non rompono", () => {
+  for (const st of [null, undefined, { state: "unavailable", attributes: {} }, { state: "50", attributes: {} }, { state: "50" }]) {
+    assert.equal(L.frequencySection(st, DF, TODAY, 0, 1), "");
+    assert.equal(L.bandSection(st, TODAY, {}), "");
+  }
+  const bad = { state: "x", attributes: { days: [null, {}, { date: TODAY, hz: ["boh", null], cycles: "x" }] } };
+  assert.match(L.frequencySection(bad, null, TODAY, 0, null), /nessun dato/);
+  assert.doesNotMatch(L.frequencySection(bad, null, TODAY, 0, null) + L.bandSection(bad, TODAY, null), /NaN|undefined/);
+});
+
+test("ore per fascia: larghezza su 24 ore, totale e cicli del giorno", () => {
+  const html = L.bandSection(HZ, TODAY, { low: 1.5, medium: 6, high: null });
+  assert.match(html, /class="low" style="width:4\.17%" title="Bassa: 1 h"/);
+  assert.match(html, /class="medium" style="width:25\.00%" title="Media: 6 h"/);
+  assert.match(html, /<b>3,3<small> h<\/small><\/b><b>2<\/b>/);
+  assert.match(html, /aria-label="giovedì 24: compressore sempre fermo"/);
+  assert.equal(count(html, "<b>–</b><b>–</b>"), 3);
+  assert.match(html, /Bassa <b>1,5 h<\/b>/);
+  assert.doesNotMatch(html, /Alta <b>/); // sensore senza valore
+  assert.doesNotMatch(L.bandSection(HZ, TODAY, {}), /Ultime 24 ore/);
+});
+
+test("durationParts e nowMinutes", () => {
+  assert.deepEqual(L.durationParts(174), [[2, "h"], [54, "min"]]);
+  assert.deepEqual(L.durationParts(120), [[2, "h"]]);
+  assert.deepEqual(L.durationParts(0), [[0, "min"]]);
+  assert.deepEqual(L.durationParts(null), []);
+  const now = new Date("2026-12-26T23:30:00Z");
+  assert.equal(L.nowMinutes("Europe/Rome", now), 30);
+  assert.equal(L.nowMinutes("UTC", now), 1410);
+  assert.ok(L.nowMinutes("fuso/sbagliato", now) >= 0);
+});
+
+test("anello del carico: arco proporzionale e colore della fascia", () => {
+  assert.match(L.loadRing(50, "50"), /--c:var\(--medium\).*stroke-dasharray="138\.2 276\.5"/s);
+  assert.match(L.loadRing(130, "130"), /stroke-dasharray="276\.5 276\.5"/);
+  assert.equal(count(L.loadRing(0, "0"), "<circle"), 1);
+});
+
+const today = L.todayIso(undefined);
+const WITH_HISTORY = {
+  ...COMPRESSOR_DENIED,
+  "sensor.inverter_frequency": "unavailable",
+  "sensor.inverter_history": ["95", { days: [{ date: today, hz: [95], cycles: 1, hours_low: 0, hours_medium: 0, hours_high: 0.25 }] }],
+  "sensor.estimated_load": "95",
+  "sensor.compressor_cycles_24h": "4",
+  "sensor.compressor_avg_cycle_minutes_24h": "174",
+  "sensor.compressor_hours_high_24h": "9.03",
+  "sensor.defrosts_24h": "1",
+  "sensor.defrost_history": ["x", { episodes: [{ start: `${today}T12:00:00+01:00`, end: null }], missing_days: [] }],
+};
+
+test("scheda compressore con lo storico: stima al posto del carico, sbrinamenti disegnati una volta sola", () => {
+  const html = render(L.KronotermCompressorCard, WITH_HISTORY);
+  assert.match(html, /Carico stimato/);
+  assert.match(html, /95<small>%/);
+  assert.equal(count(html, "N/A"), 2); // potenza resa e COP
+  assert.match(html, /Freq\. inverter<b>95 Hz/);
+  assert.match(html, /Cicli in 24 ore<\/h4><div class="v">4<\/div><div class="lab">durata media 2\u00a0h\u00a054\u00a0min/);
+  assert.deepEqual(marksOf(html), [[50, 0]]);
+  assert.doesNotMatch(html, /<h4>Sbrinamenti/);
+  assert.doesNotMatch(html, /class="al"/);
+});
+
+test("scheda compressore: il carico misurato vince sulla stima, che resta scritta sotto", () => {
+  const html = render(L.KronotermCompressorCard, { ...WITH_HISTORY, "sensor.hp_load": "62" });
+  assert.match(html, /<h4>Carico compressore/);
+  assert.match(html, /62<small>%/);
+  assert.match(html, /stima dalla frequenza: 95 %/);
+});
+
+test("scheda compressore: sensori senza valore N/A, sensori assenti nessun riquadro, sbrinamenti da soli", () => {
+  const off = Object.fromEntries(Object.entries(WITH_HISTORY).map(([k, v]) => [k, /cycle|estimated|inverter/.test(k) ? "unavailable" : v]));
+  const html = render(L.KronotermCompressorCard, off);
+  assert.match(html, /Cicli in 24 ore<\/h4><div class="v">N\/A/);
+  assert.equal(count(html, "N/A"), 4);
+  assert.match(html, /<h4>Sbrinamenti/);
+  assert.doesNotMatch(html, /Frequenza inverter|Ore per frequenza/);
+  assert.doesNotMatch(render(L.KronotermCompressorCard, COMPRESSOR_DENIED), /Cicli|stima|Ore per frequenza/);
+});
+
+test("scheda compressore: gli avvisi compaiono solo quando sono accesi", () => {
+  const html = render(L.KronotermCompressorCard, { ...WITH_HISTORY, "binary_sensor.compressor_high_load_alert": "on", "binary_sensor.compressor_short_cycles_alert": "off" });
+  assert.match(html, /Carico alto da almeno 3 ore/);
+  assert.doesNotMatch(html, /Troppi cicli/);
+});

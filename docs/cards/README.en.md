@@ -2,114 +2,80 @@
 
 **English** · [Italiano](README.it.md) · [Deutsch](README.de.md) · [Slovenščina](README.sl.md)
 
-The integration ships **six cards**. They look like the Kronoterm portal, so you find the same things in the same places. Nothing to download and no resource to add: they are installed together with the integration.
+The integration ships **five card types**, seven cards on a complete dashboard. They look like the Kronoterm portal, so you find the same things in the same places. Nothing to download and no resource to add: they are installed together with the integration.
 
 ## Before you start
 
 1. Update the integration to the latest version in HACS.
 2. **Restart Home Assistant.**
 3. Reload the browser page with **Ctrl+F5** (otherwise the browser may keep showing the old card).
-4. Edit the dashboard, **Add card → Manual** and paste the YAML of the card you want.
+4. Add the cards: see [How to add the cards to your dashboard](#how-to-add-the-cards-to-your-dashboard).
 
 > Schedules work with the **Cloud API** only (Modbus has no registers for time slots). The other cards work with both connections.
 
 The entities (temperatures, offsets, modes, switches) are **found automatically**. Every card also accepts optional keys to point at a specific entity if the automatic search fails.
 
-## 1. Schedule card (floor heating and hot water)
+## How to add the cards to your dashboard
 
-Shows the weekly schedule of one circuit and lets you change it.
+1. **Install the integration.** With HACS: *HACS → ⋮ → Custom repositories*, add `https://github.com/wifi75/Kronoterm-homeassistant` (category *Integration*), then search "Kronoterm" and download it. By hand: download `kronoterm.zip` from the [latest release](https://github.com/wifi75/Kronoterm-homeassistant/releases/latest) and extract it into `config/custom_components/kronoterm`.
+2. **Restart Home Assistant** and, the first time, add the integration in *Settings → Devices & services*.
+3. **Reload the page with Ctrl+F5** (Cmd+Shift+R on a Mac).
+4. Open the dashboard and choose **Edit dashboard** (the pencil at the top right), then **Add card**.
+5. **Search "Kronoterm"** and choose a card. The cards have no visual editor: the YAML editor opens, already filled in. For the hot water change `circuit: floor` to `circuit: dhw`.
+6. Or choose **Manual** and paste one of the blocks below. Then **Save**, and repeat for each card.
 
-- **Title row:** animated icon + temperatures. The icon moves only while that circuit is working (floor: rising heat; hot water: rising steam). Grey and still otherwise.
-- **Measured and calculated temperature:** e.g. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: the temperature measured now and the temperature the heat pump is aiming at right now (OFF in a pause).
-- **Legend:** Comfort, Normal and Eco with their **real temperature** (Normal = the set value; Comfort/Eco = Normal plus the offset). The level the schedule sets right now is highlighted and **blinks only while the pump is actually working on that circuit**; in standby it stays marked without blinking.
-- **Seven 24-hour bars**, one per day, with today highlighted and a marker at the current time.
-- **Modifica orari** button: opens the guided editing window.
+**Suggested order:** system, floor heating controls, hot water controls, shortcuts, floor heating schedule, hot water schedule, compressor. What the pump is doing comes first, then the controls you use every day, then the schedules, and last the compressor history, which is the tallest card. This guide follows the same order.
 
-**Floor heating**
-
-![Floor heating schedule card](../images/schedule-floor.png)
+`circuit` is required for the control and schedule cards (`floor` or `dhw`); `title` is always optional. The other keys are in the chapter of each card.
 
 ```yaml
-type: custom:kronoterm-schedule-card
-circuit: floor
-title: Orari riscaldamento a pavimento
+# 1 - System
+type: custom:kronoterm-system-card
+title: Heat pump
+show_reservoir: true
 ```
 
-**Hot water**
-
-![Hot water schedule card](../images/schedule-dhw.png)
-
 ```yaml
-type: custom:kronoterm-schedule-card
-circuit: dhw
-title: Orari acqua calda sanitaria
-```
-
-**Optional keys:**
-
-- `entity` - schedule sensor (found automatically; only needed if the search fails)
-- `title` - card title
-- `status_entity` - sensor *Funzione della pompa adesso* (for the animated icon)
-- `normal_entity` - climate entity of the circuit (set temperature)
-- `comfort_offset_entity` - Comfort offset entity
-- `eco_offset_entity` - Eco offset entity
-- `temperature_entity` - measured temperature entity
-
-## 2. Editing window
-
-Opened by **Modifica orari**. Steps: choose the days (quick buttons *Lun–Ven*, *Sab–Dom*, *Tutti*), set up to 3 time slots (from, to, level with its temperature), check the preview and press **Salva su Kronoterm**.
-
-<img src="../images/schedule-edit.png" alt="Editing window" width="320">
-
-- What you save **replaces the whole schedule of the chosen days**; times not covered by a slot stay **off**.
-- 15-minute steps; the portal allows a maximum number of changes per day: the card refuses anything the portal would not accept before sending it.
-- End time *00:00* means midnight (24:00).
-
-## 3. Control card (like the portal *Base* page)
-
-One card per circuit, same four tiles as the portal:
-
-- **Set temperature** with up/down arrows (0.1 °C floor, 1 °C hot water).
-- **Comfort and ECO offsets** with arrows.
-- **Calculated set temperature:** the value the pump is aiming at now, with the level in use (N, crown, leaf) or OFF. It is coloured by level: Comfort orange, Eco green, Normal blue.
-- **Mode OFF / AUTO / ON.**
-
-**What OFF / AUTO / ON mean**
-
-- **AUTO** - the circuit follows the schedules and applies the Comfort/ECO offsets to the set temperature.
-- **ON** - always on, at the set temperature (schedules ignored).
-- **OFF** - always off.
-
-Changes are sent about one second after your last tap (so many taps send one command). Switching to OFF asks for confirmation.
-
-**Floor heating**
-
-![Floor heating control card](../images/control-floor.png)
-
-```yaml
+# 2 - Floor heating controls
 type: custom:kronoterm-control-card
 circuit: floor
+title: Floor heating
 ```
-
-**Hot water**
-
-![Hot water control card](../images/control-dhw.png)
 
 ```yaml
+# 3 - Hot water controls
 type: custom:kronoterm-control-card
 circuit: dhw
+title: Hot water
 ```
 
-**Optional keys:**
+```yaml
+# 4 - Shortcuts
+type: custom:kronoterm-shortcuts-card
+title: Shortcuts
+```
 
-- `title` - card title
-- `normal_entity` - climate entity of the circuit
-- `comfort_offset_entity` - Comfort offset (number)
-- `eco_offset_entity` - Eco offset (number)
-- `current_setpoint_entity` - calculated set temperature sensor
-- `schedule_entity` - schedule sensor (to know the level in use)
+```yaml
+# 5 - Floor heating schedule
+type: custom:kronoterm-schedule-card
+circuit: floor
+title: Floor heating schedule
+```
 
-## 4. System card (like the portal *Controllo del sistema*)
+```yaml
+# 6 - Hot water schedule
+type: custom:kronoterm-schedule-card
+circuit: dhw
+title: Hot water schedule
+```
+
+```yaml
+# 7 - Compressor
+type: custom:kronoterm-compressor-card
+title: Compressor
+```
+
+## 1. System card (like the portal *Controllo del sistema*)
 
 - **Banner:** what the pump is doing, with an animated icon: tap with a **falling drop** for hot water, floor with rising heat for heating. Plus flow temperature, return temperature (Cloud sensors `hp_outlet_temperature` / `hp_inlet_temperature`) and system pressure.
 - **Tiles** (tank, floor heating, hot water): mode, level in use, circulation pump (turns when running), measured and calculated temperature. Floor heating also shows the circuit flow temperature. The tank shows its measured temperature if it has a sensor; otherwise it shows the calculated one, marked `calc.`, and *N/A* only if both are missing.
@@ -126,7 +92,51 @@ type: custom:kronoterm-system-card
 - `show_reservoir` - `false` hides the tank tile
 - `status_entity` - sensor *Funzione della pompa adesso*
 
-## 5. Shortcuts card (like the portal *Scorciatoie*)
+## 2. Control card: floor heating (like the portal *Base* page)
+
+One card per circuit, same four tiles as the portal:
+
+- **Set temperature** with up/down arrows (0.1 °C floor, 1 °C hot water).
+- **Comfort and ECO offsets** with arrows.
+- **Calculated set temperature:** the value the pump is aiming at now, with the level in use (N, crown, leaf) or OFF. It is coloured by level: Comfort orange, Eco green, Normal blue.
+- **Mode OFF / AUTO / ON.**
+
+**What OFF / AUTO / ON mean**
+
+- **AUTO** - the circuit follows the schedules and applies the Comfort/ECO offsets to the set temperature.
+- **ON** - always on, at the set temperature (schedules ignored).
+- **OFF** - always off.
+
+Changes are sent about one second after your last tap (so many taps send one command). Switching to OFF asks for confirmation.
+
+![Floor heating control card](../images/control-floor.png)
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: floor
+```
+
+**Optional keys:**
+
+- `title` - card title
+- `normal_entity` - climate entity of the circuit
+- `comfort_offset_entity` - Comfort offset (number)
+- `eco_offset_entity` - Eco offset (number)
+- `current_setpoint_entity` - calculated set temperature sensor
+- `schedule_entity` - schedule sensor (to know the level in use)
+
+## 3. Control card: hot water
+
+The same card as [chapter 2](#2-control-card-floor-heating-like-the-portal-base-page), with the same tiles and the same optional keys, for the hot water circuit.
+
+![Hot water control card](../images/control-dhw.png)
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: dhw
+```
+
+## 4. Shortcuts card (like the portal *Scorciatoie*)
 
 Round buttons, blue when active. A button appears **only if the matching entity exists** on your system:
 
@@ -148,15 +158,67 @@ type: custom:kronoterm-shortcuts-card
 
 - `title` - card title
 
-## 6. Compressor card
+## 5. Schedule card: floor heating
+
+Shows the weekly schedule of one circuit and lets you change it.
+
+- **Title row:** animated icon + temperatures. The icon moves only while that circuit is working (floor: rising heat; hot water: rising steam). Grey and still otherwise.
+- **Measured and calculated temperature:** e.g. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: the temperature measured now and the temperature the heat pump is aiming at right now (OFF in a pause).
+- **Legend:** Comfort, Normal and Eco with their **real temperature** (Normal = the set value; Comfort/Eco = Normal plus the offset). The level the schedule sets right now is highlighted and **blinks only while the pump is actually working on that circuit**; in standby it stays marked without blinking.
+- **Seven 24-hour bars**, one per day, with today highlighted and a marker at the current time.
+- **Modifica orari** button: opens the guided editing window.
+
+![Floor heating schedule card](../images/schedule-floor.png)
+
+```yaml
+type: custom:kronoterm-schedule-card
+circuit: floor
+title: Orari riscaldamento a pavimento
+```
+
+**Optional keys:**
+
+- `entity` - schedule sensor (found automatically; only needed if the search fails)
+- `title` - card title
+- `status_entity` - sensor *Funzione della pompa adesso* (for the animated icon)
+- `normal_entity` - climate entity of the circuit (set temperature)
+- `comfort_offset_entity` - Comfort offset entity
+- `eco_offset_entity` - Eco offset entity
+- `temperature_entity` - measured temperature entity
+
+## 6. Schedule card: hot water
+
+The same card as [chapter 5](#5-schedule-card-floor-heating), with the same optional keys, for the hot water circuit.
+
+![Hot water schedule card](../images/schedule-dhw.png)
+
+```yaml
+type: custom:kronoterm-schedule-card
+circuit: dhw
+title: Orari acqua calda sanitaria
+```
+
+## Editing window
+
+Opened by **Modifica orari**. Steps: choose the days (quick buttons *Lun–Ven*, *Sab–Dom*, *Tutti*), set up to 3 time slots (from, to, level with its temperature), check the preview and press **Salva su Kronoterm**.
+
+<img src="../images/schedule-edit.png" alt="Editing window" width="320">
+
+- What you save **replaces the whole schedule of the chosen days**; times not covered by a slot stay **off**.
+- 15-minute steps; the portal allows a maximum number of changes per day: the card refuses anything the portal would not accept before sending it.
+- End time *00:00* means midnight (24:00).
+
+## 7. Compressor card
 
 How hard the compressor works and what it uses, at a glance:
 
 - a green dot and **Compressor running** (or *stopped*), with the current function
-- **Compressor load** in percent, with a bar
+- **Compressor load** in percent, with a ring. If the cloud does not publish it, the ring shows the **estimated load** and the title says so (*Carico stimato*): it is the inverter frequency now, compared with the highest one of the last days (at least 100 Hz)
+- **Cycles** of the compressor in the last 24 hours, with their average length
 - **Instant consumption** (electric), **heat output** and **instant COP**
 - compressor inlet and outlet temperature, inverter frequency (only when the cloud publishes it), operating hours and heating starts (counter)
-- timeline of the defrosts of the last 6 days (Cloud only, see below)
+- a warning when one of the two compressor alerts is on
+- inverter frequency and defrosts of the last 6 days, and hours per frequency band (Cloud only, see below)
 
 > **Where the consumption comes from.** With the Cloud connection the integration normally computes it as *heat output ÷ COP*: it is an estimate, not a meter reading. While the cloud refuses its main page, it is the electrical power of the inverter taken from the portal trends, at most 10 minutes old.
 >
@@ -174,15 +236,21 @@ type: custom:kronoterm-compressor-card
 - `status_entity` - *Working function* sensor (if the current function does not show)
 - `power_entity` - your own electric power sensor (meter or smart plug): takes precedence over the calculated consumption
 
-**Defrost timeline (Sbrinamenti)**
+**Inverter frequency and defrosts**
 
-With the Cloud connection the card also shows when the pump defrosted: one row per day, today at the top, 6 days in all, from 0 to 24 h with a line every hour.
+With the Cloud connection the card shows one chart per day, today at the top, 6 days in all, from 0 to 24 h with a line every hour.
 
-- Each blue mark is a defrost: it begins at the start time and is as wide as the defrost lasted (a thin mark if the end is not known). Hover over it to read the times.
+- The height is the **frequency in Hz** (averages of 15 minutes; the scale goes to 100 Hz, or higher if needed) and the color is the band: up to 40 Hz, 40-70 Hz, over 70 Hz. Empty means that the compressor was stopped, grey that there is no data. Move the mouse or your finger over the chart to read time and value.
+- Each **blue mark** is a defrost, on the same time scale: it begins at the start time and is as wide as the defrost lasted (a thin mark if the end is not known).
 - The number on the right is how many defrosts **started** that day; one across midnight is drawn on both days and counted on the first. At the top right, the count of the last 24 hours.
-- **–** instead of the number means that the day has not been read yet: after a restart the past days arrive one per update, in about half an hour with the default interval.
+- The vertical line in today's row is the current time.
+- **non ancora letto** and **–** mean that the day has not been read yet: after a restart the past days arrive one per update, in about half an hour with the default interval.
 
-The data comes from the cloud trends, through the sensors *Last Defrost* and *Defrosts in the Last 24 Hours*, found automatically. If the first one is missing or unavailable, the section does not appear.
+**Hours per band (Ore per frequenza)**
+
+One bar per day, 24 hours long, with the hours spent in each band; on the right, the total hours running and the number of cycles. A cycle across midnight counts on both days. Below, the hours of the last 24 hours.
+
+The cloud has one point every 5 minutes: a shorter stop or start may not be seen. The data comes from the cloud trends, through the sensors *Inverter Frequency (history)* and *Last Defrost*, found automatically. Without the first one only the defrost timeline (Sbrinamenti) appears; without both, neither section.
 
 ## When a card shows N/A
 
@@ -190,7 +258,7 @@ The data comes from the cloud trends, through the sensors *Last Defrost* and *De
 
 Since 23/12/2026 the Kronoterm cloud refuses its main page for some accounts. In that case:
 
-- **Compressor card:** load, heat output and COP show *N/A*, because no portal page has them. State, consumption, temperatures, inverter frequency, hours and starts keep working.
+- **Compressor card:** heat output and COP show *N/A*, because no portal page contains them, and the load is replaced by the estimate from the inverter frequency. State, consumption, temperatures, inverter frequency, hours and starts keep working.
 - **System card:** working function, temperatures, modes and levels keep working. Pressure disappears if the cloud has not published it for 6 hours. The hot water circulation pump may look stopped, because its state is not known.
 - **Schedule, control and shortcuts cards:** they keep working. In the shortcuts, the button of a function whose state the cloud does not publish stays active and works, but it does not show the real state (it is "unknown").
 
@@ -206,3 +274,5 @@ Details, and the full list of missing values, in the [main README](../../README.
 ## Service for automations
 
 The schedule can also be written from automations with the service `kronoterm.set_schedule` (see the main README for examples).
+
+To be notified when the compressor works at high load for hours, or starts and stops too often, import the ready-made blueprint: see [Automations](../../README.md#automations) in the main README.

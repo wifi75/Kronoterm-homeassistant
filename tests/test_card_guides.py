@@ -1,0 +1,99 @@
+"""Guide delle schede e blueprint: ordine, collegamenti ed esempi YAML validi."""
+
+import pathlib
+import re
+
+import pytest
+import yaml
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+GUIDES = [ROOT / f"docs/cards/README.{language}.md" for language in ("en", "it", "de", "sl")]
+BLUEPRINT = ROOT / "blueprints/automation/kronoterm/compressor_alerts.yaml"
+CARD = ROOT / "custom_components/kronoterm/frontend/kronoterm-schedule-card.js"
+ORDER = [
+    ("system", None),
+    ("control", "floor"),
+    ("control", "dhw"),
+    ("shortcuts", None),
+    ("schedule", "floor"),
+    ("schedule", "dhw"),
+    ("compressor", None),
+]
+
+
+def _cards(text):
+    blocks = [yaml.safe_load(b) for b in re.findall(r"```yaml\n(.*?)```", text, re.S)]
+    return [b for b in blocks if isinstance(b, dict) and "type" in b]
+
+
+def _anchors(text):
+    """Come GitHub: minuscole, via la punteggiatura, spazi in trattini."""
+    text = re.sub(r"```.*?```", "", text, flags=re.S)
+    titles = re.findall(r"^#+ (.+)$", text, re.M)
+    return {re.sub(r"[^\w\- ]", "", t.strip().lower()).replace(" ", "-") for t in titles}
+
+
+@pytest.mark.parametrize("guide", GUIDES, ids=lambda p: p.name)
+def test_guide_follows_the_dashboard_order(guide):
+    text = guide.read_text("utf-8")
+    cards = _cards(text)
+    # Prima gli esempi della dashboard, poi un esempio per capitolo
+    assert len(cards) == 14
+    expected = [(f"custom:kronoterm-{name}-card", circuit) for name, circuit in ORDER]
+    assert [(c["type"], c.get("circuit")) for c in cards[:7]] == expected
+    assert [(c["type"], c.get("circuit")) for c in cards[7:]] == expected
+    assert re.findall(r"^## (\d)\. ", text, re.M) == list("1234567")
+    source = CARD.read_text("utf-8")
+    for card in cards:
+        assert f'customElements.define("{card["type"].removeprefix("custom:")}"' in source
+        for option in set(card) - {"type"}:
+            assert f"config.{option}" in source
+
+
+@pytest.mark.parametrize("page", [*GUIDES, ROOT / "README.md"], ids=lambda p: p.name)
+def test_links_and_images_exist(page):
+    text = page.read_text("utf-8")
+    links = re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'src="([^"]+)"', text)
+    for link in links:
+        if link.startswith("http"):
+            continue
+        path, _, anchor = link.partition("#")
+        target = (page.parent / path).resolve() if path else page
+        assert target.exists(), link
+        if anchor:
+            assert anchor in _anchors(target.read_text("utf-8")), link
+
+
+class _Loader(yaml.SafeLoader):
+    pass
+
+
+_Loader.add_constructor("!input", lambda loader, node: ("input", node.value))
+
+
+def test_blueprint_inputs_and_wait():
+    blueprint = yaml.load(BLUEPRINT.read_text("utf-8"), _Loader)  # noqa: S506
+    head = blueprint["blueprint"]
+    assert head["domain"] == "automation"
+    assert head["source_url"].endswith(str(BLUEPRINT.relative_to(ROOT)))
+    used = set(re.findall(r"!input (\w+)", BLUEPRINT.read_text("utf-8")))
+    assert used == set(head["input"])
+    assert head["input"]["minutes"]["default"] == head["input"]["minutes"]["selector"]["number"]["min"] == 10
+    trigger = blueprint["triggers"][0]
+    assert trigger["to"] == "on" and trigger["entity_id"] == ("input", "alerts")
+    assert blueprint["actions"][0]["action"] == ("input", "notify_service")
+
+
+def test_blueprint_is_accepted_by_home_assistant():
+    pytest.importorskip("homeassistant")
+    from homeassistant.components.automation.config import AUTOMATION_BLUEPRINT_SCHEMA
+    from homeassistant.components.blueprint.models import Blueprint
+    from homeassistant.util.yaml import load_yaml_dict
+
+    blueprint = Blueprint(
+        load_yaml_dict(str(BLUEPRINT)),
+        expected_domain="automation",
+        path=BLUEPRINT.name,
+        schema=AUTOMATION_BLUEPRINT_SCHEMA,
+    )
+    assert blueprint.validate() is None

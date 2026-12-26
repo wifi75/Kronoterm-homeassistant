@@ -67,6 +67,20 @@ def test_values_of_the_real_pages():
         # Richiesta a parte, non in questo scarico (vedi test_defrosts.py)
         "defrosts_24h": (False, None),
         "defrost_history": (False, None),
+        **{
+            key: (False, None)  # stessa richiesta (vedi test_inverter_frequency.py)
+            for key in (
+                "inverter_history",
+                "estimated_load",
+                "compressor_cycles_24h",
+                "compressor_avg_cycle_minutes_24h",
+                "compressor_hours_high_24h",
+                "compressor_hours_medium_24h",
+                "compressor_hours_low_24h",
+                "compressor_high_load_alert",
+                "compressor_short_cycles_alert",
+            )
+        },
         "inverter_frequency": (True, 100),
         "compressor_running": (True, True),
         "cloud_error": (True, False),

@@ -7,9 +7,19 @@
 - New sensor "Defrosts in the Last 24 Hours": a rolling count of the defrost starts. It replaces the old 24 h counter, which has no value while the main page is refused.
 - New sensor "Last Defrost": start of the most recent defrost, with the list in the attribute `episodes` (`start` and `end` in local time). `missing_days` lists the days not read yet. The list is not stored by the recorder.
 - Compressor card: new section "Sbrinamenti", a 0-24 h timeline with one row per day (today at the top, 6 days), a mark for each defrost and the count of the day. A day not read yet shows "–" instead of 0. Without the sensor the section does not appear.
+- Inverter frequency history (Cloud API, heating systems), from the same request as the defrosts (series V27):
+  - sensor "Inverter Frequency (history)": the frequency now, with 6 days of 15-minute averages, cycles and hours per band in the attribute `days`, which is not stored by the recorder;
+  - sensor "Compressor Load (estimated)": the frequency now compared with the highest one of the last days (at least 100 Hz). It has a value also while the cloud does not publish the real load;
+  - sensors for the last 24 hours: compressor cycles, average cycle length, hours at low (up to 40 Hz), medium (up to 70 Hz) and high frequency.
+- Two alerts (binary sensors): "Compressor High Load Alert" (above 90 Hz for at least 3 hours) and "Compressor Short Cycles Alert" (6 or more cycles under 10 minutes in 24 hours).
+- Blueprint `blueprints/automation/kronoterm/compressor_alerts.yaml`: a notification when one of the two alerts stays on for at least 10 minutes.
+- Compressor card: 6-day frequency chart with the defrosts marked on the same time scale (it replaces the "Sbrinamenti" section, which stays when there is no frequency history), a ring for the load (measured, or estimated if missing), cycles of the last 24 hours, hours per band of each day, and a warning while an alert is on.
+- Card guides: new section "How to add the cards to your dashboard", with one YAML example per card, in the four languages.
 
 ### Changed
-- One more request to the cloud per poll. After a restart the first poll reads today and the next six read one past day each, so with the default interval the history is complete in about half an hour. The past days are then kept in memory, and each day is read once more after it has ended.
+- The compressor card follows the light or dark theme of Home Assistant (before, it was always dark).
+- Card guides and README: the cards are in the order of a complete dashboard (system, controls, shortcuts, schedules, compressor).
+- One more request to the cloud per poll, for the defrosts and the frequency together. After a restart the first poll reads today and the next six read one past day each, so with the default interval the history is complete in about half an hour. The past days are then kept in memory, and each day is read once more after it has ended.
 
 ## 2026-12-24 — v1.25.0
 

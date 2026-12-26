@@ -946,53 +946,187 @@ function defrostRows(attributes, today) {
 
 /* Sezione completa; vuota se l'entità manca o non è disponibile. Lo stato "unknown" va bene: vuol dire nessuno sbrinamento. */
 function defrostSection(st, today, last24) {
-  if (!st || st.state === "unavailable" || !st.attributes || !Array.isArray(st.attributes.episodes)) return "";
+  if (!hasDefrosts(st)) return "";
   const pct = (min) => (min / 14.4).toFixed(3);
-  const axis = [0, 6, 12, 18, 24].map((h) => `<span style="left:${(h / 24) * 100}%">${h}</span>`).join("");
   const rows = defrostRows(st.attributes, today).map((r) => {
     const said = r.count === null ? "non ancora letto" : r.marks.length ? r.marks.map((x) => x.text).join(", ") : "nessuno sbrinamento";
     const marks = r.marks.map((x) => `<i style="left:${pct(x.from)}%;width:${pct(x.to - x.from)}%" title="${esc(x.text)}"></i>`).join("");
     return `<div class="dr"><span>${r.label}</span><div class="dt" role="img" aria-label="${esc(`${r.full}: ${said}`)}">${marks}</div><b>${r.count === null ? "–" : r.count}</b></div>`;
   }).join("");
-  return `<div class="box df"><div class="dh"><h4>Sbrinamenti</h4>${last24 === null || last24 === undefined ? "" : `<span>ultime 24 ore: <b>${last24}</b></span>`}</div>${rows}<div class="dr"><span></span><div class="dx" aria-hidden="true">${axis}</div><b></b></div></div>`;
+  return `<div class="box df"><div class="dh"><h4>Sbrinamenti</h4>${last24 === null || last24 === undefined ? "" : `<span>ultime 24 ore: <b>${last24}</b></span>`}</div>${rows}<div class="dr"><span></span><div class="dx" aria-hidden="true">${HOUR_AXIS}</div><b></b></div></div>`;
+}
+
+/* Frequenza dell'inverter: le fasce sono le stesse dei sensori (LOW_MAX_HZ e MEDIUM_MAX_HZ in regs.py). */
+const HZ_RUNNING = 1;
+const HZ_BANDS = [["low", "Bassa", "fino a 40 Hz", 40], ["medium", "Media", "40–70 Hz", 70], ["high", "Alta", "oltre 70 Hz", Infinity]];
+const HZ_SCALE = 100; // il grafico arriva almeno a 100 Hz
+
+function hzBand(hz) {
+  if (hz === null || hz === undefined || !Number.isFinite(hz) || hz < HZ_RUNNING) return null;
+  return HZ_BANDS.find((b) => hz <= b[3])[0];
+}
+
+/* Minuti da mezzanotte nel fuso di Home Assistant. */
+function nowMinutes(timeZone, now) {
+  const d = now || new Date();
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone, hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
+    return Number(p.hour) * 60 + Number(p.minute);
+  } catch (err) {
+    return d.getHours() * 60 + d.getMinutes();
+  }
+}
+
+/* Minuti -> parti leggibili: 45 -> 45 min, 174 -> 2 h 54 min. */
+function durationParts(min) {
+  if (min === null || min === undefined || !Number.isFinite(min) || min < 0) return [];
+  const t = Math.round(min);
+  const parts = [[Math.floor(t / 60), "h"], [t % 60, "min"]].filter(([n]) => n > 0);
+  return parts.length ? parts : [[0, "min"]];
+}
+
+/* Un tracciato per fascia: gradini di 15 minuti in un riquadro largo 1440 (minuti) e alto `scale` (Hz).
+   gap = quarti d'ora senza dati in mezzo al giorno: si devono distinguere dal compressore fermo. */
+function frequencyPaths(hz, scale) {
+  const out = { low: "", medium: "", high: "", gap: "" };
+  (hz || []).slice(0, 96).forEach((v, i) => {
+    const band = hzBand(v);
+    if (v === null) out.gap += `M${i * 15} 0h15V${scale}h-15z`;
+    if (band) out[band] += `M${i * 15} ${scale}V${Number((scale - Math.min(v, scale)).toFixed(1))}h15V${scale}z`;
+  });
+  return out;
+}
+
+const hzText = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
+
+/* Righe del grafico, oggi in alto: stessi giorni degli sbrinamenti. hz = null se il giorno non è ancora stato letto. */
+function frequencyRows(attributes, defrostAttributes, today) {
+  const days = Object.fromEntries(((attributes && attributes.days) || []).filter((d) => d && d.date).map((d) => [d.date, d]));
+  const num = (v) => (typeof v === "number" && Number.isFinite(v) ? v : null);
+  return defrostRows(defrostAttributes, today).map((r) => {
+    const d = days[r.day] || {};
+    const hz = Array.isArray(d.hz) ? d.hz.map(num) : null;
+    const known = (hz || []).filter((v) => v !== null);
+    return { ...r, hz, max: known.length ? Math.max(...known) : null, cycles: num(d.cycles), low: num(d.hours_low), medium: num(d.hours_medium), high: num(d.hours_high) };
+  });
+}
+
+const HOUR_AXIS = [0, 6, 12, 18, 24].map((h) => `<span style="left:${(h / 24) * 100}%">${h}</span>`).join("");
+const hasFrequency = (st) => !!(st && st.state !== "unavailable" && st.attributes && Array.isArray(st.attributes.days));
+const hasDefrosts = (st) => !!(st && st.state !== "unavailable" && st.attributes && Array.isArray(st.attributes.episodes));
+
+/* Grafico di 6 giorni con gli sbrinamenti sopra, sulla stessa scala delle ore. Vuoto senza lo storico della frequenza. */
+function frequencySection(st, defrostSt, today, now, last24) {
+  if (!hasFrequency(st)) return "";
+  const withDefrosts = hasDefrosts(defrostSt);
+  const rows = frequencyRows(st.attributes, withDefrosts ? defrostSt.attributes : null, today);
+  const scale = Math.max(HZ_SCALE, ...rows.map((r) => Math.ceil((r.max || 0) / 10) * 10));
+  const pct = (min) => (min / 14.4).toFixed(3);
+  let gaps = false;
+  const lines = rows.map((r, i) => {
+    const paths = frequencyPaths(r.hz, scale);
+    if (r.max === null) paths.gap = "";
+    gaps = gaps || !!paths.gap;
+    const area = Object.keys(paths).map((band) => (paths[band] ? `<path class="${band}" d="${paths[band]}"/>` : "")).join("");
+    const marks = withDefrosts ? r.marks.map((x) => `<i style="left:${pct(x.from)}%;width:${pct(x.to - x.from)}%" title="Sbrinamento ${esc(x.text)}"></i>`).join("") : "";
+    const load = r.max === null ? (r.hz ? "frequenza senza dati" : "frequenza non ancora letta") : r.max < HZ_RUNNING ? "compressore sempre fermo" : `massimo ${hzText(r.max)} Hz`;
+    const defrosts = !withDefrosts ? "" : `; sbrinamenti: ${r.count === null ? "non ancora letti" : r.marks.length ? r.marks.map((x) => x.text).join(", ") : "nessuno"}`;
+    const note = r.max === null ? `<em>${r.hz ? "nessun dato" : "non ancora letto"}</em>` : "";
+    return `<div class="fr"><span>${r.label}</span><div class="ys" aria-hidden="true"><span>${scale}</span><span>0</span></div>
+<div class="pl" data-row="${i}" role="img" aria-label="${esc(`${r.full}: ${load}${defrosts}`)}"><svg viewBox="0 0 1440 ${scale}" preserveAspectRatio="none" aria-hidden="true">${area}</svg>${note}${marks}${i === 0 ? `<u class="now" style="left:${pct(now)}%"></u>` : ""}<u class="xh" hidden></u></div>${withDefrosts ? `<b>${r.count === null ? "–" : r.count}</b>` : ""}</div>`;
+  }).join("");
+  const bands = HZ_BANDS.map(([band, , range]) => `<span><s class="${band}"></s>${range}</span>`).join("");
+  const count = withDefrosts && last24 !== null && last24 !== undefined ? `<span class="n24">Sbrinamenti in 24 ore <b>${last24}</b></span>` : "";
+  return `<div class="box fq${withDefrosts ? " wd" : ""}"><div class="dh"><div><h4>Frequenza inverter</h4><span class="ro" data-text="Hz, medie di 15 minuti">Hz, medie di 15 minuti</span></div>${count}</div>${lines}<div class="fr ax"><span></span><span></span><div class="dx" aria-hidden="true">${HOUR_AXIS}</div></div><div class="lg">${bands}${withDefrosts ? `<span><s class="ice"></s>sbrinamento, a destra quanti</span>` : ""}${gaps ? `<span><s class="gap"></s>senza dati</span>` : ""}</div></div>`;
+}
+
+/* Ore di funzionamento per fascia: una barra lunga 24 ore per giorno, con ore totali e cicli. hours = valori delle ultime 24 ore. */
+function bandSection(st, today, hours) {
+  if (!hasFrequency(st)) return "";
+  const rows = frequencyRows(st.attributes, null, today).map((r) => {
+    const parts = HZ_BANDS.map(([band, name]) => [band, name, r[band]]).filter((x) => x[2] > 0);
+    const known = r.low !== null || r.medium !== null || r.high !== null;
+    const total = Math.min(24, parts.reduce((sum, x) => sum + x[2], 0));
+    const said = !known ? "nessun dato" : parts.length ? parts.map((x) => `${x[1].toLowerCase()} ${hzText(x[2])} ore`).join(", ") : "compressore sempre fermo";
+    const bar = parts.map(([band, name, h]) => `<i class="${band}" style="width:${(Math.min(h, 24) / 0.24).toFixed(2)}%" title="${name}: ${hzText(h)} h"></i>`).join("");
+    return `<div class="hr"><span>${r.label}</span><div class="hb${known ? "" : " nd"}" role="img" aria-label="${esc(`${r.full}: ${said}`)}">${bar}</div><b>${known ? `${hzText(total)}<small> h</small>` : "–"}</b><b>${r.cycles === null ? "–" : r.cycles}</b></div>`;
+  }).join("");
+  const sums = HZ_BANDS.map(([band, name]) => {
+    const v = hours && hours[band];
+    return v === null || v === undefined ? "" : `<span><s class="${band}"></s>${name} <b>${hzText(v)} h</b></span>`;
+  }).join("");
+  return `<div class="box"><div class="hr hh"><h4>Ore per frequenza</h4><span>in marcia</span><span>cicli</span></div>${rows}${sums ? `<div class="lg"><span>Ultime 24 ore:</span>${sums}</div>` : ""}</div>`;
 }
 
 const CMP_STYLE = `
-:host{display:block}
+:host{display:block;container-type:inline-size}
 *{box-sizing:border-box}
-ha-card{background:#111418;color:#fff;padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
-h2{margin:0;font-size:15px;font-weight:600;color:#e5e7eb}
-.box{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 10px}
+ha-card{--ink:var(--primary-text-color,#1f2937);--sub:var(--secondary-text-color,#5b6470);--line:color-mix(in srgb,var(--ink) 14%,transparent);--grid:color-mix(in srgb,var(--ink) 9%,transparent);--fill:color-mix(in srgb,var(--ink) 4%,transparent);--low:#fb923c;--medium:#d9480f;--high:#7c2d12;--ice:#0369a1;--ok:#15803d;--warn:#b45309;color:var(--ink);padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+ha-card.dark{--ink:var(--primary-text-color,#e5e7eb);--sub:var(--secondary-text-color,#9ca3af);--low:#9a4212;--medium:#f97316;--high:#fdba74;--ice:#38bdf8;--ok:#22c55e;--warn:#fbbf24;background:var(--ha-card-background,#111418)}
+h2{margin:0;font-size:15px;font-weight:600}
+h4{margin:0;font-size:13px;font-weight:600;color:var(--ink)}
+.box,.t{background:var(--fill);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
 .btop{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:700}
-.btop small{display:block;font-size:12px;font-weight:400;color:#9ca3af}
-.led{flex:none;width:14px;height:14px;border-radius:50%;background:#4b5563}
-.led.on{background:#22c55e;box-shadow:0 0 10px #22c55e}
-.row{display:flex;flex-wrap:wrap;justify-content:space-around;gap:6px 12px;margin-top:8px;font-size:11px;color:#9ca3af;text-align:center}
-.row b{display:block;font-size:14px;color:#e5e7eb;font-weight:600}
+.btop small{display:block;font-size:12px;font-weight:400;color:var(--sub)}
+.led{flex:none;width:14px;height:14px;border-radius:50%;background:var(--sub);opacity:.6}
+.led.on{background:var(--ok);box-shadow:0 0 10px var(--ok);opacity:1}
+.al{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;font-weight:600}
+.al svg{flex:none;width:18px;height:18px;color:var(--warn)}
+.row{display:flex;flex-wrap:wrap;justify-content:space-around;gap:6px 12px;margin-top:8px;font-size:11px;color:var(--sub);text-align:center}
+.row b{display:block;font-size:14px;color:var(--ink);font-weight:600}
 .row.solo{margin-top:0}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.t{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 8px 10px;text-align:center}
-.t h4{margin:0 0 4px;font-size:13px;font-weight:600;color:#d1d5db}
-.t .v{font-size:32px;font-weight:300;line-height:1.15}
-.t .v small{font-size:14px;color:#9ca3af;margin-left:3px}
-.t .lab{font-size:10px;color:#6b7280;margin-top:2px}
-.blue{color:#38bdf8}.or{color:#f97316}
-.bar{height:9px;border-radius:6px;background:#2b3139;margin:8px 4px 0;overflow:hidden}
-.bar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#f97316)}
-.dh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;font-size:11px;color:#9ca3af}
-.dh h4{margin:0;font-size:13px;font-weight:600;color:#d1d5db}
-.dh b{font-size:14px;color:#e5e7eb;font-weight:600}
-.dr{display:grid;grid-template-columns:44px minmax(0,1fr) 20px;gap:8px;align-items:center;min-height:20px;font-size:11px;color:#9ca3af}
-.dr>b{text-align:right;font-size:13px;font-weight:600;color:#e5e7eb}
-.dt{position:relative;height:14px;border-right:1px solid #4b5563;background-image:linear-gradient(90deg,#4b5563 1px,transparent 1px),linear-gradient(90deg,#2b3139 1px,transparent 1px);background-size:25% 100%,calc(100% / 24) 100%}
-.dt i{position:absolute;top:0;bottom:0;min-width:3px;border-radius:1px;background:#38bdf8}
+.t{padding:8px 8px 10px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0}
+.grid.six .t:first-child{grid-row:span 2}
+@container (min-width:480px){.grid.six{grid-template-columns:repeat(3,1fr)}}
+.t .v{font-size:32px;font-weight:300;line-height:1.15;white-space:nowrap}
+.t .v small{font-size:14px;color:var(--sub);margin-left:3px}
+.t .lab{font-size:11px;color:var(--sub);line-height:1.3}
+.ring{position:relative;width:112px;height:112px;margin:4px 0}
+.ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:9;stroke:var(--line)}
+.ring circle+circle{stroke:var(--c);stroke-linecap:round}
+.ring .v{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.dh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px;font-size:11px;color:var(--sub)}
+.dh b{font-size:14px;color:var(--ink);font-weight:600}
+.n24{text-align:right}
+.dr{display:grid;grid-template-columns:44px minmax(0,1fr) 20px;gap:8px;align-items:center;min-height:20px;font-size:11px;color:var(--sub)}
+.dr>b,.fr>b,.hr>b{text-align:right;font-size:13px;font-weight:600;color:var(--ink)}
+.dt,.pl{position:relative;border-right:1px solid var(--line);background-image:linear-gradient(90deg,var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--grid) 1px,transparent 1px);background-size:25% 100%,calc(100% / 24) 100%}
+.dt{height:14px}
+.dt i{position:absolute;top:0;bottom:0;min-width:3px;border-radius:1px;background:var(--ice)}
 .dx{position:relative;height:14px;font-size:10px}
 .dx span{position:absolute;transform:translateX(-50%)}
 .dx span:first-child{transform:none}
 .dx span:last-child{transform:translateX(-100%)}
-.warn{font-size:13px;color:#9ca3af}
+.fr{display:grid;grid-template-columns:40px 20px minmax(0,1fr);gap:4px;align-items:center;font-size:11px;color:var(--sub);margin-bottom:7px}
+.wd .fr{grid-template-columns:40px 20px minmax(0,1fr) 20px}
+.fr.ax{margin-bottom:0}
+.ys{align-self:stretch;display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:9px;line-height:1}
+.pl{height:42px;border-top:1px solid var(--grid);border-bottom:1px solid var(--line);touch-action:pan-y}
+.pl svg{position:absolute;inset:0;width:100%;height:100%;shape-rendering:crispEdges}
+.pl em{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-style:normal}
+.pl i{position:absolute;top:-3px;bottom:0;min-width:3px;background:linear-gradient(var(--ice) 11px,color-mix(in srgb,var(--ice) 55%,transparent) 11px);border-radius:1px 1px 0 0}
+.pl u{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink);pointer-events:none}
+.pl u.xh{width:1px;opacity:.6}
+.pl u[hidden]{display:none}
+.low{fill:var(--low);background:var(--low)}.medium{fill:var(--medium);background:var(--medium)}.high{fill:var(--high);background:var(--high)}.ice{background:var(--ice)}.gap{fill:var(--line);background:var(--line)}
+.lg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--sub)}
+.lg span{display:inline-flex;align-items:center;gap:5px}
+.lg b{color:var(--ink);font-weight:600}
+.lg s{width:10px;height:10px;border-radius:2px}
+.lg s.ice{width:3px;height:12px;border-radius:1px}
+.hr{display:grid;grid-template-columns:40px minmax(0,1fr) 52px 28px;gap:8px;align-items:center;min-height:22px;font-size:11px;color:var(--sub)}
+.hr small{font-size:11px;font-weight:400;color:var(--sub)}
+.hh{margin-bottom:2px}
+.hh h4{grid-column:1/3}
+.hh span{text-align:right;white-space:nowrap}
+.hb{display:flex;gap:2px;height:10px;border-radius:3px;overflow:hidden;background:var(--line)}
+.hb.nd{background:none;border:1px dashed var(--line)}
+.hb i{display:block;height:100%}
+.warn{font-size:13px;color:var(--sub)}
 @media (prefers-reduced-motion:no-preference){.led.on{animation:ledp 2s ease-in-out infinite}}
-@keyframes ledp{50%{box-shadow:0 0 3px #22c55e}}
+@keyframes ledp{50%{box-shadow:0 0 3px var(--ok)}}
 `;
 
 class KronotermCompressorCard extends BaseElement {
@@ -1007,10 +1141,12 @@ class KronotermCompressorCard extends BaseElement {
     this._config = config || {};
     this.shadowRoot.innerHTML = `<style>${CMP_STYLE}</style><ha-card></ha-card>`;
     this._card = this.shadowRoot.querySelector("ha-card");
+    this._html = null;
+    for (const type of ["pointermove", "pointerdown", "pointerleave"]) this._card.addEventListener(type, (e) => this._readout(e));
     if (this._hass) this._render();
   }
 
-  getCardSize() { return 4; }
+  getCardSize() { return 12; }
 
   set hass(h) { this._hass = h; if (this._config) this._render(); }
 }
@@ -1018,6 +1154,30 @@ KronotermCompressorCard.prototype._find = KronotermScheduleCard.prototype._find;
 KronotermCompressorCard.prototype._findAny = KronotermScheduleCard.prototype._findAny;
 KronotermCompressorCard.prototype._num = KronotermScheduleCard.prototype._num;
 KronotermCompressorCard.prototype._statusEntity = KronotermScheduleCard.prototype._statusEntity;
+
+/* Anello del carico, con il colore della fascia (il 100 % vale almeno 100 Hz, quindi le soglie coincidono). */
+function loadRing(pct, text) {
+  const v = Math.max(0, Math.min(100, pct));
+  const round = 2 * Math.PI * 44;
+  return `<div class="ring" style="--c:var(--${hzBand(v) || "low"})"><svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="44"/>${v > 0 ? `<circle cx="50" cy="50" r="44" stroke-dasharray="${((round * v) / 100).toFixed(1)} ${round.toFixed(1)}"/>` : ""}</svg><div class="v">${text}<small>%</small></div></div>`;
+}
+
+/* Ora e frequenza sotto il puntatore (o il dito), scritte accanto al titolo del grafico. */
+KronotermCompressorCard.prototype._readout = function (e) {
+  const out = this._card.querySelector(".ro");
+  if (!out) return;
+  this._card.querySelectorAll(".xh").forEach((x) => { x.hidden = true; });
+  const plot = e.type === "pointerleave" ? null : e.target.closest(".pl");
+  const row = plot && this._rows && this._rows[Number(plot.dataset.row)];
+  if (!row) { out.textContent = out.dataset.text; return; }
+  const box = plot.getBoundingClientRect();
+  const slot = Math.max(0, Math.min(95, Math.floor(((e.clientX - box.left) / box.width) * 96)));
+  const v = row.hz ? row.hz[slot] : null;
+  const line = plot.querySelector(".xh");
+  line.style.left = `${((slot + 0.5) / 96) * 100}%`;
+  line.hidden = false;
+  out.textContent = `${row.label}, ${fmt(slot * 15)}: ${v === null || v === undefined ? "nessun dato" : `${hzText(v)} Hz`}`;
+};
 
 KronotermCompressorCard.prototype._render = function () {
   const f = (k) => this._findAny("sensor", k);
@@ -1052,7 +1212,7 @@ KronotermCompressorCard.prototype._render = function () {
   const small = (label, v, unit) => (v === null ? "" : `<div>${label}<b>${nf(v)}${unit ? " " + unit : ""}</b></div>`);
   const tIn = this._num(f("temperature_compressor_inlet"));
   const tOut = this._num(f("temperature_compressor_outlet"));
-  const top = small("Temp. ingresso", tIn, "°C") + small("Temp. uscita", tOut, "°C") + small("Freq. inverter", this._num(f("inverter_frequency")), "Hz");
+  const top = small("Temp. ingresso", tIn, "°C") + small("Temp. uscita", tOut, "°C") + small("Freq. inverter", this._num(f(["inverter_frequency", "inverter_history"])), "Hz");
   const hrH = this._num(f("operating_hours_compressor_heating"));
   const hrD = this._num(f("operating_hours_compressor_dhw"));
   const act = this._num(f("compressor_activations_heating"));
@@ -1060,16 +1220,39 @@ KronotermCompressorCard.prototype._render = function () {
 
   const tile = (name, body, lab) => `<div class="t"><h4>${name}</h4>${body}${lab ? `<div class="lab">${lab}</div>` : ""}</div>`;
   const val = (x, cls) => (x ? `<div class="v ${cls || ""}">${x.n}<small>${x.u}</small></div>` : `<div class="v">N/A</div>`);
+  /* Carico: quello misurato dalla pompa; se manca, la stima dalla frequenza dell'inverter, e lo dico nel titolo. */
+  const estSt = f("estimated_load");
+  const est = this._num(estSt);
+  const estimated = load === null && est !== null;
+  const shown = estimated ? est : load;
+  const ring = shown === null ? `<div class="v">N/A</div>` : loadRing(shown, nf(shown));
+  const cycSt = f("compressor_cycles_24h");
+  const cyc = this._num(cycSt);
+  const mean = durationParts(this._num(f("compressor_avg_cycle_minutes_24h"))).map(([n, u]) => `${n}\u00a0${u}`).join("\u00a0");
   const tiles = [
-    tile("Carico compressore", load === null ? `<div class="v">N/A</div>` : `<div class="v blue">${nf(load)}<small>%</small></div><div class="bar"><i style="width:${Math.max(0, Math.min(100, load))}%"></i></div>`, ""),
-    tile("Consumo istantaneo", val(pwT, "or"), "potenza elettrica ora"),
+    tile(estimated ? "Carico stimato" : "Carico compressore", ring, estimated ? "dalla frequenza dell'inverter" : est !== null ? `stima dalla frequenza: ${nf(est)} %` : ""),
+    tile("Consumo istantaneo", val(pwT), "potenza elettrica ora"),
     tile("Potenza resa", val(capT), "calore prodotto ora"),
     tile("COP istantaneo", cop === null ? `<div class="v">N/A</div>` : `<div class="v">${nf(cop)}</div>`, "resa ÷ consumo"),
   ];
+  if (cycSt) tiles.push(tile("Cicli in 24 ore", `<div class="v">${cyc === null ? "N/A" : nf(cyc)}</div>`, mean ? `durata media ${mean}` : ""));
   const zone = this._hass.config && this._hass.config.time_zone;
-  const defrosts = defrostSection(f("defrost_history"), todayIso(zone), this._num(f("defrosts_24h")));
-  const any = loadSt || capSt || copSt || pwSt || runSt;
-  this._card.innerHTML = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}${any ? `<div class="box"><div class="btop"><i class="led${st.on ? " on" : ""}" aria-hidden="true"></i><div>${esc(st.text)}${st.fn ? `<small>${esc(st.fn)}</small>` : ""}</div></div>${top ? `<div class="row">${top}</div>` : ""}</div><div class="grid">${tiles.join("")}</div>${bottom ? `<div class="box"><div class="row solo">${bottom}</div></div>` : ""}${defrosts}` : `<div class="warn">Non trovo i sensori del compressore Kronoterm.</div>`}`;
+  const today = todayIso(zone);
+  const hzSt = f("inverter_history");
+  const dfSt = f("defrost_history");
+  const last24 = this._num(f("defrosts_24h"));
+  const hours = Object.fromEntries(HZ_BANDS.map(([band]) => [band, this._num(f(`compressor_hours_${band}_24h`))]));
+  /* Gli sbrinamenti stanno sul grafico; la loro sezione serve solo quando il grafico non c'è. */
+  const history = hasFrequency(hzSt) ? frequencySection(hzSt, dfSt, today, nowMinutes(zone), last24) + bandSection(hzSt, today, hours) : defrostSection(dfSt, today, last24);
+  this._rows = hasFrequency(hzSt) ? frequencyRows(hzSt.attributes, null, today) : null;
+  const alerts = [["compressor_high_load_alert", "Carico alto da almeno 3 ore"], ["compressor_short_cycles_alert", "Troppi cicli brevi nelle ultime 24 ore"]]
+    .filter(([key]) => { const a = this._find("binary_sensor", key); return a && a.state === "on"; })
+    .map(([, text]) => `<div class="al"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v5M12 17.2v.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>${text}</div>`).join("");
+  const any = loadSt || capSt || copSt || pwSt || runSt || estSt || hzSt;
+  const html = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}${any ? `<div class="box"><div class="btop"><i class="led${st.on ? " on" : ""}" aria-hidden="true"></i><div>${esc(st.text)}${st.fn ? `<small>${esc(st.fn)}</small>` : ""}</div></div>${alerts}${top ? `<div class="row">${top}</div>` : ""}</div><div class="grid${cycSt ? " six" : ""}">${tiles.join("")}</div>${bottom ? `<div class="box"><div class="row solo">${bottom}</div></div>` : ""}${history}` : `<div class="warn">Non trovo i sensori del compressore Kronoterm.</div>`}`;
+  if (this._card.classList) this._card.classList.toggle("dark", !!(this._hass.themes && this._hass.themes.darkMode));
+  /* Home Assistant chiama hass a ogni cambio di stato della casa: ridisegno solo se qui è cambiato qualcosa. */
+  if (html !== this._html) this._card.innerHTML = this._html = html;
 };
 
 if (typeof customElements !== "undefined" && !customElements.get("kronoterm-compressor-card")) {
@@ -1078,7 +1261,7 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-comp
   window.customCards.push({
     type: "kronoterm-compressor-card",
     name: "Kronoterm - compressore",
-    description: "Carico del compressore, consumo istantaneo, potenza resa e COP, con temperature, ore di funzionamento, avvii e sbrinamenti degli ultimi giorni.",
+    description: "Carico del compressore, consumo istantaneo, potenza resa e COP, con frequenza dell'inverter, cicli e sbrinamenti degli ultimi 6 giorni.",
   });
 }
 
@@ -1201,5 +1384,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-shor
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, KronotermSystemCard, KronotermCompressorCard };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyPaths, frequencyRows, frequencySection, bandSection, loadRing, KronotermSystemCard, KronotermCompressorCard };
 }

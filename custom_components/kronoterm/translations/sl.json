@@ -176,6 +176,12 @@
       "alternative_source_pump": {
         "name": "Črpalka alternativnega vira"
       },
+      "compressor_high_load_alert": {
+        "name": "Opozorilo: visoka obremenitev kompresorja"
+      },
+      "compressor_short_cycles_alert": {
+        "name": "Opozorilo: kratki cikli kompresorja"
+      },
       "compressor_running": {
         "name": "Kompresor deluje"
       },
@@ -820,6 +826,27 @@
       },
       "defrost_history": {
         "name": "Zadnje odtaljevanje"
+      },
+      "inverter_history": {
+        "name": "Frekvenca inverterja (zgodovina)"
+      },
+      "estimated_load": {
+        "name": "Obremenitev kompresorja (ocena)"
+      },
+      "compressor_cycles_24h": {
+        "name": "Cikli kompresorja v zadnjih 24 urah"
+      },
+      "compressor_avg_cycle_minutes_24h": {
+        "name": "Povprečno trajanje ciklov kompresorja (24 h)"
+      },
+      "compressor_hours_high_24h": {
+        "name": "Ure kompresorja pri visoki frekvenci (24 h)"
+      },
+      "compressor_hours_medium_24h": {
+        "name": "Ure kompresorja pri srednji frekvenci (24 h)"
+      },
+      "compressor_hours_low_24h": {
+        "name": "Ure kompresorja pri nizki frekvenci (24 h)"
       },
       "inverter_frequency": {
         "name": "Frekvenca inverterja"

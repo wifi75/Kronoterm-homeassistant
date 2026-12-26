@@ -2,114 +2,80 @@
 
 [English](README.en.md) · [Italiano](README.it.md) · **Deutsch** · [Slovenščina](README.sl.md)
 
-Die Integration enthält **sechs Karten**. Sie sind dem Kronoterm-Portal nachempfunden, sodass Sie alles an den gewohnten Stellen finden. Es muss nichts heruntergeladen und keine Ressource hinzugefügt werden: Die Karten werden zusammen mit der Integration installiert.
+Die Integration enthält **fünf Kartentypen**, sieben Karten auf einem vollständigen Dashboard. Sie sind dem Kronoterm-Portal nachempfunden, sodass Sie alles an den gewohnten Stellen finden. Es muss nichts heruntergeladen und keine Ressource hinzugefügt werden: Die Karten werden zusammen mit der Integration installiert.
 
 ## Vorbereitung
 
 1. Aktualisieren Sie die Integration in HACS auf die neueste Version.
 2. **Home Assistant neu starten.**
 3. Browserseite mit **Strg+F5** neu laden (sonst zeigt der Browser evtl. noch die alte Karte).
-4. Dashboard bearbeiten, **Karte hinzufügen → Manuell** und den YAML-Code der gewünschten Karte einfügen.
+4. Karten hinzufügen: siehe [So fügen Sie die Karten zum Dashboard hinzu](#so-fügen-sie-die-karten-zum-dashboard-hinzu).
 
 > Zeitpläne funktionieren **nur mit der Cloud-API** (Modbus hat keine Register für Zeitfenster). Die anderen Karten funktionieren mit beiden Verbindungen.
 
 Die Entitäten (Temperaturen, Offsets, Modi, Schalter) werden **automatisch gefunden**. Jede Karte akzeptiert außerdem optionale Schlüssel, um eine bestimmte Entität anzugeben, falls die automatische Suche nicht reicht.
 
-## 1. Zeitplan-Karte (Fußbodenheizung und Warmwasser)
+## So fügen Sie die Karten zum Dashboard hinzu
 
-Zeigt den Wochenplan eines Kreises und erlaubt, ihn zu ändern.
+1. **Integration installieren.** Mit HACS: *HACS → ⋮ → Benutzerdefinierte Repositories*, `https://github.com/wifi75/Kronoterm-homeassistant` hinzufügen (Kategorie *Integration*), dann "Kronoterm" suchen und herunterladen. Von Hand: `kronoterm.zip` aus der [neuesten Version](https://github.com/wifi75/Kronoterm-homeassistant/releases/latest) herunterladen und nach `config/custom_components/kronoterm` entpacken.
+2. **Home Assistant neu starten** und beim ersten Mal die Integration unter *Einstellungen → Geräte & Dienste* hinzufügen.
+3. **Seite mit Strg+F5 neu laden** (Cmd+Umschalt+R auf dem Mac).
+4. Dashboard öffnen und **Dashboard bearbeiten** wählen (Stift oben rechts), dann **Karte hinzufügen**.
+5. **"Kronoterm" suchen** und eine Karte wählen. Die Karten haben keinen visuellen Editor: Es öffnet sich der bereits ausgefüllte YAML-Editor. Für das Warmwasser `circuit: floor` in `circuit: dhw` ändern.
+6. Oder **Manuell** wählen und einen der folgenden Blöcke einfügen. Dann **Speichern** und für jede Karte wiederholen.
 
-- **Titelzeile:** animiertes Symbol + Temperaturen. Das Symbol bewegt sich nur, solange dieser Kreis arbeitet (Fußboden: aufsteigende Wärme; Warmwasser: aufsteigender Dampf). Sonst grau und still.
-- **Gemessene und berechnete Temperatur:** z. B. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: die jetzt gemessene Temperatur und die Temperatur, die die Wärmepumpe gerade anstrebt (OFF in einer Pause).
-- **Legende:** Comfort, Normal und Eco mit ihrer **echten Temperatur** (Normal = eingestellter Wert; Comfort/Eco = Normal plus Offset). Die laut Zeitplan aktuelle Stufe ist hervorgehoben und **blinkt nur, wenn die Pumpe gerade für diesen Kreis arbeitet**; im Standby bleibt sie ohne Blinken markiert.
-- **Sieben 24-Stunden-Balken**, einer pro Tag, heute hervorgehoben, mit Markierung der aktuellen Uhrzeit.
-- Schaltfläche **Modifica orari**: öffnet das geführte Bearbeitungsfenster.
+**Empfohlene Reihenfolge:** System, Bedienung Fußbodenheizung, Bedienung Warmwasser, Verknüpfungen, Zeitplan Fußbodenheizung, Zeitplan Warmwasser, Kompressor. Zuerst, was die Pumpe gerade tut, dann die täglichen Bedienelemente, dann die Zeitpläne und zuletzt der Verlauf des Kompressors, die höchste Karte. Diese Anleitung folgt derselben Reihenfolge.
 
-**Fußbodenheizung**
-
-![Zeitplan-Karte - Fußbodenheizung](../images/schedule-floor.png)
+`circuit` ist für die Bedien- und Zeitplan-Karten erforderlich (`floor` oder `dhw`); `title` ist immer optional. Die anderen Schlüssel stehen im Kapitel der jeweiligen Karte.
 
 ```yaml
-type: custom:kronoterm-schedule-card
-circuit: floor
-title: Orari riscaldamento a pavimento
+# 1 - System
+type: custom:kronoterm-system-card
+title: Wärmepumpe
+show_reservoir: true
 ```
 
-**Warmwasser**
-
-![Zeitplan-Karte - Warmwasser](../images/schedule-dhw.png)
-
 ```yaml
-type: custom:kronoterm-schedule-card
-circuit: dhw
-title: Orari acqua calda sanitaria
-```
-
-**Optionale Schlüssel:**
-
-- `entity` - Zeitplan-Sensor (wird automatisch gefunden; nur nötig, wenn die Suche nicht reicht)
-- `title` - Titel der Karte
-- `status_entity` - Sensor *Funzione della pompa adesso* (für das animierte Symbol)
-- `normal_entity` - Climate-Entität des Kreises (Solltemperatur)
-- `comfort_offset_entity` - Entität des Comfort-Offsets
-- `eco_offset_entity` - Entität des Eco-Offsets
-- `temperature_entity` - Entität der gemessenen Temperatur
-
-## 2. Bearbeitungsfenster
-
-Öffnet sich mit **Modifica orari**. Schritte: Tage wählen (Schnellwahl *Lun–Ven*, *Sab–Dom*, *Tutti*), bis zu 3 Zeitfenster festlegen (von, bis, Stufe mit Temperatur), Vorschau prüfen und **Salva su Kronoterm** drücken.
-
-<img src="../images/schedule-edit.png" alt="Bearbeitungsfenster" width="320">
-
-- Was Sie speichern, **ersetzt den gesamten Zeitplan der gewählten Tage**; nicht abgedeckte Zeiten bleiben **aus**.
-- 15-Minuten-Schritte; das Portal erlaubt nur eine maximale Zahl von Wechseln pro Tag: Die Karte lehnt vor dem Senden ab, was das Portal nicht akzeptieren würde.
-- Endzeit *00:00* bedeutet Mitternacht (24:00).
-
-## 3. Bedienkarte (wie die Seite *Base* des Portals)
-
-Eine Karte pro Kreis, mit denselben vier Feldern wie im Portal:
-
-- **Solltemperatur** mit Pfeilen auf/ab (0,1 °C Fußboden, 1 °C Warmwasser).
-- **Comfort- und ECO-Offsets** mit Pfeilen.
-- **Berechnete Solltemperatur:** der Wert, den die Pumpe jetzt anstrebt, mit der aktiven Stufe (N, Krone, Blatt) oder OFF. Sie ist nach Stufe eingefärbt: Comfort orange, Eco grün, Normal blau.
-- **Modus OFF / AUTO / ON.**
-
-**Bedeutung von OFF / AUTO / ON**
-
-- **AUTO** - der Kreis folgt den Zeitplänen und wendet die Comfort-/ECO-Offsets auf die Solltemperatur an.
-- **ON** - immer an, mit der Solltemperatur (Zeitpläne werden ignoriert).
-- **OFF** - immer aus.
-
-Änderungen werden etwa eine Sekunde nach dem letzten Tippen gesendet (viele Tipper senden nur einen Befehl). Das Umschalten auf OFF fragt nach.
-
-**Fußbodenheizung**
-
-![Bedienkarte - Fußboden](../images/control-floor.png)
-
-```yaml
+# 2 - Bedienung Fußbodenheizung
 type: custom:kronoterm-control-card
 circuit: floor
+title: Fußbodenheizung
 ```
-
-**Warmwasser**
-
-![Bedienkarte - Warmwasser](../images/control-dhw.png)
 
 ```yaml
+# 3 - Bedienung Warmwasser
 type: custom:kronoterm-control-card
 circuit: dhw
+title: Warmwasser
 ```
 
-**Optionale Schlüssel:**
+```yaml
+# 4 - Verknüpfungen
+type: custom:kronoterm-shortcuts-card
+title: Verknüpfungen
+```
 
-- `title` - Titel der Karte
-- `normal_entity` - Climate-Entität des Kreises
-- `comfort_offset_entity` - Comfort-Offset (number)
-- `eco_offset_entity` - Eco-Offset (number)
-- `current_setpoint_entity` - Sensor der berechneten Solltemperatur
-- `schedule_entity` - Zeitplan-Sensor (um die aktive Stufe zu kennen)
+```yaml
+# 5 - Zeitplan Fußbodenheizung
+type: custom:kronoterm-schedule-card
+circuit: floor
+title: Zeitplan Fußbodenheizung
+```
 
-## 4. Systemkarte (wie *Controllo del sistema* im Portal)
+```yaml
+# 6 - Zeitplan Warmwasser
+type: custom:kronoterm-schedule-card
+circuit: dhw
+title: Zeitplan Warmwasser
+```
+
+```yaml
+# 7 - Kompressor
+type: custom:kronoterm-compressor-card
+title: Kompressor
+```
+
+## 1. Systemkarte (wie *Controllo del sistema* im Portal)
 
 - **Banner:** was die Pumpe gerade tut, mit animiertem Symbol: Wasserhahn mit **fallendem Tropfen** für Warmwasser, Fußboden mit aufsteigender Wärme für Heizen. Dazu Vorlauf- und Rücklauftemperatur (Cloud-Sensoren `hp_outlet_temperature` / `hp_inlet_temperature`) und Systemdruck.
 - **Kacheln** (Speicher, Fußbodenheizung, Warmwasser): Modus, aktive Stufe, Umwälzpumpe (dreht sich im Betrieb), gemessene und berechnete Temperatur. Die Fußbodenheizung zeigt auch die Vorlauftemperatur des Kreises. Der Speicher zeigt die gemessene Temperatur, wenn er einen Fühler hat; sonst die berechnete mit dem Zusatz `calc.` und *N/A* nur, wenn beide fehlen.
@@ -126,7 +92,51 @@ type: custom:kronoterm-system-card
 - `show_reservoir` - `false` blendet den Speicher aus
 - `status_entity` - Sensor *Funzione della pompa adesso*
 
-## 5. Verknüpfungskarte (wie *Scorciatoie* im Portal)
+## 2. Bedienkarte: Fußbodenheizung (wie die Seite *Base* des Portals)
+
+Eine Karte pro Kreis, mit denselben vier Feldern wie im Portal:
+
+- **Solltemperatur** mit Pfeilen auf/ab (0,1 °C Fußboden, 1 °C Warmwasser).
+- **Comfort- und ECO-Offsets** mit Pfeilen.
+- **Berechnete Solltemperatur:** der Wert, den die Pumpe jetzt anstrebt, mit der aktiven Stufe (N, Krone, Blatt) oder OFF. Sie ist nach Stufe eingefärbt: Comfort orange, Eco grün, Normal blau.
+- **Modus OFF / AUTO / ON.**
+
+**Bedeutung von OFF / AUTO / ON**
+
+- **AUTO** - der Kreis folgt den Zeitplänen und wendet die Comfort-/ECO-Offsets auf die Solltemperatur an.
+- **ON** - immer an, mit der Solltemperatur (Zeitpläne werden ignoriert).
+- **OFF** - immer aus.
+
+Änderungen werden etwa eine Sekunde nach dem letzten Tippen gesendet (viele Tipper senden nur einen Befehl). Das Umschalten auf OFF fragt nach.
+
+![Bedienkarte - Fußboden](../images/control-floor.png)
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: floor
+```
+
+**Optionale Schlüssel:**
+
+- `title` - Titel der Karte
+- `normal_entity` - Climate-Entität des Kreises
+- `comfort_offset_entity` - Comfort-Offset (number)
+- `eco_offset_entity` - Eco-Offset (number)
+- `current_setpoint_entity` - Sensor der berechneten Solltemperatur
+- `schedule_entity` - Zeitplan-Sensor (um die aktive Stufe zu kennen)
+
+## 3. Bedienkarte: Warmwasser
+
+Dieselbe Karte wie in [Kapitel 2](#2-bedienkarte-fußbodenheizung-wie-die-seite-base-des-portals), mit denselben Kacheln und optionalen Schlüsseln, für den Warmwasserkreis.
+
+![Bedienkarte - Warmwasser](../images/control-dhw.png)
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: dhw
+```
+
+## 4. Verknüpfungskarte (wie *Scorciatoie* im Portal)
 
 Runde Tasten, blau wenn aktiv. Eine Taste erscheint **nur, wenn die passende Entität** in Ihrem System existiert:
 
@@ -148,15 +158,67 @@ type: custom:kronoterm-shortcuts-card
 
 - `title` - Titel der Karte
 
-## 6. Kompressorkarte
+## 5. Zeitplan-Karte: Fußbodenheizung
+
+Zeigt den Wochenplan eines Kreises und erlaubt, ihn zu ändern.
+
+- **Titelzeile:** animiertes Symbol + Temperaturen. Das Symbol bewegt sich nur, solange dieser Kreis arbeitet (Fußboden: aufsteigende Wärme; Warmwasser: aufsteigender Dampf). Sonst grau und still.
+- **Gemessene und berechnete Temperatur:** z. B. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: die jetzt gemessene Temperatur und die Temperatur, die die Wärmepumpe gerade anstrebt (OFF in einer Pause).
+- **Legende:** Comfort, Normal und Eco mit ihrer **echten Temperatur** (Normal = eingestellter Wert; Comfort/Eco = Normal plus Offset). Die laut Zeitplan aktuelle Stufe ist hervorgehoben und **blinkt nur, wenn die Pumpe gerade für diesen Kreis arbeitet**; im Standby bleibt sie ohne Blinken markiert.
+- **Sieben 24-Stunden-Balken**, einer pro Tag, heute hervorgehoben, mit Markierung der aktuellen Uhrzeit.
+- Schaltfläche **Modifica orari**: öffnet das geführte Bearbeitungsfenster.
+
+![Zeitplan-Karte - Fußbodenheizung](../images/schedule-floor.png)
+
+```yaml
+type: custom:kronoterm-schedule-card
+circuit: floor
+title: Orari riscaldamento a pavimento
+```
+
+**Optionale Schlüssel:**
+
+- `entity` - Zeitplan-Sensor (wird automatisch gefunden; nur nötig, wenn die Suche nicht reicht)
+- `title` - Titel der Karte
+- `status_entity` - Sensor *Funzione della pompa adesso* (für das animierte Symbol)
+- `normal_entity` - Climate-Entität des Kreises (Solltemperatur)
+- `comfort_offset_entity` - Entität des Comfort-Offsets
+- `eco_offset_entity` - Entität des Eco-Offsets
+- `temperature_entity` - Entität der gemessenen Temperatur
+
+## 6. Zeitplan-Karte: Warmwasser
+
+Dieselbe Karte wie in [Kapitel 5](#5-zeitplan-karte-fußbodenheizung), mit denselben optionalen Schlüsseln, für den Warmwasserkreis.
+
+![Zeitplan-Karte - Warmwasser](../images/schedule-dhw.png)
+
+```yaml
+type: custom:kronoterm-schedule-card
+circuit: dhw
+title: Orari acqua calda sanitaria
+```
+
+## Bearbeitungsfenster
+
+Öffnet sich mit **Modifica orari**. Schritte: Tage wählen (Schnellwahl *Lun–Ven*, *Sab–Dom*, *Tutti*), bis zu 3 Zeitfenster festlegen (von, bis, Stufe mit Temperatur), Vorschau prüfen und **Salva su Kronoterm** drücken.
+
+<img src="../images/schedule-edit.png" alt="Bearbeitungsfenster" width="320">
+
+- Was Sie speichern, **ersetzt den gesamten Zeitplan der gewählten Tage**; nicht abgedeckte Zeiten bleiben **aus**.
+- 15-Minuten-Schritte; das Portal erlaubt nur eine maximale Zahl von Wechseln pro Tag: Die Karte lehnt vor dem Senden ab, was das Portal nicht akzeptieren würde.
+- Endzeit *00:00* bedeutet Mitternacht (24:00).
+
+## 7. Kompressorkarte
 
 Wie stark der Kompressor arbeitet und was er verbraucht, auf einen Blick:
 
 - grüner Punkt und **Kompressor läuft** (oder *steht*), mit der aktuellen Funktion
-- **Kompressorlast** in Prozent, mit Balken
+- **Kompressorlast** in Prozent, mit einem Ring. Liefert die Cloud sie nicht, zeigt der Ring die **geschätzte Last**, und der Titel sagt es (*Carico stimato*): die aktuelle Inverterfrequenz im Verhältnis zur höchsten der letzten Tage (mindestens 100 Hz)
+- **Zyklen** des Kompressors in den letzten 24 Stunden, mit ihrer mittleren Dauer
 - **Momentaner Verbrauch** (elektrisch), **Heizleistung** (erzeugte Wärme) und **momentaner COP**
 - Ein- und Austrittstemperatur des Kompressors, Inverterfrequenz (nur wenn die Cloud sie liefert), Betriebsstunden und Starts im Heizbetrieb (Zähler)
-- Zeitleiste der Abtauungen der letzten 6 Tage (nur Cloud, siehe unten)
+- ein Hinweis, wenn eine der beiden Kompressorwarnungen aktiv ist
+- Inverterfrequenz und Abtauungen der letzten 6 Tage sowie Stunden je Frequenzbereich (nur Cloud, siehe unten)
 
 > **Woher der Verbrauch kommt.** Bei der Cloud-Verbindung berechnet die Integration ihn normalerweise als *Heizleistung ÷ COP*: das ist eine Schätzung, kein Zählerwert. Solange die Cloud ihre Hauptseite verweigert, ist es die elektrische Leistung des Inverters aus den Trends des Portals, höchstens 10 Minuten alt.
 >
@@ -174,15 +236,21 @@ type: custom:kronoterm-compressor-card
 - `status_entity` - Sensor *Aktuelle Funktion* (falls die laufende Funktion nicht erscheint)
 - `power_entity` - Ihr eigener Leistungssensor (Zähler oder Messsteckdose): hat Vorrang vor dem berechneten Verbrauch
 
-**Zeitleiste der Abtauungen (Sbrinamenti)**
+**Inverterfrequenz und Abtauungen**
 
-Mit der Cloud-Verbindung zeigt die Karte auch, wann die Pumpe abgetaut hat: eine Zeile pro Tag, heute oben, insgesamt 6 Tage, von 0 bis 24 Uhr mit einer Linie pro Stunde.
+Mit der Cloud-Verbindung zeigt die Karte ein Diagramm pro Tag, heute oben, insgesamt 6 Tage, von 0 bis 24 Uhr mit einer Linie pro Stunde.
 
-- Jede blaue Markierung ist eine Abtauung: Sie beginnt zur Startzeit und ist so breit, wie die Abtauung gedauert hat (eine schmale Markierung, wenn das Ende nicht bekannt ist). Mit der Maus darüberfahren, um die Zeiten zu lesen.
+- Die Höhe ist die **Frequenz in Hz** (Mittelwerte über 15 Minuten; die Skala reicht bis 100 Hz, bei Bedarf höher), die Farbe ist der Bereich: bis 40 Hz, 40-70 Hz, über 70 Hz. Leer bedeutet, dass der Kompressor stand, grau, dass Daten fehlen. Mit der Maus oder dem Finger über das Diagramm fahren, um Uhrzeit und Wert zu lesen.
+- Jede **blaue Markierung** ist eine Abtauung auf derselben Zeitskala: Sie beginnt zur Startzeit und ist so breit, wie die Abtauung gedauert hat (eine schmale Markierung, wenn das Ende nicht bekannt ist).
 - Die Zahl rechts sagt, wie viele Abtauungen an diesem Tag **begonnen** haben; eine über Mitternacht wird an beiden Tagen gezeichnet und am ersten gezählt. Oben rechts steht die Anzahl der letzten 24 Stunden.
-- **–** statt der Zahl bedeutet, dass der Tag noch nicht gelesen wurde: Nach einem Neustart kommen die vergangenen Tage einzeln, einer pro Aktualisierung, mit dem Standardintervall in etwa einer halben Stunde.
+- Die senkrechte Linie in der heutigen Zeile ist die aktuelle Uhrzeit.
+- **non ancora letto** und **–** bedeuten, dass der Tag noch nicht gelesen wurde: Nach einem Neustart kommen die vergangenen Tage einzeln, einer pro Aktualisierung, mit dem Standardintervall in etwa einer halben Stunde.
 
-Die Daten stammen aus den Trends der Cloud, über die Sensoren *Letzte Abtauung* und *Abtauungen in den letzten 24 Stunden*, die automatisch gefunden werden. Fehlt der erste oder ist er nicht verfügbar, erscheint der Abschnitt nicht.
+**Stunden je Bereich (Ore per frequenza)**
+
+Ein Balken pro Tag, 24 Stunden lang, mit den Stunden in jedem Bereich; rechts die gesamten Laufstunden und die Anzahl der Zyklen. Ein Zyklus über Mitternacht zählt an beiden Tagen. Darunter die Stunden der letzten 24 Stunden.
+
+Die Cloud hat alle 5 Minuten einen Punkt: Ein kürzerer Stopp oder Start ist eventuell nicht zu sehen. Die Daten stammen aus den Trends der Cloud, über die Sensoren *Inverterfrequenz (Verlauf)* und *Letzte Abtauung*, die automatisch gefunden werden. Ohne den ersten erscheint nur die Zeitleiste der Abtauungen (Sbrinamenti), ohne beide keiner der Abschnitte.
 
 ## Wenn eine Karte N/A zeigt
 
@@ -190,7 +258,7 @@ Die Daten stammen aus den Trends der Cloud, über die Sensoren *Letzte Abtauung*
 
 Seit dem 23.12.2026 verweigert die Kronoterm-Cloud einigen Konten ihre Hauptseite. In diesem Fall:
 
-- **Kompressorkarte:** Last, Heizleistung und COP zeigen *N/A*, weil keine Seite des Portals sie enthält. Status, Verbrauch, Temperaturen, Inverterfrequenz, Stunden und Starts funktionieren weiter.
+- **Kompressorkarte:** Heizleistung und COP zeigen *N/A*, weil keine Seite des Portals sie enthält, und anstelle der Last steht die Schätzung aus der Inverterfrequenz. Status, Verbrauch, Temperaturen, Inverterfrequenz, Stunden und Starts funktionieren weiter.
 - **Systemkarte:** Aktuelle Funktion, Temperaturen, Modi und Stufen funktionieren weiter. Der Druck verschwindet, wenn die Cloud ihn seit 6 Stunden nicht geliefert hat. Die Warmwasser-Umwälzpumpe kann stehend erscheinen, weil ihr Zustand nicht bekannt ist.
 - **Zeitplan-, Steuerungs- und Verknüpfungskarte:** funktionieren weiter. Bei den Verknüpfungen bleibt die Taste einer Funktion, deren Zustand die Cloud nicht liefert, aktiv und funktioniert, zeigt aber nicht den echten Zustand (er ist „unbekannt“).
 
@@ -206,3 +274,5 @@ Einzelheiten und die vollständige Liste der fehlenden Werte stehen in der [Haup
 ## Dienst für Automatisierungen
 
 Der Zeitplan kann auch aus Automatisierungen mit dem Dienst `kronoterm.set_schedule` geschrieben werden (Beispiele in der Haupt-README).
+
+Um benachrichtigt zu werden, wenn der Kompressor stundenlang mit hoher Last läuft oder zu oft startet und stoppt, importieren Sie den fertigen Blueprint: siehe [Automations](../../README.md#automations) in der Haupt-README (auf Englisch).

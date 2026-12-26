@@ -176,6 +176,12 @@
       "alternative_source_pump": {
         "name": "Fonte alternativa · Pompa in funzione"
       },
+      "compressor_high_load_alert": {
+        "name": "Compressore · Avviso carico alto"
+      },
+      "compressor_short_cycles_alert": {
+        "name": "Compressore · Avviso cicli brevi"
+      },
       "compressor_running": {
         "name": "Compressore · In funzione"
       },
@@ -820,6 +826,27 @@
       },
       "defrost_history": {
         "name": "Ultimo sbrinamento"
+      },
+      "inverter_history": {
+        "name": "Compressore · Frequenza inverter (storico)"
+      },
+      "estimated_load": {
+        "name": "Compressore · Carico stimato"
+      },
+      "compressor_cycles_24h": {
+        "name": "Compressore · Cicli nelle ultime 24 ore"
+      },
+      "compressor_avg_cycle_minutes_24h": {
+        "name": "Compressore · Durata media dei cicli (24 h)"
+      },
+      "compressor_hours_high_24h": {
+        "name": "Compressore · Ore ad alta frequenza (24 h)"
+      },
+      "compressor_hours_medium_24h": {
+        "name": "Compressore · Ore a media frequenza (24 h)"
+      },
+      "compressor_hours_low_24h": {
+        "name": "Compressore · Ore a bassa frequenza (24 h)"
       },
       "inverter_frequency": {
         "name": "Compressore · Frequenza inverter"

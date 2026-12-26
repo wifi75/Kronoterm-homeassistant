@@ -49,14 +49,27 @@ A maintained fork by **Tiziano Cassone** ([@wifi75](https://github.com/wifi75)) 
 | Advanced settings | thermal disinfection (temperature, period in days, start time in minutes from midnight), system pressure setting |
 | Device information | heat pump model, firmware, bootloader, controller version, thermostat model, firmware and KT thermostat active |
 | Defrosts | starts in the last 24 hours; last defrost (start time), with the defrosts of today and of the 6 days before in the attribute `episodes` |
+| Inverter frequency | current frequency (Hz) with the last 6 days in the attribute `days`; estimated load (%); in the last 24 hours: compressor cycles, average cycle length, hours at low, medium and high frequency |
+| Compressor alerts | high load, short cycles (binary sensors, *problem*) |
 | Operating hours \* | cooling, main pump, hot water pump, additional source 2, alternative source, heat source, passive, total defrost starts |
 | Last alarm \* | description of the most recent alarm, which may no longer be active; attributes `number`, `date`, `status` (raw cloud code) and `count_total` |
 
-\* Inverter frequency, these operating hours and the last alarm come from pages that are read only while the cloud refuses its main page: see [Cloud access denied](#cloud-access-denied-since-23122026).
+\* The Inverter Frequency sensor marked here, these operating hours and the last alarm come from pages that are read only while the cloud refuses its main page: see [Cloud access denied](#cloud-access-denied-since-23122026).
 
 **System pressure** is the measured value. The cloud publishes it only from time to time, so the last one is kept for up to 6 hours. The value in register 2325 is the pressure *setting*, a different thing, and is never shown as the measure in Cloud mode.
 
-**Defrosts** come from the cloud trends and do not depend on the main page. They need one request per update: after a restart the first update reads today and the next six read one past day each (about half an hour with the default interval). The 24 h count has a value from the second update, when yesterday is known too. In the attributes, `episodes` lists `start` and `end` of each defrost (`end` is empty while it is running, or if the cloud does not tell it) and `missing_days` the days not read yet. The list is not stored in the Home Assistant history.
+**Defrosts and inverter frequency history** come from the cloud trends and do not depend on the main page. They need one request per update, the same for both: after a restart the first update reads today and the next six read one past day each (about half an hour with the default interval). The 24 h values have a value from the second update, when yesterday is known too. In the attributes of the last defrost, `episodes` lists `start` and `end` of each defrost (`end` is empty while it is running, or if the cloud does not tell it) and `missing_days` the days not read yet. The list is not stored in the Home Assistant history.
+
+**Inverter frequency.** The cloud has one point every 5 minutes, in Hz; 0 means that the compressor is stopped.
+
+- *Inverter Frequency (history)*: the state is the frequency now (no value if the last point is more than 30 minutes old). The attribute `days` has one item per day, the oldest first: `date`, `hz` (averages of 15 minutes from midnight, empty where there is no data), `cycles`, `hours_low`, `hours_medium`, `hours_high`. It is not stored in the Home Assistant history.
+- *Compressor Load (estimated)*: the frequency now as a percentage of the highest one of today and the 6 days before, never less than 100 Hz. It is an estimate: the real load is another value, which the cloud may not publish.
+- *Cycles*: from when the compressor starts to when it stops, the running one included. A cycle across midnight counts on both days. The average uses the whole length of the cycles, even if they began before the 24 hours. A hole of up to 30 minutes in the data does not interrupt a cycle.
+- *Hours per band*: low up to 40 Hz, medium up to 70 Hz, high above 70 Hz. Only the time with known data counts.
+- *Compressor High Load Alert*: on when the frequency has been above 90 Hz for at least 3 hours without a break. In very cold weather this can be normal.
+- *Compressor Short Cycles Alert*: on with 6 or more short cycles in the last 24 hours. A cycle is short if it lasts less than 10 minutes; with a point every 5 minutes the length is approximate, and shorter starts may not be seen.
+
+The thresholds are constants at the top of `custom_components/kronoterm/regs.py`. A heat pump for which the cloud has no frequency does not get these entities.
 
 **Compressor starts** (heating, cooling, hot water) are totals since commissioning on the installation where they were checked, even if the entity name says "24 h".
 
@@ -71,12 +84,12 @@ A maintained fork by **Tiziano Cassone** ([@wifi75](https://github.com/wifi75)) 
 
 The weekly schedules you see in the Kronoterm portal (page **Orari**) are available in Home Assistant for **floor heating** and **domestic hot water**. They work with the **Cloud API** only: Modbus has no registers for time slots.
 
-> **Full guide to all six cards, with screenshots, YAML and options:** [English](docs/cards/README.en.md) · [Italiano](docs/cards/README.it.md) · [Deutsch](docs/cards/README.de.md) · [Slovenščina](docs/cards/README.sl.md)
+> **Full guide to all the cards, with screenshots, YAML and options:** [English](docs/cards/README.en.md) · [Italiano](docs/cards/README.it.md) · [Deutsch](docs/cards/README.de.md) · [Slovenščina](docs/cards/README.sl.md)
 
 What you get:
 
 - one sensor per circuit (`Orario riscaldamento pavimento`, `Orario acqua calda sanitaria`) whose state is the level active right now: `off`, `normal`, `eco` or `comfort`; the attribute `schedule` holds the whole week;
-- **graphical cards** shipped with the integration (nothing to download, no resource to add): schedules, controls, system overview and shortcuts, modelled on the Kronoterm portal;
+- **graphical cards** shipped with the integration (nothing to download, no resource to add): system overview, controls, shortcuts and schedules, modelled on the Kronoterm portal, plus the compressor;
 - the service `kronoterm.set_schedule`, which **replaces the whole schedule of the chosen days**.
 
 | Level | Meaning |
@@ -88,11 +101,69 @@ What you get:
 
 Time slots use 15-minute steps, up to 3 slots per day in the card. The portal limits how many changes a day can have; the integration refuses anything the portal would not accept before sending it.
 
-### Add the two cards
+### The cards
 
-After installing or updating, **restart Home Assistant** and reload the browser page (Ctrl+F5). Then open your dashboard → *Edit* → *Add card* → *Manual* and paste one block per circuit.
+The integration has five card types; a complete dashboard has seven cards, in this order:
 
-1. **Find your sensor names.** *Settings → Devices & services → Entities*, search `orario`. If yours differ from the examples, replace them.
+1. [System](#system-card)
+2. [Floor heating controls](#control-cards) (`circuit: floor`)
+3. [Hot water controls](#control-cards) (`circuit: dhw`)
+4. [Shortcuts](#shortcuts-card)
+5. [Floor heating schedule](#schedule-cards) (`circuit: floor`)
+6. [Hot water schedule](#schedule-cards) (`circuit: dhw`)
+7. [Compressor](#compressor-card)
+
+After installing or updating, **restart Home Assistant** and reload the browser page (Ctrl+F5). Then open your dashboard → *Edit dashboard* → *Add card*, search "Kronoterm" and choose a card, or choose *Manual* and paste a block from below. Step by step, with one block per card: [How to add the cards to your dashboard](docs/cards/README.en.md#how-to-add-the-cards-to-your-dashboard).
+
+> The cards are in Italian.
+
+### System card
+
+Like the portal page "Controllo del sistema": what the pump is doing (with an animated icon: the tap with a falling drop for hot water, the floor with rising heat for heating), flow/return temperature and pressure, and one tile per circuit (tank, floor heating, hot water) with mode, level in use, measured and calculated temperature. A tank without its own sensor shows the calculated temperature, marked `calc.`. Tiles appear only for circuits found; `show_reservoir: false` hides the tank.
+
+![System card](docs/images/system.png)
+
+```yaml
+type: custom:kronoterm-system-card
+```
+
+### Control cards
+
+Two cards, like the Kronoterm portal page "Base" of each circuit: set temperature (up/down), Comfort and ECO offsets, the calculated set temperature, and the circuit mode **OFF / AUTO / ON**.
+
+**Floor heating:**
+
+![Control card - floor heating](docs/images/control-floor.png)
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: floor
+```
+
+**Domestic hot water:**
+
+![Control card - hot water](docs/images/control-dhw.png)
+
+```yaml
+type: custom:kronoterm-control-card
+circuit: dhw
+```
+
+What the modes mean: **AUTO** follows the schedules (and applies the Comfort/ECO offsets to the set temperature); **ON** keeps the circuit always on at the set temperature; **OFF** keeps it off. Changes are sent about one second after the last tap. Optional keys: `title`, `normal_entity`, `comfort_offset_entity`, `eco_offset_entity`, `current_setpoint_entity`, `schedule_entity`.
+
+### Shortcuts card
+
+Like the portal page "Scorciatoie": heat pump on/off, antilegionella, fast hot water heating, DHW circulation, holiday mode, additional and reserve source, and the heating/OFF/cooling regime. A button appears only if the matching entity exists on your system.
+
+![Shortcuts card](docs/images/shortcuts.png)
+
+```yaml
+type: custom:kronoterm-shortcuts-card
+```
+
+### Schedule cards
+
+One card per circuit.
 
 **Floor heating (Riscaldamento a pavimento):**
 
@@ -126,55 +197,15 @@ The animated icon next to the title moves only while that circuit is working (fl
 
 **Modifica orari** opens a guided window: 1) choose the days, 2) choose up to three slots (from, to, level), then check the preview and press **Salva su Kronoterm**. The new schedule replaces the old one for the chosen days; outside the slots the circuit stays off.
 
-> The cards are in Italian.
-
 After a restart the schedules are read from the portal in the background (about 14 requests), so the card may say **Non disponibile** for a short while: wait a minute and it fills in by itself. In the window, **Lun–Ven**, **Sab–Dom** and **Tutti** select the days in one tap. When you call the service from YAML, always put times in quotes (`"12:00"`): without quotes YAML turns them into numbers.
 
-### Control cards (like the Kronoterm portal "Base" page)
+### Compressor card
 
-Two more cards reproduce the portal page of each circuit: set temperature (up/down), Comfort and ECO offsets, the calculated set temperature, and the circuit mode **OFF / AUTO / ON**.
+Load, instant consumption, heat output and COP, with compressor temperatures, operating hours and heating starts. With the Cloud API also the inverter frequency of the last 6 days, one chart per day with the defrosts marked on the same time scale, the cycles of the last 24 hours and the hours per frequency band of each day. It follows the light or dark theme.
 
-**Floor heating:**
+With the Cloud connection the consumption is an estimate (heat output / COP); while the cloud refuses its main page it is the inverter power taken from the portal trends.
 
-![Control card - floor heating](docs/images/control-floor.png)
-
-```yaml
-type: custom:kronoterm-control-card
-circuit: floor
-```
-
-**Domestic hot water:**
-
-![Control card - hot water](docs/images/control-dhw.png)
-
-```yaml
-type: custom:kronoterm-control-card
-circuit: dhw
-```
-
-What the modes mean: **AUTO** follows the schedules (and applies the Comfort/ECO offsets to the set temperature); **ON** keeps the circuit always on at the set temperature; **OFF** keeps it off. Changes are sent about one second after the last tap. Optional keys: `title`, `normal_entity`, `comfort_offset_entity`, `eco_offset_entity`, `current_setpoint_entity`, `schedule_entity`.
-
-### System card and shortcuts card (like the portal "Controllo del sistema" and "Scorciatoie")
-
-**System overview** - what the pump is doing (with an animated icon: the tap with a falling drop for hot water, the floor with rising heat for heating), flow/return temperature and pressure, and one tile per circuit (tank, floor heating, hot water) with mode, level in use, measured and calculated temperature. A tank without its own sensor shows the calculated temperature, marked `calc.`. Tiles appear only for circuits found; `show_reservoir: false` hides the tank.
-
-![System card](docs/images/system.png)
-
-```yaml
-type: custom:kronoterm-system-card
-```
-
-**Shortcuts** - heat pump on/off, antilegionella, fast hot water heating, DHW circulation, holiday mode, additional and reserve source, and the heating/OFF/cooling regime. A button appears only if the matching entity exists on your system.
-
-![Shortcuts card](docs/images/shortcuts.png)
-
-```yaml
-type: custom:kronoterm-shortcuts-card
-```
-
-**Compressor** - load, instant consumption, heat output and COP, with compressor temperatures, inverter frequency (when available), operating hours and heating starts, and a timeline of the defrosts of the last 6 days (Cloud only). With the Cloud connection the consumption is an estimate (heat output / COP); while the cloud refuses its main page it is the inverter power taken from the portal trends.
-
-If the cloud does not publish a value, its tile stays in place and shows **N/A**: the value comes back by itself when the cloud publishes it again. Without the load, the running / stopped state comes from the *Compressor Running* sensor.
+If the cloud does not publish a value, its tile stays in place and shows **N/A**: the value comes back by itself when the cloud publishes it again. Without the load, the card shows the load estimated from the inverter frequency (*Carico stimato*), and the running / stopped state comes from the *Compressor Running* sensor.
 
 ![Compressor card](docs/images/compressor.png)
 
@@ -210,6 +241,26 @@ data:
 
 With more than one Cloud account add `config_entry:` with the entry id.
 
+## Automations
+
+### Compressor alerts (blueprint)
+
+A ready-made automation that sends a notification when *Compressor High Load Alert* or *Compressor Short Cycles Alert* stays on for at least 10 minutes. It needs the Cloud API and Home Assistant 2024.10 or newer.
+
+[![Import the blueprint](https://my.home-assistant.io/badges/blueprint_import.svg)](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2Fwifi75%2FKronoterm-homeassistant%2Fblob%2Fmain%2Fblueprints%2Fautomation%2Fkronoterm%2Fcompressor_alerts.yaml)
+
+1. Use the button above, or *Settings → Automations & scenes → Blueprints → Import blueprint* with the address of [`compressor_alerts.yaml`](blueprints/automation/kronoterm/compressor_alerts.yaml). Without internet access, copy the file to `config/blueprints/automation/kronoterm/`.
+2. Choose *Create automation* and fill in the fields.
+
+| Field | Meaning |
+|---|---|
+| Compressor alerts | one or both alert sensors |
+| Notify service | the action that sends the message, for example `notify.mobile_app_my_phone` (default `notify.notify`) |
+| Wait | minutes the alert must stay on, at least 10 |
+| Title, Message | the text; `{{ alert }}` is the name of the alert, `{{ minutes }}` the wait |
+
+HACS installs only the integration, so the blueprint must be imported once by hand.
+
 ## Cloud access denied (since 23/12/2026)
 
 This section is about the **Cloud API** for heating systems. Modbus is not affected.
@@ -230,7 +281,7 @@ This section is about the **Cloud API** for heating systems. Modbus is not affec
 | Electrical power (inverter), used only if at most 10 minutes old | 2129 | Trends (`4/1`), series V29 |
 | Additional source and reserve source active | 2002 (bit 0), 2003 | Trends (`4/1`), on/off series D70 and D8 |
 
-These do not depend on the main page and work in both cases: system pressure, setpoints, level in use, heat source and status flags, device information, advanced settings (`1/1`, `1/2`, `1/4`-`1/9`, `3/11`), the switches (Shortcuts, `1/3`), daily energy (`4/4`), the defrost history (`4/1`, series D24) and the weekly schedules.
+These do not depend on the main page and work in both cases: system pressure, setpoints, level in use, heat source and status flags, device information, advanced settings (`1/1`, `1/2`, `1/4`-`1/9`, `3/11`), the switches (Shortcuts, `1/3`), daily energy (`4/4`), the defrost and inverter frequency history (`4/1`, series D24 and V27) and the weekly schedules.
 
 Extra load on the cloud, only while the page is refused: two requests per update (operating hours and trends) and one every 30 minutes (alarms, `1/11`).
 
@@ -238,7 +289,7 @@ Extra load on the cloud, only while the page is refused: two requests per update
 
 | Values | Why |
 |---|---|
-| Compressor load (%) | not found in any portal page; the closest value is the inverter frequency in Hz |
+| Compressor load (%) | not found in any portal page; *Compressor Load (estimated)* is calculated from the inverter frequency |
 | COP and SCOP | not found in any portal page |
 | Heat output | not found in any portal page |
 | Total electrical and thermal energy | the portal only has theoretical daily consumption, which is an estimate |
@@ -251,7 +302,7 @@ Extra load on the cloud, only while the page is refused: two requests per update
 
 These entities are not removed: **the values come back by themselves if Kronoterm reopens the page**, with no update needed. If Home Assistant was started while the page was refused, some entities (pumps, heat pump offsets) could not be created: reload the integration once the page is back (*Settings → Devices & services → Kronoterm → ⋮ → Reload*).
 
-The opposite holds for the inverter frequency, the additional operating hours and the last alarm: they are created if the page is refused when the integration starts, and become unavailable when it works again.
+The opposite holds for the *Inverter Frequency* sensor (not for its history), the additional operating hours and the last alarm: they are created if the page is refused when the integration starts, and become unavailable when it works again.
 
 If you need the missing values now, use [Modbus](#modbus-setup): it reads them directly from the heat pump, as far as your controller supports them.
 

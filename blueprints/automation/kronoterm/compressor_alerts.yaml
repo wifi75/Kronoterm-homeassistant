@@ -1,0 +1,70 @@
+blueprint:
+  name: Kronoterm - compressor alerts
+  description: >-
+    Sends a notification when a compressor alert of the Kronoterm integration stays
+    on: high load (above 90 Hz for at least 3 hours) or short cycles (6 or more
+    cycles under 10 minutes in the last 24 hours). Cloud API only.
+  domain: automation
+  author: Tiziano Cassone (@wifi75)
+  source_url: https://github.com/wifi75/Kronoterm-homeassistant/blob/main/blueprints/automation/kronoterm/compressor_alerts.yaml
+  homeassistant:
+    min_version: "2024.10.0"
+  input:
+    alerts:
+      name: Compressor alerts
+      description: >-
+        Choose "Compressor High Load Alert" and "Compressor Short Cycles Alert", or
+        only one of them.
+      selector:
+        entity:
+          multiple: true
+          filter:
+            - integration: kronoterm
+              domain: binary_sensor
+              device_class: problem
+    notify_service:
+      name: Notify service
+      description: The action that sends the message, for example notify.mobile_app_my_phone.
+      default: notify.notify
+      selector:
+        text:
+    minutes:
+      name: Wait
+      description: The alert must stay on for this long before the message is sent.
+      default: 10
+      selector:
+        number:
+          min: 10
+          max: 240
+          unit_of_measurement: min
+    title:
+      name: Title
+      default: Heat pump
+      selector:
+        text:
+    message:
+      name: Message
+      description: "{{ alert }} is the name of the alert, {{ minutes }} how long it has been on."
+      default: "{{ alert }}: on for {{ minutes }} minutes."
+      selector:
+        text:
+          multiline: true
+
+mode: parallel
+
+triggers:
+  - trigger: state
+    entity_id: !input alerts
+    to: "on"
+    for:
+      minutes: !input minutes
+
+variables:
+  alert: "{{ trigger.to_state.name }}"
+  minutes: !input minutes
+
+actions:
+  - action: !input notify_service
+    data:
+      title: !input title
+      message: !input message

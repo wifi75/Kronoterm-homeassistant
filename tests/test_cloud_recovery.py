@@ -25,6 +25,7 @@ LOOP1 = json.loads((FIXTURES / "loop1.json").read_text("utf-8"))
 DHW = json.loads((FIXTURES / "dhw.json").read_text("utf-8"))
 TREND = json.loads((FIXTURES / "trend_power.json").read_text("utf-8"))
 DEFROSTS = json.loads((FIXTURES / "trend_defrost_days.json").read_text("utf-8"))
+FREQUENCIES = json.loads((FIXTURES / "trend_frequency_days.json").read_text("utf-8"))
 MAIN = {"ModbusReg": [{"address": 2103, "value": 5}]}
 
 
@@ -582,6 +583,7 @@ def test_defrost_backfill_reads_one_day_per_poll_and_then_only_today(env):
 
     asyncio.run(run())
     assert sorted(env.cloud.forms["4/1 day"]) == [
+        ("aValues[]", "27"),
         ("d1", "360"),
         ("d2", "0"),
         ("dValues[]", "24"),
@@ -589,6 +591,54 @@ def test_defrost_backfill_reads_one_day_per_poll_and_then_only_today(env):
         ("year", "2026"),
     ]
     assert env.cloud.handshakes == 1 and env.cloud.web_logins == 0
+
+
+def test_inverter_frequency_comes_with_the_same_request(env):
+    _defrost_cloud(env)
+    defrosts_only = env.cloud.answer
+
+    def answer(page, web):
+        if page != "4/1 day":
+            return defrosts_only(page, web)
+        date = datetime.date(2026, 1, 1) + datetime.timedelta(env.cloud.defrost_days[-1] - 1)
+        return FREQUENCIES.get(date.isoformat(), FREQUENCIES["2026-12-24"])
+
+    env.cloud.answer = answer
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        first = await c._async_update_data()
+        assert first["inverter_history"]["estimated_load"] == 100
+        assert first["inverter_history"]["cycles_24h"] is None  # manca ieri
+        second = await c._async_update_data()
+        assert second["inverter_history"]["cycles_24h"] == 4
+        assert second["defrost_history"]["starts_24h"] == 3
+        for _ in range(5):
+            data = await c._async_update_data()
+        assert all(day["hz"] for day in data["inverter_history"]["timeline"]["days"])
+        # Una richiesta per aggiornamento, per tutte e due le serie
+        assert env.cloud.defrost_days == [360, 359, 358, 357, 356, 355, 354]
+        # Cloud che nega tutto: dopo le letture tollerate il valore non c'è più
+        env.cloud.answer = lambda page, web: DENIED if page == "4/1 day" else Cloud.good(page)
+        for _ in range(4):
+            data = await c._async_update_data()
+        assert data["inverter_history"] is None
+
+    asyncio.run(run())
+
+
+def test_heat_pump_without_the_frequency_keeps_its_defrosts(env):
+    _defrost_cloud(env)  # questa fixture non ha V27
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        data = await c._async_update_data()
+        assert data["inverter_history"] == {}
+        assert len(data["defrost_history"]["timeline"]["episodes"]) == 3
+
+    asyncio.run(run())
 
 
 def test_defrost_day_that_has_just_ended_is_read_once_more(env):

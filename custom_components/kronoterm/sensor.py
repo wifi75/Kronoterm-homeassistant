@@ -436,9 +436,9 @@ class KronotermCloudValueSensor(CoordinatorEntity, SensorEntity):
     """Read-only value of a cloud page (see cloud_data.py)."""
 
     _attr_has_entity_name = True
-    # The list of the defrosts is long and changes at every defrost: it stays in the
-    # state for the card, but the recorder does not store it.
-    _unrecorded_attributes = frozenset({"episodes", "missing_days"})
+    # The defrosts and the frequency of each day are long and change often: they stay
+    # in the state for the card, but the recorder does not store them.
+    _unrecorded_attributes = frozenset({"episodes", "missing_days", "days"})
 
     def __init__(
         self,

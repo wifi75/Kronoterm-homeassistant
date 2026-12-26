@@ -1,9 +1,10 @@
 """Values published by the main cloud that have no register entity.
 
 They come from the pages the coordinator already reads (never from 'main'), so
-they work also when the cloud refuses that page. The defrosts are the only ones
-with their own request (one per poll, see coordinator._async_read_defrosts). Pure module (no Home Assistant
-dependency), tested in ``tests/test_cloud_data.py``.
+they work also when the cloud refuses that page. Only the defrosts and the history
+of the inverter frequency need a request, one per poll for both (see
+coordinator._async_read_day_trends). Pure module (no Home Assistant dependency),
+tested in ``tests/test_cloud_data.py``.
 
 Only the values with a certain meaning, unit and scale are listed. Left out:
 - circle_curve, circle_termo, calc_termo, circle_type, air_water_pump,
@@ -175,6 +176,18 @@ def defrost_attributes(raw: Any) -> dict[str, Any]:
             for episode in raw["episodes"][-_MAX_EPISODES:]
         ],
     }
+
+
+def current_frequency(raw: Any) -> State:
+    """Current Hz; no value if the last point known is too old."""
+    if not isinstance(raw, dict):
+        return _MISSING
+    return True, raw["current"]
+
+
+def frequency_attributes(raw: Any) -> dict[str, Any]:
+    """One item per day, the oldest first: averages of 15 minutes, cycles and hours."""
+    return {"days": raw["days"]} if isinstance(raw, dict) else {}
 
 
 @dataclass(frozen=True)
@@ -494,6 +507,75 @@ SENSORS: tuple[CloudValue, ...] = (
         device_class="timestamp",
         attributes=defrost_attributes,
     ),
+    # Inverter frequency (same request as the defrosts, see regs.frequency_history)
+    CloudValue(
+        "inverter_history",
+        "inverter_history",
+        ("timeline",),
+        current_frequency,
+        icon="mdi:chart-timeline-variant",
+        unit="Hz",
+        device_class="frequency",
+        state_class="measurement",
+        attributes=frequency_attributes,
+    ),
+    CloudValue(
+        "estimated_load",
+        "inverter_history",
+        ("estimated_load",),
+        counter,
+        icon="mdi:gauge",
+        unit="%",
+        state_class="measurement",
+    ),
+    CloudValue(
+        "compressor_cycles_24h",
+        "inverter_history",
+        ("cycles_24h",),
+        counter,
+        icon="mdi:restart",
+        state_class="measurement",
+    ),
+    CloudValue(
+        "compressor_avg_cycle_minutes_24h",
+        "inverter_history",
+        ("avg_cycle_minutes_24h",),
+        counter,
+        icon="mdi:timer-sand",
+        unit="min",
+        device_class="duration",
+        state_class="measurement",
+    ),
+    CloudValue(
+        "compressor_hours_high_24h",
+        "inverter_history",
+        ("hours_high_24h",),
+        number,
+        icon="mdi:speedometer",
+        unit="h",
+        device_class="duration",
+        state_class="measurement",
+    ),
+    CloudValue(
+        "compressor_hours_medium_24h",
+        "inverter_history",
+        ("hours_medium_24h",),
+        number,
+        icon="mdi:speedometer-medium",
+        unit="h",
+        device_class="duration",
+        state_class="measurement",
+    ),
+    CloudValue(
+        "compressor_hours_low_24h",
+        "inverter_history",
+        ("hours_low_24h",),
+        number,
+        icon="mdi:speedometer-slow",
+        unit="h",
+        device_class="duration",
+        state_class="measurement",
+    ),
     CloudValue(
         "inverter_frequency",
         "trend",
@@ -510,6 +592,23 @@ SENSORS: tuple[CloudValue, ...] = (
 BINARY_SENSORS: tuple[CloudValue, ...] = (
     _status("compressor_running", "compressor_status", icon="mdi:heat-pump", device_class="running"),
     _status("cloud_error", "error", convert=fault, device_class="problem", diagnostic=True),
+    # Alerts: the thresholds are the constants of regs.py
+    CloudValue(
+        "compressor_high_load_alert",
+        "inverter_history",
+        ("high_load",),
+        flag,
+        icon="mdi:speedometer",
+        device_class="problem",
+    ),
+    CloudValue(
+        "compressor_short_cycles_alert",
+        "inverter_history",
+        ("short_cycles",),
+        flag,
+        icon="mdi:restart-alert",
+        device_class="problem",
+    ),
     # The meaning of these four is also in the manual (bits of register 2002).
     _status("additional_source_running", "actual_additional_source_on", icon="mdi:gas-burner", diagnostic=True),
     _status("additional_sources_both_active", "both_add_sources_on", icon="mdi:gas-burner", diagnostic=True),

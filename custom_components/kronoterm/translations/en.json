@@ -199,6 +199,12 @@
       "thermostat_loop_4": {
         "name": "Thermostat Loop 4 Active"
       },
+      "compressor_high_load_alert": {
+        "name": "Compressor High Load Alert"
+      },
+      "compressor_short_cycles_alert": {
+        "name": "Compressor Short Cycles Alert"
+      },
       "compressor_running": {
         "name": "Compressor Running"
       },
@@ -897,6 +903,27 @@
       },
       "defrost_history": {
         "name": "Last Defrost"
+      },
+      "inverter_history": {
+        "name": "Inverter Frequency (history)"
+      },
+      "estimated_load": {
+        "name": "Compressor Load (estimated)"
+      },
+      "compressor_cycles_24h": {
+        "name": "Compressor Cycles in the Last 24 Hours"
+      },
+      "compressor_avg_cycle_minutes_24h": {
+        "name": "Average Compressor Cycle in the Last 24 Hours"
+      },
+      "compressor_hours_high_24h": {
+        "name": "Compressor Hours at High Frequency (24 h)"
+      },
+      "compressor_hours_medium_24h": {
+        "name": "Compressor Hours at Medium Frequency (24 h)"
+      },
+      "compressor_hours_low_24h": {
+        "name": "Compressor Hours at Low Frequency (24 h)"
       },
       "inverter_frequency": {
         "name": "Inverter Frequency"
