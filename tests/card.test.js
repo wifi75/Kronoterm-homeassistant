@@ -718,3 +718,40 @@ test("scheda orari: testata con i due valori, trattino se ne manca uno", () => {
     checkHeadCss(cssOf(L.KronotermScheduleCard, { circuit }));
   }
 });
+
+/* Selettore del modo: [classi, modo, aria-pressed, disabilitato] per ogni pulsante. */
+function modeButtons(circuit, attributes, state = "heat") {
+  const card = Object.create(L.KronotermControlCard.prototype);
+  const key = circuit === "dhw" ? "dhw_temperature" : "loop_1_temperature";
+  const id = `climate.${key}`;
+  Object.assign(card, {
+    _pending: {}, _sent: {}, _hold: {}, _config: { circuit }, _card: { innerHTML: "" },
+    _hass: { states: { [id]: { entity_id: id, state, attributes } }, entities: { [id]: { platform: "kronoterm", translation_key: key } } },
+  });
+  card._render();
+  return [...card._card.innerHTML.matchAll(/<button class="(m-[^"]*)" data-act="mode:(\w+)" aria-pressed="(\w+)"( disabled)?>(\w+)<\/button>/g)]
+    .map((m) => [m[1], m[2], m[3], !!m[4], m[5]]);
+}
+
+test("scheda comandi: OFF, AUTO e ON hanno il loro colore e solo quello in uso è pieno", () => {
+  for (const circuit of ["floor", "dhw"]) {
+    for (const sel of ["off", "auto", "on"]) {
+      assert.deepEqual(modeButtons(circuit, { temperature: 21, preset_mode: sel.toUpperCase() }),
+        ["off", "auto", "on"].map((k) => [`m-${k}${k === sel ? " sel" : ""}`, k, String(k === sel), false, k.toUpperCase()]));
+    }
+  }
+  const css = cssOf(L.KronotermControlCard, { circuit: "floor" });
+  for (const [k, color] of [["off", "#e5484d"], ["auto", "#d9a03a"], ["on", "#30a46c"]]) {
+    assert.ok(css.includes(`.seg3 .m-${k}{--mc:var(--kronoterm-mode-${k},${color})`));
+  }
+  assert.match(css, /\.seg3 button\.sel\{[^}]*background:var\(--mc\)/);
+});
+
+test("scheda comandi: senza il modo i pulsanti sono grigi e disabilitati, con un modo sconosciuto nessuno è pieno", () => {
+  const plain = (disabled) => ["off", "auto", "on"].map((k) => [`m-${k}`, k, "false", disabled, k.toUpperCase()]);
+  assert.deepEqual(modeButtons("floor", {}, "unavailable"), plain(true));
+  assert.deepEqual(modeButtons("floor", { temperature: 21 }), plain(true));
+  assert.deepEqual(modeButtons("floor", { temperature: 21, preset_mode: "AUTO" }, "unavailable"), plain(true));
+  assert.deepEqual(modeButtons("floor", { temperature: 21, preset_mode: "none" }), plain(false));
+  assert.match(cssOf(L.KronotermControlCard, { circuit: "floor" }), /\.seg3 button:disabled\{[^}]*color:#6b7280/);
+});

@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-26 — v1.26.4
+
+### Changed
+- Control cards (floor heating and hot water): the circuit mode buttons have a color each, OFF red, AUTO ochre and ON green. The mode in use is filled with its color, the other two keep a colored text and a thin border. Without the mode of the pump the buttons are grey and disabled. A theme can change the colors with `--kronoterm-mode-off`, `--kronoterm-mode-auto` and `--kronoterm-mode-on`.
+
 ## 2026-12-26 — v1.26.3
 
 ### Fixed

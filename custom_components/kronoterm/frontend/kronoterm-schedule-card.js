@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.26.3";
+const CARD_VERSION = "1.26.4";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -553,10 +553,16 @@ ha-card{--ink:#fff;--sub:#a7afbb;background:#111418;color:#fff;padding:10px;disp
 .calc .lv svg{width:14px;height:14px}
 .calc small{font-size:12px}
 .calc .lv .n{font:800 13px system-ui;color:var(--lvc,#38bdf8)}
-.seg3{display:flex;border:1px solid #2b3139;border-radius:10px;overflow:hidden;width:100%}
-.seg3 button{flex:1;min-height:38px;border:0;background:#14171c;color:#d1d5db;font-size:14px;font-weight:600;cursor:pointer}
-.seg3 button+button{border-left:1px solid #2b3139}
-.seg3 button[aria-pressed=true]{background:#4b5563;color:#fff}
+.seg3{display:flex;gap:3px;width:100%;margin-bottom:4px;container-type:inline-size}
+.seg3 button{--mc:#6b7280;--on:#fff;flex:1 1 0;min-width:0;min-height:40px;padding:0;border:1px solid color-mix(in srgb,var(--mc) 50%,#14171c);border-radius:9px;background:color-mix(in srgb,var(--mc) 9%,#14171c);color:color-mix(in srgb,var(--mc) 78%,#fff);font-size:13px;font-weight:600;cursor:pointer}
+.seg3 .m-off{--mc:var(--kronoterm-mode-off,#e5484d)}
+.seg3 .m-auto{--mc:var(--kronoterm-mode-auto,#d9a03a);--on:#1c1403}
+.seg3 .m-on{--mc:var(--kronoterm-mode-on,#30a46c);--on:#04150c}
+.seg3 button.sel{border-color:var(--mc);background:var(--mc);color:var(--on);font-weight:700}
+.seg3 .m-off.sel{background:color-mix(in srgb,var(--mc) 88%,#000)}
+.seg3 button:focus-visible{outline:2px solid #fff;outline-offset:1px}
+.seg3 button:disabled{border-color:#2b3139;background:#14171c;color:#6b7280;cursor:default}
+@container (max-width:145px){.seg3 button{font-size:11.5px}}
 .warn{font-size:13px;color:#9ca3af;padding:8px 0}
 `;
 
@@ -723,7 +729,9 @@ KronotermControlCard.prototype._render = function () {
   const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
   const deg = (v) => `${nf(v)}<small>°C</small>`;
   const sign = (v) => `${v > 0 ? "+" : ""}${nf(v)}<small>°C</small>`;
-  const mk = (cmode, label) => `<button data-act="mode:${cmode}" aria-pressed="${cm === cmode}">${label}</button>`;
+  /* Un colore per modo (OFF rosso, AUTO ocra, ON verde); quello in uso è pieno. Senza il modo della pompa i pulsanti restano grigi. */
+  const noMode = E.climate.state === "unavailable" || E.climate.attributes.preset_mode === undefined;
+  const modes = CIRCUIT_MODES.map(([k, label]) => `<button class="m-${k}${!noMode && cm === k ? " sel" : ""}" data-act="mode:${k}" aria-pressed="${!noMode && cm === k}"${noMode ? " disabled" : ""}>${label}</button>`).join("");
   this._card.innerHTML = `${head}<div class="grid">
 <div class="tile"><span class="ico">${E.dhw ? faucetIcon(34) : houseIcon(34)}</span>${stepper("temp", temp, deg, "temperatura impostata")}<div class="cap">Temperatura impostata</div></div>
 <div class="tile"><div class="pair">
@@ -731,7 +739,7 @@ KronotermControlCard.prototype._render = function () {
 <div><span style="color:#22c55e">${ICONS.eco.replace(/width="\d+"/, 'width="26"').replace(/height="\d+"/, 'height="26"')}</span>${stepper("eco", eco, sign, "scostamento ECO")}<div class="cap">Scostamento ECO</div></div>
 </div></div>
 <div class="tile"><div class="calc" style="--lvc:${calcOff ? "#38bdf8" : ({ comfort: "#f97316", eco: "#22c55e" }[lvl] || "#38bdf8")}">${calcOff ? "OFF" : `<span class="lv" title="Livello in uso: ${MODES[lvl].label}">${ICONS[lvl]}</span>${nf(calcRaw)}<small>°C</small>`}</div><div class="cap">Impostata calcolata</div></div>
-<div class="tile"><div class="seg3" role="group" aria-label="Modo di operare del circuito">${mk("off", "OFF")}${mk("auto", "AUTO")}${mk("on", "ON")}</div><div class="cap">Modo del circuito</div></div>
+<div class="tile"><div class="seg3" role="group" aria-label="Modo di operare del circuito">${modes}</div><div class="cap">Modo del circuito</div></div>
 </div>`;
 };
 

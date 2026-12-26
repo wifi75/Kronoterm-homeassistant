@@ -99,7 +99,7 @@ One card per circuit, same four tiles as the portal:
 - **Set temperature** with up/down arrows (0.1 °C floor, 1 °C hot water).
 - **Comfort and ECO offsets** with arrows.
 - **Calculated set temperature:** the value the pump is aiming at now, with the level in use (N, crown, leaf) or OFF. It is coloured by level: Comfort orange, Eco green, Normal blue.
-- **Mode OFF / AUTO / ON.**
+- **Mode OFF / AUTO / ON:** OFF red, AUTO ochre, ON green. The mode in use is filled with its colour.
 
 **What OFF / AUTO / ON mean**
 

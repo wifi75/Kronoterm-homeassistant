@@ -99,7 +99,7 @@ Ena kartica na krog z enakimi štirimi polji kot na portalu:
 - **Nastavljena temperatura** s puščicama gor/dol (0,1 °C tla, 1 °C topla voda).
 - **Odmika Comfort in ECO** s puščicami.
 - **Izračunana nastavljena temperatura:** vrednost, ki jo črpalka trenutno dosega, s stopnjo v uporabi (N, krona, list) ali OFF. Obarvana je po stopnji: Comfort oranžna, Eco zelena, Normal modra.
-- **Način OFF / AUTO / ON.**
+- **Način OFF / AUTO / ON:** OFF rdeča, AUTO oker, ON zelena. Način v uporabi je zapolnjen s svojo barvo.
 
 **Kaj pomenijo OFF / AUTO / ON**
 
