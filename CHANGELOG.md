@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-26 — v1.26.0
+
+### Added
+- Defrost history (Cloud API, heating systems), from the cloud trends (`TopPage=4`, `Subpage=1`, series D24): when each defrost started and ended, for today and the 6 days before. It does not depend on the main page, so it works also while the cloud refuses it.
+- New sensor "Defrosts in the Last 24 Hours": a rolling count of the defrost starts. It replaces the old 24 h counter, which has no value while the main page is refused.
+- New sensor "Last Defrost": start of the most recent defrost, with the list in the attribute `episodes` (`start` and `end` in local time). `missing_days` lists the days not read yet. The list is not stored by the recorder.
+- Compressor card: new section "Sbrinamenti", a 0-24 h timeline with one row per day (today at the top, 6 days), a mark for each defrost and the count of the day. A day not read yet shows "–" instead of 0. Without the sensor the section does not appear.
+
+### Changed
+- One more request to the cloud per poll. After a restart the first poll reads today and the next six read one past day each, so with the default interval the history is complete in about half an hour. The past days are then kept in memory, and each day is read once more after it has ended.
+
 ## 2026-12-24 — v1.25.0
 
 Local Modbus (TCP and RTU) brought up to date with the upstream project. The Cloud code is not touched.

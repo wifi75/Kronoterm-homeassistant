@@ -156,6 +156,7 @@ How hard the compressor works and what it uses, at a glance:
 - **Compressor load** in percent, with a bar
 - **Instant consumption** (electric), **heat output** and **instant COP**
 - compressor inlet and outlet temperature, inverter frequency (only when the cloud publishes it), operating hours and heating starts (counter)
+- timeline of the defrosts of the last 6 days (Cloud only, see below)
 
 > **Where the consumption comes from.** With the Cloud connection the integration normally computes it as *heat output ÷ COP*: it is an estimate, not a meter reading. While the cloud refuses its main page, it is the electrical power of the inverter taken from the portal trends, at most 10 minutes old.
 >
@@ -172,6 +173,16 @@ type: custom:kronoterm-compressor-card
 - `title` - card title
 - `status_entity` - *Working function* sensor (if the current function does not show)
 - `power_entity` - your own electric power sensor (meter or smart plug): takes precedence over the calculated consumption
+
+**Defrost timeline (Sbrinamenti)**
+
+With the Cloud connection the card also shows when the pump defrosted: one row per day, today at the top, 6 days in all, from 0 to 24 h with a line every hour.
+
+- Each blue mark is a defrost: it begins at the start time and is as wide as the defrost lasted (a thin mark if the end is not known). Hover over it to read the times.
+- The number on the right is how many defrosts **started** that day; one across midnight is drawn on both days and counted on the first. At the top right, the count of the last 24 hours.
+- **–** instead of the number means that the day has not been read yet: after a restart the past days arrive one per update, in about half an hour with the default interval.
+
+The data comes from the cloud trends, through the sensors *Last Defrost* and *Defrosts in the Last 24 Hours*, found automatically. If the first one is missing or unavailable, the section does not appear.
 
 ## When a card shows N/A
 

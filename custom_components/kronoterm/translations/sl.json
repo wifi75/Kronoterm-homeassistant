@@ -815,6 +815,12 @@
       "activations_defrost_total": {
         "name": "Aktivacije odmrzovanja (skupaj)"
       },
+      "defrosts_24h": {
+        "name": "Odtaljevanja v zadnjih 24 urah"
+      },
+      "defrost_history": {
+        "name": "Zadnje odtaljevanje"
+      },
       "inverter_frequency": {
         "name": "Frekvenca inverterja"
       },

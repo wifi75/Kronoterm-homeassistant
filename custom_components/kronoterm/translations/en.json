@@ -892,6 +892,12 @@
       "activations_defrost_total": {
         "name": "Activations Defrost (total)"
       },
+      "defrosts_24h": {
+        "name": "Defrosts in the Last 24 Hours"
+      },
+      "defrost_history": {
+        "name": "Last Defrost"
+      },
       "inverter_frequency": {
         "name": "Inverter Frequency"
       },

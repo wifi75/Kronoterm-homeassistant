@@ -64,6 +64,9 @@ def test_values_of_the_real_pages():
         "operating_hours_heat_source": (True, 5553),
         "operating_hours_passive": (True, 0),
         "activations_defrost_total": (True, 1),
+        # Richiesta a parte, non in questo scarico (vedi test_defrosts.py)
+        "defrosts_24h": (False, None),
+        "defrost_history": (False, None),
         "inverter_frequency": (True, 100),
         "compressor_running": (True, True),
         "cloud_error": (True, False),

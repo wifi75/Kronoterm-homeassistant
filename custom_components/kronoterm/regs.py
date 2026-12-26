@@ -5,7 +5,7 @@ so ``data.get("main", {})`` returns None and not the default.
 """
 
 import math
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional
 
 # The cloud reports about -60 °C (-59.9, -60.0) for a sensor that is not there.
 _MISSING_SENSOR_MAX = -59.0
@@ -192,6 +192,74 @@ def trend_state(trend_page: Any, series: str) -> Optional[int]:
     if isinstance(last, list) and len(last) == 2:
         return _flag(last[1])
     return None
+
+
+def defrost_episodes(trend_page: Any) -> Optional[List[Dict[str, Any]]]:
+    """Return the defrosts of a day trend: [{"start": epoch, "end": epoch or None}].
+
+    Series D24: 'ts' are the changes of the day (real epoch seconds), 'ev' the new
+    state (1 = started, 0 = ended), 'last' is the change before them. A defrost
+    already running when the day starts has its real start, in the day before. The
+    end is None if the defrost is still open at the end of the data. None if the
+    series is missing or not valid: not the same as a day without defrosts ([]).
+    """
+    data = _trend_data(trend_page).get("D24")
+    if not isinstance(data, dict):
+        return None
+    times, events, last = data.get("ts"), data.get("ev"), data.get("last")
+    if not isinstance(times, list) or not isinstance(events, list):
+        return None
+    if len(times) != len(events):
+        return None
+    changes = sorted(
+        (
+            (int(time), state)
+            for raw_time, raw_state in zip(times, events)
+            if (time := _number(raw_time)) is not None
+            and time > 0
+            and (state := _flag(raw_state)) is not None
+        ),
+        key=lambda change: change[0],
+    )
+    if times and not changes:
+        return None
+    if isinstance(last, list) and len(last) == 2:
+        time = _number(last[0])
+        before = time is not None and time > 0 and (not changes or time < changes[0][0])
+        if before and _flag(last[1]) == 1:
+            changes.insert(0, (int(time), 1))
+
+    episodes: List[Dict[str, Any]] = []
+    for time, state in changes:
+        running = bool(episodes) and episodes[-1]["end"] is None
+        if state == 1:
+            # Two starts in a row: the end of the first one is not known.
+            if not running or episodes[-1]["start"] != time:
+                episodes.append({"start": time, "end": None})
+        elif running:
+            episodes[-1]["end"] = time
+    return episodes
+
+
+def merge_defrosts(days: Iterable[List[Dict[str, Any]]]) -> List[Dict[str, Any]]:
+    """Join the defrosts of several days, the oldest first.
+
+    A defrost across midnight is in both days with the same start: it is kept
+    once, with its end if one of the two days knows it.
+    """
+    ends: Dict[int, Optional[int]] = {}
+    for episodes in days:
+        for episode in episodes:
+            if ends.get(episode["start"]) is None:
+                ends[episode["start"]] = episode["end"]
+    return [{"start": start, "end": ends[start]} for start in sorted(ends)]
+
+
+def count_defrost_starts(
+    episodes: Iterable[Dict[str, Any]], now: float, seconds: float = 86400
+) -> int:
+    """Return how many defrosts started in the last 24 hours (or `seconds`)."""
+    return sum(now - seconds < episode["start"] <= now for episode in episodes)
 
 
 def synthetic_power(trend_page: Any, now_seconds_in_hour: float) -> Optional[float]:

@@ -156,6 +156,7 @@ Kako močno dela kompresor in koliko porabi, na prvi pogled:
 - **Obremenitev kompresorja** v odstotkih, s trakom
 - **Trenutna poraba** (električna), **oddana moč** (proizvedena toplota) in **trenutni COP**
 - vstopna in izstopna temperatura kompresorja, frekvenca inverterja (samo, kadar jo oblak objavi), obratovalne ure in zagoni pri ogrevanju (števec)
+- časovnica odtaljevanj zadnjih 6 dni (samo Cloud, glej spodaj)
 
 > **Od kod poraba.** Pri povezavi Cloud jo integracija običajno izračuna kot *oddana moč ÷ COP*: to je ocena, ne vrednost merilnika. Ko oblak zavrača glavno stran, je to električna moč inverterja iz trendov portala, stara največ 10 minut.
 >
@@ -172,6 +173,16 @@ type: custom:kronoterm-compressor-card
 - `title` - naslov kartice
 - `status_entity` - senzor *Trenutna funkcija* (če se trenutna funkcija ne prikaže)
 - `power_entity` - vaš senzor električne moči (merilnik ali pametna vtičnica): ima prednost pred izračunano porabo
+
+**Časovnica odtaljevanj (Sbrinamenti)**
+
+Pri povezavi Cloud kartica pokaže tudi, kdaj je črpalka odtaljevala: ena vrstica na dan, danes na vrhu, skupaj 6 dni, od 0 do 24 h s črto za vsako uro.
+
+- Vsaka modra oznaka je eno odtaljevanje: začne se ob uri začetka in je široka toliko, kolikor je trajalo (tanka oznaka, če konec ni znan). Za ogled ur se z miško postavite nanjo.
+- Število na desni pove, koliko odtaljevanj se je ta dan **začelo**; odtaljevanje čez polnoč je narisano v obeh dneh in šteto v prvem. Zgoraj desno je število v zadnjih 24 urah.
+- **–** namesto števila pomeni, da dan še ni prebran: po ponovnem zagonu pretekli dnevi prihajajo po eden na posodobitev, s privzetim intervalom v približno pol ure.
+
+Podatki prihajajo iz trendov oblaka, prek senzorjev *Zadnje odtaljevanje* in *Odtaljevanja v zadnjih 24 urah*, ki ju kartica najde sama. Če prvega ni ali ni na voljo, se razdelek ne prikaže.
 
 ## Ko kartica kaže N/A
 

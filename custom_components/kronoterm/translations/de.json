@@ -815,6 +815,12 @@
       "activations_defrost_total": {
         "name": "Abtauaktivierungen (gesamt)"
       },
+      "defrosts_24h": {
+        "name": "Abtauungen in den letzten 24 Stunden"
+      },
+      "defrost_history": {
+        "name": "Letzte Abtauung"
+      },
       "inverter_frequency": {
         "name": "Inverterfrequenz"
       },

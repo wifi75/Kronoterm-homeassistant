@@ -68,7 +68,7 @@ API_QUERIES_GET = {
     "operating_hours": {"TopPage": "3", "Subpage": "5"},
     # Read only as a fallback too, at most every ALARMS_INTERVAL seconds
     "alarms": {"TopPage": "1", "Subpage": "11"},
-    # POST, also only when 'main' is missing: trends of one hour
+    # POST: trends. One hour only when 'main' is missing, one day for the defrosts
     "trend_power": {"TopPage": "4", "Subpage": "1", "Action": "3"},
 }
 
@@ -147,6 +147,16 @@ TREND_POWER_FORM_BASE = [
     ("dValues[]", "8"),
     ("dValues[]", "70"),
 ]
+
+# Base form data for the defrosts of one day (year and d1 added dynamically):
+# D24 = defrost (1 = started, 0 = ended)
+TREND_DEFROST_FORM_BASE = [
+    ("type", "day"),
+    ("d2", "0"),
+    ("dValues[]", "24"),
+]
+# Days of defrost history before today
+DEFROST_DAYS = 6
 
 # Base form data for consumption fetching (date params added dynamically)
 CONSUMPTION_FORM_BASE = [

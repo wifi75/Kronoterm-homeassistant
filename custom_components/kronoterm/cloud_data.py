@@ -1,7 +1,8 @@
 """Values published by the main cloud that have no register entity.
 
 They come from the pages the coordinator already reads (never from 'main'), so
-they work also when the cloud refuses that page. Pure module (no Home Assistant
+they work also when the cloud refuses that page. The defrosts are the only ones
+with their own request (one per poll, see coordinator._async_read_defrosts). Pure module (no Home Assistant
 dependency), tested in ``tests/test_cloud_data.py``.
 
 Only the values with a certain meaning, unit and scale are listed. Left out:
@@ -18,7 +19,7 @@ from __future__ import annotations
 import math
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Any
 
 # The cloud reports about -60 °C for a sensor that is not there and 500 °C for a
@@ -34,6 +35,8 @@ FALLBACK_PAGES = ("operating_hours", "trend", "alarms")
 
 THERMOSTATS = {202: "KT-2A"}  # the only code confirmed by the portal
 _MAX_STATE_LENGTH = 255
+# Newest defrosts kept in the attribute (7 days with one every 50 minutes)
+_MAX_EPISODES = 200
 
 # Result of a converter: (available, value)
 State = tuple[bool, Any]
@@ -142,6 +145,36 @@ def fault(raw: Any) -> State:
     """Any code other than 0 is a fault."""
     value = _number(raw)
     return _MISSING if value is None else (True, value != 0)
+
+
+def _local_time(epoch: float, timeline: dict[str, Any]) -> datetime:
+    return datetime.fromtimestamp(epoch, timezone.utc).astimezone(timeline.get("timezone"))
+
+
+def last_defrost(raw: Any) -> State:
+    """Start of the newest defrost; no value without defrosts in the history."""
+    if not isinstance(raw, dict):
+        return _MISSING
+    episodes = raw["episodes"]
+    return True, _local_time(episodes[-1]["start"], raw) if episodes else None
+
+
+def defrost_attributes(raw: Any) -> dict[str, Any]:
+    """Defrosts in local time, the oldest first, and the days not read yet."""
+    if not isinstance(raw, dict):
+        return {}
+
+    def iso(epoch: float | None) -> str | None:
+        return None if epoch is None else _local_time(epoch, raw).isoformat()
+
+    return {
+        "days": raw["days"],
+        "missing_days": raw["missing_days"],
+        "episodes": [
+            {"start": iso(episode["start"]), "end": iso(episode["end"])}
+            for episode in raw["episodes"][-_MAX_EPISODES:]
+        ],
+    }
 
 
 @dataclass(frozen=True)
@@ -444,6 +477,23 @@ SENSORS: tuple[CloudValue, ...] = (
         diagnostic=True,
     ),
     # Trends
+    CloudValue(  # rolling count, it goes down too: a measurement and not a total
+        "defrosts_24h",
+        "defrost_history",
+        ("starts_24h",),
+        counter,
+        icon="mdi:snowflake-melt",
+        state_class="measurement",
+    ),
+    CloudValue(
+        "defrost_history",
+        "defrost_history",
+        ("timeline",),
+        last_defrost,
+        icon="mdi:snowflake-clock",
+        device_class="timestamp",
+        attributes=defrost_attributes,
+    ),
     CloudValue(
         "inverter_frequency",
         "trend",

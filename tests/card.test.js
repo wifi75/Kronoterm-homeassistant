@@ -278,3 +278,69 @@ test("un'entità non disponibile non nasconde quella che ha il valore", () => {
   assert.match(html, /38,6 °C/);
   assert.match(html, /21,3<small>/);
 });
+
+/* Sbrinamenti: orari già nell'ora di Home Assistant. */
+const DEFROSTS = {
+  days: 6,
+  missing_days: ["2026-12-22"],
+  episodes: [
+    { start: "2026-12-23T23:58:00+01:00", end: "2026-12-24T00:06:00+01:00" },
+    { start: "2026-12-26T06:00:00+01:00", end: "2026-12-26T06:07:12+01:00" },
+    { start: "2026-12-26T18:00:00+01:00", end: null },
+  ],
+};
+const TODAY = "2026-12-26";
+const marksOf = (html) => [...html.matchAll(/<i style="left:([\d.]+)%;width:([\d.]+)%"/g)].map((m) => [Number(m[1]), Number(m[2])]);
+
+test("sbrinamenti: 6 righe, oggi in alto, con posizione e larghezza dei segni", () => {
+  const rows = L.defrostRows(DEFROSTS, TODAY);
+  assert.deepEqual(rows.map((r) => r.label), ["Oggi", "Ven 25", "Gio 24", "Mer 23", "Mar 22", "Lun 21"]);
+  assert.deepEqual(rows.map((r) => r.count), [2, 0, 0, 1, null, 0]);
+  const html = L.defrostSection({ state: "2026-12-26T17:00:00+00:00", attributes: DEFROSTS }, TODAY, 2);
+  // 06:00 = 25 %, 7,2 minuti = 0,5 %; 18:00 senza fine = solo il segno; a cavallo di mezzanotte: una parte per giorno
+  assert.deepEqual(marksOf(html), [[25, 0.5], [75, 0], [0, 0.417], [99.861, 0.139]]);
+  assert.match(html, /Sbrinamenti/);
+  assert.match(html, /ultime 24 ore: <b>2<\/b>/);
+  assert.match(html, /title="06:00–06:07"/);
+  assert.match(html, /aria-label="oggi: 06:00–06:07, 18:00"/);
+});
+
+test("sbrinamenti: giorno vuoto e giorno non ancora letto sono diversi", () => {
+  const html = L.defrostSection({ state: "unknown", attributes: { episodes: [], missing_days: ["2026-12-25"] } }, TODAY, null);
+  assert.equal(marksOf(html).length, 0);
+  assert.equal(count(html, "<b>0</b>"), 5);
+  assert.equal(count(html, "<b>–</b>"), 1);
+  assert.match(html, /aria-label="oggi: nessuno sbrinamento"/);
+  assert.match(html, /aria-label="venerdì 25: non ancora letto"/);
+  assert.doesNotMatch(html, /ultime 24 ore/);
+});
+
+test("sbrinamenti: entità assente, non disponibile o senza elenco, nessuna sezione", () => {
+  for (const st of [null, undefined, { state: "unavailable", attributes: {} }, { state: "unknown", attributes: {} }, { state: "x" }]) {
+    assert.equal(L.defrostSection(st, TODAY, 3), "");
+  }
+  const bad = { state: "x", attributes: { episodes: [null, {}, { start: "boh", end: 3 }] } };
+  assert.equal(marksOf(L.defrostSection(bad, TODAY, null)).length, 0);
+});
+
+test("scheda compressore: la sezione sbrinamenti compare solo con l'entità", () => {
+  assert.doesNotMatch(render(L.KronotermCompressorCard, COMPRESSOR_DENIED), /Sbrinamenti/);
+  const today = L.todayIso(undefined);
+  const html = render(L.KronotermCompressorCard, {
+    ...COMPRESSOR_DENIED,
+    "sensor.defrosts_24h": "1",
+    "sensor.defrost_history": ["x", { episodes: [{ start: `${today}T12:00:00+01:00`, end: null }], missing_days: [] }],
+  });
+  assert.deepEqual(marksOf(html), [[50, 0]]);
+  assert.match(html, /ultime 24 ore: <b>1<\/b>/);
+  const gone = render(L.KronotermCompressorCard, { ...COMPRESSOR_DENIED, "sensor.defrost_history": "unavailable" });
+  assert.doesNotMatch(gone, /Sbrinamenti/);
+});
+
+test("todayIso usa il fuso di Home Assistant, cambio di mese incluso", () => {
+  const now = new Date("2026-12-31T23:30:00Z");
+  assert.equal(L.todayIso("Europe/Rome", now), "2027-01-01");
+  assert.equal(L.todayIso("America/New_York", now), "2026-12-31");
+  assert.match(L.todayIso("fuso/sbagliato", now), /^202[67]-/);
+  assert.equal(L.defrostRows({ episodes: [] }, "2027-01-01")[1].label, "Gio 31");
+});

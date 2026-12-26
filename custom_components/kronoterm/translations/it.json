@@ -815,6 +815,12 @@
       "activations_defrost_total": {
         "name": "Attivazioni sbrinamento (totale)"
       },
+      "defrosts_24h": {
+        "name": "Sbrinamenti nelle ultime 24 ore"
+      },
+      "defrost_history": {
+        "name": "Ultimo sbrinamento"
+      },
       "inverter_frequency": {
         "name": "Compressore · Frequenza inverter"
       },

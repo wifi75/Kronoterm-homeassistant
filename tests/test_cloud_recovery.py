@@ -11,6 +11,7 @@ import json
 import pathlib
 import sys
 import types
+from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -23,6 +24,7 @@ HOURS = json.loads((FIXTURES / "operating_hours.json").read_text("utf-8"))
 LOOP1 = json.loads((FIXTURES / "loop1.json").read_text("utf-8"))
 DHW = json.loads((FIXTURES / "dhw.json").read_text("utf-8"))
 TREND = json.loads((FIXTURES / "trend_power.json").read_text("utf-8"))
+DEFROSTS = json.loads((FIXTURES / "trend_defrost_days.json").read_text("utf-8"))
 MAIN = {"ModbusReg": [{"address": 2103, "value": 5}]}
 
 
@@ -130,6 +132,7 @@ class Cloud:
         self.handshakes = self.web_logins = 0
         self.pages = []
         self.forms = {}
+        self.defrost_days = []  # giorno dell'anno di ogni richiesta
         self.active = self.peak = 0
         self.cookie_jar = types.SimpleNamespace(
             filter_cookies=lambda url: {"PHPSESSID": "x"}
@@ -147,6 +150,8 @@ class Cloud:
             return HOURS
         if page == "4/1":
             return TREND
+        if page == "4/1 day":  # stessa pagina, tendenze di un giorno intero
+            return DEFROSTS["2026-12-25"]
         if page == "1/11":
             return {"AlarmsData": [], "result": "success"}
         if page == "4/4":
@@ -174,6 +179,9 @@ class Cloud:
                     cloud.handshakes += 1
                 else:
                     page = f"{params['TopPage']}/{params['Subpage']}"
+                    if page == "4/1" and ("type", "day") in kwargs["data"]:
+                        page = "4/1 day"
+                        cloud.defrost_days.append(int(dict(kwargs["data"])["d1"]))
                     cloud.pages.append(page)
                     cloud.forms[page] = kwargs.get("data")
                 if cloud.down:
@@ -206,8 +214,8 @@ def env(mod, monkeypatch):
 
     monkeypatch.setattr(mod, "time", types.SimpleNamespace(monotonic=lambda: clock.now))
     monkeypatch.setattr(mod.asyncio, "sleep", sleep)
-    today = datetime.datetime(2026, 12, 24, 9, 37)
-    monkeypatch.setattr(mod.dt_util, "now", lambda: today)
+    clock.today = datetime.datetime(2026, 12, 24, 9, 37)
+    monkeypatch.setattr(mod.dt_util, "now", lambda: clock.today)
     entry = types.SimpleNamespace(
         options={}, data={"username": "u", "password": "p"}, entry_id="e"
     )
@@ -528,3 +536,157 @@ def test_dhw_coordinator_still_works(env):
         assert await c._async_update_data() == good
 
     asyncio.run(run())
+
+
+def _rome(*when):
+    return datetime.datetime(*when, tzinfo=ZoneInfo("Europe/Rome"))
+
+
+def _defrost_cloud(env, failing=()):
+    """Giorni della fixture; gli altri non hanno sbrinamenti. `failing`: d1 negati."""
+
+    def answer(page, web):
+        if page != "4/1 day":
+            return Cloud.good(page)
+        number = env.cloud.defrost_days[-1]
+        if number in failing:
+            return DENIED
+        date = datetime.date(2026, 1, 1) + datetime.timedelta(days=number - 1)
+        return DEFROSTS.get(date.isoformat(), DEFROSTS["2026-12-25"])
+
+    env.cloud.answer = answer
+    env.clock.today = _rome(2026, 12, 26, 12, 0)
+
+
+def test_defrost_backfill_reads_one_day_per_poll_and_then_only_today(env):
+    _defrost_cloud(env)
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        first = (await c._async_update_data())["defrost_history"]
+        # Solo oggi: ieri manca, quindi le ultime 24 ore non sono note
+        assert first["starts_24h"] is None
+        assert len(first["timeline"]["episodes"]) == 3
+        assert len(first["timeline"]["missing_days"]) == 6
+        second = (await c._async_update_data())["defrost_history"]
+        assert second["starts_24h"] == 3
+        for _ in range(8):
+            data = await c._async_update_data()
+        # 26 dicembre = 360. Oggi, i 6 giorni prima una volta sola, poi sempre oggi
+        assert env.cloud.defrost_days == [360, 359, 358, 357, 356, 355, 354, 360, 360, 360]
+        timeline = data["defrost_history"]["timeline"]
+        assert timeline["days"] == 6 and timeline["missing_days"] == []
+        starts = [episode["start"] for episode in timeline["episodes"]]
+        assert starts == [1798066680, 1798100000, 1798264978, 1798270227, 1798275610]
+
+    asyncio.run(run())
+    assert sorted(env.cloud.forms["4/1 day"]) == [
+        ("d1", "360"),
+        ("d2", "0"),
+        ("dValues[]", "24"),
+        ("type", "day"),
+        ("year", "2026"),
+    ]
+    assert env.cloud.handshakes == 1 and env.cloud.web_logins == 0
+
+
+def test_defrost_day_that_has_just_ended_is_read_once_more(env):
+    _defrost_cloud(env)
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        for _ in range(8):
+            await c._async_update_data()
+        env.cloud.defrost_days.clear()
+        env.clock.today = _rome(2026, 12, 27, 0, 3)
+        for _ in range(2):  # nella prima ora i dati di ieri possono non essere completi
+            history = (await c._async_update_data())["defrost_history"]
+            assert history["starts_24h"] == 3
+            assert history["timeline"]["missing_days"] == []
+        env.clock.today = _rome(2026, 12, 27, 1, 3)
+        for _ in range(3):
+            await c._async_update_data()
+        assert env.cloud.defrost_days == [361, 361, 360, 361, 361]
+        # Capodanno: anno e giorno sono quelli del giorno chiesto
+        env.clock.today = _rome(2027, 1, 1, 9, 0)
+        await c._async_update_data()
+        assert ("year", "2027") in env.cloud.forms["4/1 day"]
+        await c._async_update_data()
+        assert {("year", "2026"), ("d1", "365")} <= set(env.cloud.forms["4/1 day"])
+
+    asyncio.run(run())
+
+
+def test_defrost_past_day_that_fails_does_not_block_the_others(env):
+    failing = {359}
+    _defrost_cloud(env, failing)
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        for _ in range(10):
+            history = (await c._async_update_data())["defrost_history"]
+            assert history["starts_24h"] is None
+        assert env.cloud.defrost_days == [360, 359, 360, 358, 357, 356, 355, 354, 359, 360]
+        assert history["timeline"]["missing_days"] == ["2026-12-25"]
+        failing.clear()
+        history = (await c._async_update_data())["defrost_history"]
+        assert history["starts_24h"] == 3 and history["timeline"]["missing_days"] == []
+        assert c._session_valid
+
+    asyncio.run(run())
+    assert env.cloud.handshakes == 1 and env.cloud.web_logins == 0
+
+
+def test_defrosts_of_today_are_kept_for_a_few_polls_then_dropped(env):
+    failing = set()
+    _defrost_cloud(env, failing)
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        for _ in range(7):
+            good = (await c._async_update_data())["defrost_history"]
+        failing.add(360)
+        seen = [(await c._async_update_data()) for _ in range(5)]
+        assert [data["defrost_history"] == good for data in seen] == [True] * 3 + [False] * 2
+        assert seen[-1]["defrost_history"] is None and seen[-1]["main"] == MAIN
+        failing.clear()
+        env.cloud.defrost_days.clear()
+        assert (await c._async_update_data())["defrost_history"] == good
+        assert env.cloud.defrost_days == [360]  # i giorni passati non si rileggono
+
+    asyncio.run(run())
+
+
+def test_yesterdays_page_is_never_shown_as_today(env):
+    failing = {361}
+    _defrost_cloud(env, failing)
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        for _ in range(7):
+            await c._async_update_data()
+        env.clock.today = _rome(2026, 12, 27, 0, 3)
+        assert (await c._async_update_data())["defrost_history"] is None
+
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("answer", [{}, FAIL, {"trend_data": {"type": "day"}}])
+def test_defrosts_not_available_leave_the_rest_of_the_poll(env, answer):
+    env.cloud.answer = lambda page, web: answer if page == "4/1 day" else Cloud.good(page)
+
+    async def run():
+        c = env.make()
+        await c._perform_login()
+        for _ in range(3):
+            data = await c._async_update_data()
+            assert data["main"] == MAIN and data["defrost_history"] is None
+        assert env.cloud.pages.count("4/1 day") == 3 and c._session_valid
+
+    asyncio.run(run())
+    assert env.cloud.handshakes == 1

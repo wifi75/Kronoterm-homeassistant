@@ -156,6 +156,7 @@ Wie stark der Kompressor arbeitet und was er verbraucht, auf einen Blick:
 - **Kompressorlast** in Prozent, mit Balken
 - **Momentaner Verbrauch** (elektrisch), **Heizleistung** (erzeugte Wärme) und **momentaner COP**
 - Ein- und Austrittstemperatur des Kompressors, Inverterfrequenz (nur wenn die Cloud sie liefert), Betriebsstunden und Starts im Heizbetrieb (Zähler)
+- Zeitleiste der Abtauungen der letzten 6 Tage (nur Cloud, siehe unten)
 
 > **Woher der Verbrauch kommt.** Bei der Cloud-Verbindung berechnet die Integration ihn normalerweise als *Heizleistung ÷ COP*: das ist eine Schätzung, kein Zählerwert. Solange die Cloud ihre Hauptseite verweigert, ist es die elektrische Leistung des Inverters aus den Trends des Portals, höchstens 10 Minuten alt.
 >
@@ -172,6 +173,16 @@ type: custom:kronoterm-compressor-card
 - `title` - Titel der Karte
 - `status_entity` - Sensor *Aktuelle Funktion* (falls die laufende Funktion nicht erscheint)
 - `power_entity` - Ihr eigener Leistungssensor (Zähler oder Messsteckdose): hat Vorrang vor dem berechneten Verbrauch
+
+**Zeitleiste der Abtauungen (Sbrinamenti)**
+
+Mit der Cloud-Verbindung zeigt die Karte auch, wann die Pumpe abgetaut hat: eine Zeile pro Tag, heute oben, insgesamt 6 Tage, von 0 bis 24 Uhr mit einer Linie pro Stunde.
+
+- Jede blaue Markierung ist eine Abtauung: Sie beginnt zur Startzeit und ist so breit, wie die Abtauung gedauert hat (eine schmale Markierung, wenn das Ende nicht bekannt ist). Mit der Maus darüberfahren, um die Zeiten zu lesen.
+- Die Zahl rechts sagt, wie viele Abtauungen an diesem Tag **begonnen** haben; eine über Mitternacht wird an beiden Tagen gezeichnet und am ersten gezählt. Oben rechts steht die Anzahl der letzten 24 Stunden.
+- **–** statt der Zahl bedeutet, dass der Tag noch nicht gelesen wurde: Nach einem Neustart kommen die vergangenen Tage einzeln, einer pro Aktualisierung, mit dem Standardintervall in etwa einer halben Stunde.
+
+Die Daten stammen aus den Trends der Cloud, über die Sensoren *Letzte Abtauung* und *Abtauungen in den letzten 24 Stunden*, die automatisch gefunden werden. Fehlt der erste oder ist er nicht verfügbar, erscheint der Abschnitt nicht.
 
 ## Wenn eine Karte N/A zeigt
 

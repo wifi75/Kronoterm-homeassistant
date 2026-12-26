@@ -3,7 +3,7 @@ import asyncio
 import aiohttp
 import json
 import time
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any, Dict, Optional
 
 from aiohttp.client_exceptions import (
@@ -37,6 +37,7 @@ from .const import (
     API_PARAM_KEYS,
     CONSUMPTION_FORM_BASE,
     DEFAULT_SCAN_INTERVAL,
+    DEFROST_DAYS,
     DENIED_LOG_INTERVAL,
     REQUEST_TIMEOUT,
     CONNECTION_RETRY_DELAYS,
@@ -49,9 +50,18 @@ from .const import (
     SCHEDULE_MAX_CHANGES_PER_DAY,
     SCHEDULE_REFRESH_MINUTES,
     ALARMS_INTERVAL,
+    TREND_DEFROST_FORM_BASE,
     TREND_POWER_FORM_BASE,
 )
-from .regs import is_access_denied, synthetic_main, synthetic_power, trend_value
+from .regs import (
+    count_defrost_starts,
+    defrost_episodes,
+    is_access_denied,
+    merge_defrosts,
+    synthetic_main,
+    synthetic_power,
+    trend_value,
+)
 from .schedule import (
     CIRCUITS,
     Interval,
@@ -540,6 +550,7 @@ class KronotermBaseCoordinator(DataUpdateCoordinator):
             "consumption",
             "operating_hours",
             "trend_power",
+            "defrost_trend",
         )
         required = self._required_fields.get(key)
         denied = is_access_denied(result)
@@ -630,6 +641,7 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         "consumption": "trend_consumption",
         "operating_hours": "OperatingHours",
         "trend_power": "trend_data",
+        "defrost_trend": "trend_data",
     }
 
     def __init__(self, hass, session, config_entry):
@@ -641,6 +653,11 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         self._consumption_date = None
         self._alarms: Optional[Dict[str, Any]] = None
         self._alarms_read_at: Optional[float] = None
+        # Defrosts by day. A past day is final once it was read after it ended
+        self._defrost_days: Dict[date, list[Dict[str, Any]]] = {}
+        self._defrost_final: set[date] = set()
+        self._defrost_failures: Dict[date, int] = {}
+        self._defrost_today_first = False
         self._energy_statistic_ids = None
         self._stats_metadata_reset = False
         # Orari settimanali: circuito -> giorno (0 = lunedì) -> intervalli
@@ -829,6 +846,102 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
         page = self._keep_last_good("trend_power", page)
         return page, now.minute * 60 + now.second
 
+    def _next_defrost_day(self, now: datetime) -> date:
+        """Return the only day to read in this poll.
+
+        Today comes first, then the past days still missing, the newest first (the
+        24 h count needs yesterday), then today again at every poll. After a past
+        day that failed it is the turn of today, so it never stops being updated.
+        """
+        today = now.date()
+        if today not in self._defrost_days or self._defrost_today_first:
+            return today
+        missing = []
+        for back in range(1, DEFROST_DAYS + 1):
+            day = today - timedelta(days=back)
+            # The day that has just ended is read again to complete it, but not in
+            # the first hour: its last changes may not be in the cloud yet.
+            just_ended = back == 1 and now.hour == 0 and day in self._defrost_days
+            if day not in self._defrost_final and not just_ended:
+                missing.append(day)
+        # The day with fewer failures, so a bad one does not block the others
+        return min(
+            missing, key=lambda day: self._defrost_failures.get(day, 0), default=today
+        )
+
+    async def _async_read_defrosts(self) -> Optional[Dict[str, Any]]:
+        """Return the defrosts of today and of the DEFROST_DAYS days before.
+
+        One request per poll, always: see _next_defrost_day. None if the defrosts
+        of today are not known.
+        """
+        now = dt_util.now()
+        today = now.date()
+        oldest = today - timedelta(days=DEFROST_DAYS)
+        self._defrost_days = {d: e for d, e in self._defrost_days.items() if d >= oldest}
+        self._defrost_final = {d for d in self._defrost_final if d >= oldest}
+        self._defrost_failures = {
+            d: n for d, n in self._defrost_failures.items() if d >= oldest
+        }
+
+        day = self._next_defrost_day(now)
+        form = TREND_DEFROST_FORM_BASE + [
+            ("year", str(day.year)),
+            ("d1", str(day.timetuple().tm_yday)),
+        ]
+        try:
+            page = await self._request_with_retries(
+                "POST", self.api_queries_get["trend_power"], form, polling=True
+            )
+        except Exception as err:  # noqa: BLE001 - the defrosts must not stop the poll
+            page = err
+
+        if day == today:
+            self._defrost_today_first = False
+            if today not in self._defrost_days:
+                # Yesterday's page must not be reused as today's.
+                self._last_good.pop("defrost_trend", None)
+            episodes = defrost_episodes(self._keep_last_good("defrost_trend", page))
+            if episodes is None:
+                self._defrost_days.pop(today, None)
+            else:
+                self._defrost_days[today] = episodes
+        else:
+            episodes = defrost_episodes(page)
+            if episodes is None:
+                _LOGGER.debug("Defrosts of %s not available: %s", day, page)
+                self._defrost_failures[day] = self._defrost_failures.get(day, 0) + 1
+                self._defrost_today_first = True
+            else:
+                self._defrost_days[day] = episodes
+                self._defrost_final.add(day)
+
+        if today not in self._defrost_days:
+            return None
+        first_second = datetime.combine(
+            oldest, datetime.min.time(), tzinfo=now.tzinfo
+        ).timestamp()
+        history = [
+            episode
+            for episode in merge_defrosts(self._defrost_days.values())
+            if episode["start"] >= first_second
+        ]
+        window = [today - timedelta(days=back) for back in range(DEFROST_DAYS + 1)]
+        return {
+            # Not known, and not a low number, until yesterday is read too
+            "starts_24h": count_defrost_starts(history, now.timestamp())
+            if window[1] in self._defrost_days
+            else None,
+            "timeline": {
+                "episodes": history,
+                "days": DEFROST_DAYS,
+                "missing_days": [
+                    d.isoformat() for d in window if d not in self._defrost_days
+                ],
+                "timezone": now.tzinfo,
+            },
+        }
+
     def _get_headers(self) -> Dict[str, str]:
         if getattr(self, "_use_web_session", False):
             return {
@@ -948,7 +1061,9 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
                     "inverter_frequency": trend_value(trend_page, "V27", seconds)
                 }
                 data["alarms"] = await self._async_read_alarms()
+            defrosts = await self._async_read_defrosts()
             self._finish_poll(data)
+            data["defrost_history"] = defrosts
 
             if self.data and "info" in self.data:
                 data["info"] = self.data["info"]

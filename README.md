@@ -48,12 +48,15 @@ A maintained fork by **Tiziano Cassone** ([@wifi75](https://github.com/wifi75)) 
 | Heat sources | additional source, both additional sources, reserve source, alternative source, electric heater |
 | Advanced settings | thermal disinfection (temperature, period in days, start time in minutes from midnight), system pressure setting |
 | Device information | heat pump model, firmware, bootloader, controller version, thermostat model, firmware and KT thermostat active |
+| Defrosts | starts in the last 24 hours; last defrost (start time), with the defrosts of today and of the 6 days before in the attribute `episodes` |
 | Operating hours \* | cooling, main pump, hot water pump, additional source 2, alternative source, heat source, passive, total defrost starts |
 | Last alarm \* | description of the most recent alarm, which may no longer be active; attributes `number`, `date`, `status` (raw cloud code) and `count_total` |
 
 \* Inverter frequency, these operating hours and the last alarm come from pages that are read only while the cloud refuses its main page: see [Cloud access denied](#cloud-access-denied-since-23122026).
 
 **System pressure** is the measured value. The cloud publishes it only from time to time, so the last one is kept for up to 6 hours. The value in register 2325 is the pressure *setting*, a different thing, and is never shown as the measure in Cloud mode.
+
+**Defrosts** come from the cloud trends and do not depend on the main page. They need one request per update: after a restart the first update reads today and the next six read one past day each (about half an hour with the default interval). The 24 h count has a value from the second update, when yesterday is known too. In the attributes, `episodes` lists `start` and `end` of each defrost (`end` is empty while it is running, or if the cloud does not tell it) and `missing_days` the days not read yet. The list is not stored in the Home Assistant history.
 
 **Compressor starts** (heating, cooling, hot water) are totals since commissioning on the installation where they were checked, even if the entity name says "24 h".
 
@@ -169,7 +172,7 @@ type: custom:kronoterm-system-card
 type: custom:kronoterm-shortcuts-card
 ```
 
-**Compressor** - load, instant consumption, heat output and COP, with compressor temperatures, inverter frequency (when available), operating hours and heating starts. With the Cloud connection the consumption is an estimate (heat output / COP); while the cloud refuses its main page it is the inverter power taken from the portal trends.
+**Compressor** - load, instant consumption, heat output and COP, with compressor temperatures, inverter frequency (when available), operating hours and heating starts, and a timeline of the defrosts of the last 6 days (Cloud only). With the Cloud connection the consumption is an estimate (heat output / COP); while the cloud refuses its main page it is the inverter power taken from the portal trends.
 
 If the cloud does not publish a value, its tile stays in place and shows **N/A**: the value comes back by itself when the cloud publishes it again. Without the load, the running / stopped state comes from the *Compressor Running* sensor.
 
@@ -227,7 +230,7 @@ This section is about the **Cloud API** for heating systems. Modbus is not affec
 | Electrical power (inverter), used only if at most 10 minutes old | 2129 | Trends (`4/1`), series V29 |
 | Additional source and reserve source active | 2002 (bit 0), 2003 | Trends (`4/1`), on/off series D70 and D8 |
 
-These do not depend on the main page and work in both cases: system pressure, setpoints, level in use, heat source and status flags, device information, advanced settings (`1/1`, `1/2`, `1/4`-`1/9`, `3/11`), the switches (Shortcuts, `1/3`), daily energy (`4/4`) and the weekly schedules.
+These do not depend on the main page and work in both cases: system pressure, setpoints, level in use, heat source and status flags, device information, advanced settings (`1/1`, `1/2`, `1/4`-`1/9`, `3/11`), the switches (Shortcuts, `1/3`), daily energy (`4/4`), the defrost history (`4/1`, series D24) and the weekly schedules.
 
 Extra load on the cloud, only while the page is refused: two requests per update (operating hours and trends) and one every 30 minutes (alarms, `1/11`).
 
@@ -241,7 +244,7 @@ Extra load on the cloud, only while the page is refused: two requests per update
 | Total electrical and thermal energy | the portal only has theoretical daily consumption, which is an estimate |
 | Error / warning | the portal has an error flag (available as its own entity) but does not tell a warning from an error |
 | Operation regime (heating / cooling / off) | the portal codes do not match those of the register with certainty |
-| Defrost starts (24 h) | the portal gives a total, available as its own entity |
+| Activations Defrost (24 h) | the portal gives a total, available as its own entity; for the last 24 hours use *Defrosts in the Last 24 Hours*, counted from the trends |
 | Main pump, circulation pump, hot water pump, alternative source pump | no portal field matches these pumps with certainty |
 | Comfort and Eco offsets of the heat pump (and of the pool, if installed) | not in the pages that are read |
 | Alternative source temperature (if installed) | the scale of the value is not confirmed |

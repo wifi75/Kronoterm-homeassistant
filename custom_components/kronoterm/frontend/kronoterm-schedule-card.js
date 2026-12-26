@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.25.0";
+const CARD_VERSION = "1.26.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -905,6 +905,58 @@ function compressorStatus(load, fn, running) {
   return { known: true, on: false, text: "Compressore fermo", fn: "" };
 }
 
+/* Sbrinamenti: una riga per giorno, oggi in alto. Gli orari sono già nell'ora di Home Assistant ("2026-12-26T07:02:58+01:00"):
+   uso giorno e ora scritti nel testo, così non conta il fuso orario del browser. */
+const DEFROST_ROWS = 6;
+
+/* Oggi (AAAA-MM-GG) nel fuso di Home Assistant. */
+function todayIso(timeZone, now) {
+  const d = now || new Date();
+  try {
+    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(d).map((x) => [x.type, x.value]));
+    return `${p.year}-${p.month}-${p.day}`;
+  } catch (err) {
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+}
+
+function isoParts(text) {
+  const m = /^(\d{4}-\d{2}-\d{2})T(\d{2}):(\d{2})(?::(\d{2}))?/.exec(String(text || ""));
+  return m ? { day: m[1], min: Number(m[2]) * 60 + Number(m[3]) + Number(m[4] || 0) / 60, hm: `${m[2]}:${m[3]}` } : null;
+}
+
+/* Righe da disegnare. count = sbrinamenti iniziati quel giorno, null se il giorno non è ancora stato letto. */
+function defrostRows(attributes, today) {
+  const list = ((attributes && attributes.episodes) || []).map((e) => ({ s: isoParts(e && e.start), e: isoParts(e && e.end) })).filter((x) => x.s);
+  const missing = (attributes && attributes.missing_days) || [];
+  const [y, m, d] = today.split("-").map(Number);
+  return Array.from({ length: DEFROST_ROWS }, (_, i) => {
+    const date = new Date(Date.UTC(y, m - 1, d - i));
+    const day = date.toISOString().slice(0, 10);
+    const marks = [];
+    for (const { s, e } of list) {
+      if (s.day === day) marks.push({ from: s.min, to: !e ? s.min : e.day === day ? Math.max(s.min, e.min) : 1440, text: e ? `${s.hm}–${e.hm}` : s.hm, start: true });
+      /* Iniziato il giorno prima e finito in questo: disegno il resto, ma non lo conto. */
+      else if (e && e.day === day && s.day < day) marks.push({ from: 0, to: e.min, text: `${s.hm}–${e.hm}`, start: false });
+    }
+    const name = DAYS[(date.getUTCDay() + 6) % 7];
+    return { day, label: i ? `${name[1]} ${date.getUTCDate()}` : "Oggi", full: i ? `${name[2]} ${date.getUTCDate()}` : "oggi", marks, count: missing.includes(day) ? null : marks.filter((x) => x.start).length };
+  });
+}
+
+/* Sezione completa; vuota se l'entità manca o non è disponibile. Lo stato "unknown" va bene: vuol dire nessuno sbrinamento. */
+function defrostSection(st, today, last24) {
+  if (!st || st.state === "unavailable" || !st.attributes || !Array.isArray(st.attributes.episodes)) return "";
+  const pct = (min) => (min / 14.4).toFixed(3);
+  const axis = [0, 6, 12, 18, 24].map((h) => `<span style="left:${(h / 24) * 100}%">${h}</span>`).join("");
+  const rows = defrostRows(st.attributes, today).map((r) => {
+    const said = r.count === null ? "non ancora letto" : r.marks.length ? r.marks.map((x) => x.text).join(", ") : "nessuno sbrinamento";
+    const marks = r.marks.map((x) => `<i style="left:${pct(x.from)}%;width:${pct(x.to - x.from)}%" title="${esc(x.text)}"></i>`).join("");
+    return `<div class="dr"><span>${r.label}</span><div class="dt" role="img" aria-label="${esc(`${r.full}: ${said}`)}">${marks}</div><b>${r.count === null ? "–" : r.count}</b></div>`;
+  }).join("");
+  return `<div class="box df"><div class="dh"><h4>Sbrinamenti</h4>${last24 === null || last24 === undefined ? "" : `<span>ultime 24 ore: <b>${last24}</b></span>`}</div>${rows}<div class="dr"><span></span><div class="dx" aria-hidden="true">${axis}</div><b></b></div></div>`;
+}
+
 const CMP_STYLE = `
 :host{display:block}
 *{box-sizing:border-box}
@@ -927,6 +979,17 @@ h2{margin:0;font-size:15px;font-weight:600;color:#e5e7eb}
 .blue{color:#38bdf8}.or{color:#f97316}
 .bar{height:9px;border-radius:6px;background:#2b3139;margin:8px 4px 0;overflow:hidden}
 .bar i{display:block;height:100%;background:linear-gradient(90deg,#38bdf8,#f97316)}
+.dh{display:flex;justify-content:space-between;align-items:baseline;gap:8px;margin-bottom:6px;font-size:11px;color:#9ca3af}
+.dh h4{margin:0;font-size:13px;font-weight:600;color:#d1d5db}
+.dh b{font-size:14px;color:#e5e7eb;font-weight:600}
+.dr{display:grid;grid-template-columns:44px minmax(0,1fr) 20px;gap:8px;align-items:center;min-height:20px;font-size:11px;color:#9ca3af}
+.dr>b{text-align:right;font-size:13px;font-weight:600;color:#e5e7eb}
+.dt{position:relative;height:14px;border-right:1px solid #4b5563;background-image:linear-gradient(90deg,#4b5563 1px,transparent 1px),linear-gradient(90deg,#2b3139 1px,transparent 1px);background-size:25% 100%,calc(100% / 24) 100%}
+.dt i{position:absolute;top:0;bottom:0;min-width:3px;border-radius:1px;background:#38bdf8}
+.dx{position:relative;height:14px;font-size:10px}
+.dx span{position:absolute;transform:translateX(-50%)}
+.dx span:first-child{transform:none}
+.dx span:last-child{transform:translateX(-100%)}
 .warn{font-size:13px;color:#9ca3af}
 @media (prefers-reduced-motion:no-preference){.led.on{animation:ledp 2s ease-in-out infinite}}
 @keyframes ledp{50%{box-shadow:0 0 3px #22c55e}}
@@ -1003,8 +1066,10 @@ KronotermCompressorCard.prototype._render = function () {
     tile("Potenza resa", val(capT), "calore prodotto ora"),
     tile("COP istantaneo", cop === null ? `<div class="v">N/A</div>` : `<div class="v">${nf(cop)}</div>`, "resa ÷ consumo"),
   ];
+  const zone = this._hass.config && this._hass.config.time_zone;
+  const defrosts = defrostSection(f("defrost_history"), todayIso(zone), this._num(f("defrosts_24h")));
   const any = loadSt || capSt || copSt || pwSt || runSt;
-  this._card.innerHTML = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}${any ? `<div class="box"><div class="btop"><i class="led${st.on ? " on" : ""}" aria-hidden="true"></i><div>${esc(st.text)}${st.fn ? `<small>${esc(st.fn)}</small>` : ""}</div></div>${top ? `<div class="row">${top}</div>` : ""}</div><div class="grid">${tiles.join("")}</div>${bottom ? `<div class="box"><div class="row solo">${bottom}</div></div>` : ""}` : `<div class="warn">Non trovo i sensori del compressore Kronoterm.</div>`}`;
+  this._card.innerHTML = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}${any ? `<div class="box"><div class="btop"><i class="led${st.on ? " on" : ""}" aria-hidden="true"></i><div>${esc(st.text)}${st.fn ? `<small>${esc(st.fn)}</small>` : ""}</div></div>${top ? `<div class="row">${top}</div>` : ""}</div><div class="grid">${tiles.join("")}</div>${bottom ? `<div class="box"><div class="row solo">${bottom}</div></div>` : ""}${defrosts}` : `<div class="warn">Non trovo i sensori del compressore Kronoterm.</div>`}`;
 };
 
 if (typeof customElements !== "undefined" && !customElements.get("kronoterm-compressor-card")) {
@@ -1013,7 +1078,7 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-comp
   window.customCards.push({
     type: "kronoterm-compressor-card",
     name: "Kronoterm - compressore",
-    description: "Carico del compressore, consumo istantaneo, potenza resa e COP, con temperature, ore di funzionamento e avvii.",
+    description: "Carico del compressore, consumo istantaneo, potenza resa e COP, con temperature, ore di funzionamento, avvii e sbrinamenti degli ultimi giorni.",
   });
 }
 
@@ -1136,5 +1201,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-shor
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon, fmtPower, compressorStatus, KronotermSystemCard, KronotermCompressorCard };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, KronotermSystemCard, KronotermCompressorCard };
 }

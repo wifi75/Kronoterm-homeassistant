@@ -156,6 +156,7 @@ Quanto lavora il compressore e quanto consuma, in un colpo d'occhio:
 - **Carico del compressore** in percentuale, con barra
 - **Consumo istantaneo** (elettrico), **potenza resa** (calore prodotto) e **COP istantaneo**
 - temperature di ingresso e uscita del compressore, frequenza dell'inverter (solo quando il cloud la pubblica), ore di funzionamento e avvii in riscaldamento (contatore)
+- linea del tempo degli sbrinamenti degli ultimi 6 giorni (solo Cloud, vedi sotto)
 
 > **Da dove arriva il consumo.** Con la connessione Cloud di norma l'integrazione lo calcola come *potenza resa ÷ COP*: è una stima, non il valore di un contatore. Quando il cloud rifiuta la pagina principale, è la potenza elettrica dell'inverter presa dalle Tendenze del portale, vecchia al massimo di 10 minuti.
 >
@@ -172,6 +173,16 @@ type: custom:kronoterm-compressor-card
 - `title` - titolo della scheda
 - `status_entity` - sensore *Funzione della pompa adesso* (se la funzione in corso non compare)
 - `power_entity` - tuo sensore di potenza elettrica (contatore o presa misuratrice): ha la precedenza sul consumo calcolato
+
+**Linea del tempo degli sbrinamenti**
+
+Con la connessione Cloud la scheda mostra anche quando la pompa ha sbrinato: una riga per giorno, oggi in alto, 6 giorni in tutto, da 0 a 24 h con una linea ogni ora.
+
+- Ogni segno azzurro è uno sbrinamento: comincia all'ora di inizio ed è largo quanto è durato (un segno sottile se la fine non è nota). Passa sopra con il mouse per leggere gli orari.
+- Il numero a destra dice quanti sbrinamenti sono **iniziati** quel giorno; uno a cavallo della mezzanotte è disegnato in tutti e due i giorni e contato nel primo. In alto a destra c'è il conteggio delle ultime 24 ore.
+- **–** al posto del numero vuol dire che il giorno non è ancora stato letto: dopo un riavvio i giorni passati arrivano uno per aggiornamento, in circa mezz'ora con l'intervallo predefinito.
+
+I dati arrivano dalle Tendenze del cloud, con i sensori *Ultimo sbrinamento* e *Sbrinamenti nelle ultime 24 ore*, trovati da soli. Se il primo manca o non è disponibile, la sezione non compare.
 
 ## Quando una scheda mostra N/A
 
