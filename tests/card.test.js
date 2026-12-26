@@ -745,6 +745,8 @@ test("scheda comandi: OFF, AUTO e ON hanno il loro colore e solo quello in uso Ã
     assert.ok(css.includes(`.seg3 .m-${k}{--mc:var(--kronoterm-mode-${k},${color})`));
   }
   assert.match(css, /\.seg3 button\.sel\{[^}]*background:var\(--mc\)/);
+  /* i due modi non in uso restano spenti, neutri come prima */
+  assert.match(css, /\.seg3 button\{[^}]*border:1px solid #2b3139[^}]*background:#14171c;color:#d1d5db/);
 });
 
 test("scheda comandi: senza il modo i pulsanti sono grigi e disabilitati, con un modo sconosciuto nessuno Ã¨ pieno", () => {

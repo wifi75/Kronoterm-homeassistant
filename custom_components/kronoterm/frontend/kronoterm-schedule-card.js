@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.26.4";
+const CARD_VERSION = "1.26.5";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -554,7 +554,7 @@ ha-card{--ink:#fff;--sub:#a7afbb;background:#111418;color:#fff;padding:10px;disp
 .calc small{font-size:12px}
 .calc .lv .n{font:800 13px system-ui;color:var(--lvc,#38bdf8)}
 .seg3{display:flex;gap:3px;width:100%;margin-bottom:4px;container-type:inline-size}
-.seg3 button{--mc:#6b7280;--on:#fff;flex:1 1 0;min-width:0;min-height:40px;padding:0;border:1px solid color-mix(in srgb,var(--mc) 50%,#14171c);border-radius:9px;background:color-mix(in srgb,var(--mc) 9%,#14171c);color:color-mix(in srgb,var(--mc) 78%,#fff);font-size:13px;font-weight:600;cursor:pointer}
+.seg3 button{--mc:#6b7280;--on:#fff;flex:1 1 0;min-width:0;min-height:40px;padding:0;border:1px solid #2b3139;border-radius:9px;background:#14171c;color:#d1d5db;font-size:13px;font-weight:600;cursor:pointer}
 .seg3 .m-off{--mc:var(--kronoterm-mode-off,#e5484d)}
 .seg3 .m-auto{--mc:var(--kronoterm-mode-auto,#d9a03a);--on:#1c1403}
 .seg3 .m-on{--mc:var(--kronoterm-mode-on,#30a46c);--on:#04150c}

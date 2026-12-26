@@ -1,5 +1,10 @@
 # Changelog
 
+## 2026-12-26 — v1.26.5
+
+### Changed
+- Control cards: the OFF / AUTO / ON buttons take their color (OFF red, AUTO ochre, ON green) only when selected. The two modes not in use stay off and neutral, as before v1.26.4.
+
 ## 2026-12-26 — v1.26.4
 
 ### Changed

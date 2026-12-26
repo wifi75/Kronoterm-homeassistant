@@ -99,7 +99,7 @@ Una scheda per circuito, con le stesse quattro caselle del portale:
 - **Temperatura impostata** con le frecce su/giù (0,1 °C pavimento, 1 °C acqua calda).
 - **Scostamenti Comfort ed ECO** con le frecce.
 - **Temperatura impostata calcolata:** il valore a cui la pompa punta adesso, con il livello in uso (N, corona, foglia) oppure OFF. È colorata in base al livello: Comfort arancione, Eco verde, Normal azzurro.
-- **Modo OFF / AUTO / ON:** OFF rosso, AUTO ocra, ON verde. Il modo in uso è riempito con il suo colore.
+- **Modo OFF / AUTO / ON:** OFF rosso, AUTO ocra, ON verde. Solo il modo in uso è riempito con il suo colore; gli altri due restano spenti.
 
 **Cosa significano OFF / AUTO / ON**
 
