@@ -215,7 +215,8 @@ Wie stark der Kompressor arbeitet und was er verbraucht, auf einen Blick:
 - grüner Punkt und **Kompressor läuft** (oder *steht*), mit der aktuellen Funktion
 - **Kompressorlast** in Prozent, mit einem Ring. Liefert die Cloud sie nicht, zeigt der Ring die **geschätzte Last**, und der Titel sagt es (*Carico stimato*): die aktuelle Inverterfrequenz im Verhältnis zur höchsten der letzten Tage (mindestens 100 Hz)
 - **Zyklen** des Kompressors in den letzten 24 Stunden, mit ihrer mittleren Dauer
-- **Momentaner Verbrauch** (elektrisch), **Heizleistung** (erzeugte Wärme) und **momentaner COP**
+- **Momentaner Verbrauch** (elektrisch)
+- **Heizleistung** (erzeugte Wärme) und **momentaner COP**, in einer zweiten Zeile, nur wenn die Pumpe sie liefert: Die Cloud liefert sie derzeit nicht, eine lokale Modbus-Verbindung schon. Ohne Wert sind die beiden Kacheln ausgeblendet und kommen von selbst zurück
 - Ein- und Austrittstemperatur des Kompressors, Inverterfrequenz (nur wenn die Cloud sie liefert), Betriebsstunden und Starts im Heizbetrieb (Zähler)
 - ein Hinweis, wenn eine der beiden Kompressorwarnungen aktiv ist
 - Inverterfrequenz und Abtauungen der letzten 6 Tage sowie Stunden je Frequenzbereich (nur Cloud, siehe unten)
@@ -254,11 +255,11 @@ Die Cloud hat alle 5 Minuten einen Punkt: Ein kürzerer Stopp oder Start ist eve
 
 ## Wenn eine Karte N/A zeigt
 
-**N/A** bedeutet, dass die Cloud diesen Wert gerade nicht liefert: Die Karte ist nicht defekt und es gibt nichts einzustellen. Die Kachel bleibt an ihrem Platz und füllt sich von selbst, sobald der Wert zurückkommt.
+**N/A** bedeutet, dass die Cloud diesen Wert gerade nicht liefert: Die Karte ist nicht defekt und es gibt nichts einzustellen. Die Kachel bleibt an ihrem Platz und füllt sich von selbst, sobald der Wert zurückkommt. Ausnahme sind Heizleistung und COP in der Kompressorkarte: Ohne Wert sind sie ausgeblendet.
 
 Seit dem 23.12.2026 verweigert die Kronoterm-Cloud einigen Konten ihre Hauptseite. In diesem Fall:
 
-- **Kompressorkarte:** Heizleistung und COP zeigen *N/A*, weil keine Seite des Portals sie enthält, und anstelle der Last steht die Schätzung aus der Inverterfrequenz. Status, Verbrauch, Temperaturen, Inverterfrequenz, Stunden und Starts funktionieren weiter.
+- **Kompressorkarte:** Heizleistung und COP erscheinen nicht, weil keine Seite des Portals sie enthält (eine lokale Modbus-Verbindung liefert sie), und anstelle der Last steht die Schätzung aus der Inverterfrequenz. Status, Verbrauch, Temperaturen, Inverterfrequenz, Stunden und Starts funktionieren weiter.
 - **Systemkarte:** Aktuelle Funktion, Temperaturen, Modi und Stufen funktionieren weiter. Der Druck verschwindet, wenn die Cloud ihn seit 6 Stunden nicht geliefert hat. Die Warmwasser-Umwälzpumpe kann stehend erscheinen, weil ihr Zustand nicht bekannt ist.
 - **Zeitplan-, Steuerungs- und Verknüpfungskarte:** funktionieren weiter. Bei den Verknüpfungen bleibt die Taste einer Funktion, deren Zustand die Cloud nicht liefert, aktiv und funktioniert, zeigt aber nicht den echten Zustand (er ist „unbekannt“).
 

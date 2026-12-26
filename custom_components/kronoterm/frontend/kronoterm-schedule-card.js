@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.26.0";
+const CARD_VERSION = "1.26.1";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -151,12 +151,14 @@ const STYLE = `
 ha-card{padding:16px;display:flex;flex-direction:column;gap:12px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
 *{box-sizing:border-box}
 h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
-.head{display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap}
+/* Testata centrata: se icona e titolo non stanno su una riga, l'icona va sopra il titolo e tutto resta centrato. */
+.head{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
 .pill{display:inline-flex;align-items:center;gap:6px;color:#fff;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700;line-height:1.2}
 .pill.big{padding:6px 12px;font-size:14px}
 .pill .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
 .cicon{flex:none}
-.ttl{display:flex;align-items:center;gap:10px;min-width:0}
+.ttl{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 10px;max-width:100%}
+.ttl h2{min-width:0;text-wrap:balance}
 @keyframes rise{0%{transform:translateY(5px);opacity:0}30%{opacity:1}100%{transform:translateY(-6px);opacity:0}}
 .rise.on{animation:rise 1.8s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.rise.on{animation:none;opacity:1}}
@@ -169,8 +171,7 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 .legend>span{display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:600;color:var(--primary-text-color);min-width:0}
 .lt{display:flex;flex-direction:column;line-height:1.15;min-width:0}
 .lt small{font-size:11px;font-weight:600;color:var(--secondary-text-color)}
-.tt{min-width:0}
-.sub{font-size:13px;color:var(--secondary-text-color);margin-top:2px}
+.sub{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 16px;font-size:13px;color:var(--secondary-text-color)}
 .sub b{font-size:15px;color:var(--primary-text-color)}
 .legend i{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;color:#fff;font-style:normal}
 .legend i .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
@@ -373,7 +374,7 @@ class KronotermScheduleCard extends BaseElement {
     const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span class="${m === mode ? (working ? "cur work" : "cur") : ""}"${m === mode ? ' title="Livello attivo adesso"' : ""}><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m !== "off" && T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
     const what = this._config.circuit === "dhw" ? "Acqua" : "Ambiente";
     const goal = unavailable || !mode ? null : mode === "off" ? "OFF" : T.target !== null ? fmtTemp(T.target) : T.levels[mode] !== null ? fmtTemp(T.levels[mode]) : null;
-    const sub = unavailable || !mode ? `<div class="sub">Non disponibile</div>` : T.actual !== null || goal ? `<div class="sub">${T.actual !== null ? `${what} <b>${fmtTemp(T.actual)}</b>` : ""}${T.actual !== null && goal ? " · " : ""}${goal ? `Impostata calcolata <b>${goal}</b>` : ""}</div>` : "";
+    const sub = unavailable || !mode ? `<div class="sub">Non disponibile</div>` : T.actual !== null || goal ? `<div class="sub">${T.actual !== null ? `<span>${what} <b>${fmtTemp(T.actual)}</b></span>` : ""}${goal ? `<span>Impostata calcolata <b>${goal}</b></span>` : ""}</div>` : "";
     const todayIdx = (new Date().getDay() + 6) % 7;
     const now = new Date().getHours() * 60 + new Date().getMinutes();
     let rows = "";
@@ -389,7 +390,7 @@ class KronotermScheduleCard extends BaseElement {
       }).join("");
       rows = `<div class="axisrow"><div></div><div class="axis" aria-hidden="true">${axis}</div></div>${lines}`;
     }
-    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<div class="tt"><h2>${esc(this._title())}</h2>${sub}</div></div></div>${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
+    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<h2>${esc(this._title())}</h2></div>${sub}</div>${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
   }
 
   /* ---------- finestra di modifica ---------- */
@@ -504,7 +505,7 @@ const CTRL_STYLE = `
 :host{display:block}
 *{box-sizing:border-box}
 ha-card{background:#111418;color:#fff;padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
-h2{margin:0;font-size:15px;font-weight:600;letter-spacing:.02em;color:#e5e7eb}
+h2{margin:0;font-size:15px;font-weight:600;letter-spacing:.02em;color:#e5e7eb;text-align:center}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tile{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center}
 .tile.wide{grid-column:span 2}
@@ -740,14 +741,17 @@ const SYS_STYLE = `
 :host{display:block}
 *{box-sizing:border-box}
 ha-card{background:#111418;color:#fff;padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
-h2{margin:0;font-size:15px;font-weight:600;color:#e5e7eb}
-.banner{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
-.btop{display:flex;align-items:center;gap:10px;font-size:14px;font-weight:600}
-.chips{display:flex;flex-wrap:wrap;gap:6px 14px;font-size:12px;color:#d1d5db}
-.chips span{display:flex;align-items:center;gap:6px}
+h2{margin:0;font-size:15px;font-weight:600;color:#e5e7eb;text-align:center}
+.banner{container-type:inline-size;background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
+.btop{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 10px;font-size:14px;font-weight:600;text-align:center;text-wrap:balance}
+.chips{display:grid;grid-auto-flow:column;justify-content:space-evenly;gap:8px;font-size:12px;color:#d1d5db;text-align:center}
+.chips span{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}
 .chips em{display:flex;flex-direction:column;line-height:1.15;font-style:normal}
 .chips small{font-size:10px;color:#9ca3af}
 .chips b{font-size:13px;color:#fff}
+.chips b{white-space:nowrap}
+/* Banner stretto: colonne uguali, simbolo sopra, etichetta anche su due righe, valori alla stessa altezza. */
+@container (max-width:430px){.chips{grid-auto-columns:minmax(0,1fr)}.chips span{flex-direction:column;gap:3px}.chips em{flex:1}.chips small{flex:1;display:flex;align-items:center;justify-content:center}}
 .dot{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:800;background:#0f1216}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
 .t{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:6px 6px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
@@ -1066,27 +1070,35 @@ ha-card.dark{--ink:var(--primary-text-color,#e5e7eb);--sub:var(--secondary-text-
 h2{margin:0;font-size:15px;font-weight:600}
 h4{margin:0;font-size:13px;font-weight:600;color:var(--ink)}
 .box,.t{background:var(--fill);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
-.btop{display:flex;align-items:center;gap:12px;font-size:15px;font-weight:700}
-.btop small{display:block;font-size:12px;font-weight:400;color:var(--sub)}
+.btop{text-align:center;font-size:15px;font-weight:700}
+.btop div{display:flex;align-items:center;justify-content:center;gap:10px}
+.btop small{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--sub)}
 .led{flex:none;width:14px;height:14px;border-radius:50%;background:var(--sub);opacity:.6}
 .led.on{background:var(--ok);box-shadow:0 0 10px var(--ok);opacity:1}
-.al{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;font-weight:600}
+.al{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px;font-size:13px;font-weight:600}
 .al svg{flex:none;width:18px;height:18px;color:var(--warn)}
 .row{display:flex;flex-wrap:wrap;justify-content:space-around;gap:6px 12px;margin-top:8px;font-size:11px;color:var(--sub);text-align:center}
 .row b{display:block;font-size:14px;color:var(--ink);font-weight:600}
 .row.solo{margin-top:0}
-.grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.t{padding:8px 8px 10px;text-align:center;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;min-width:0}
-.grid.six .t:first-child{grid-row:span 2}
-@container (min-width:480px){.grid.six{grid-template-columns:repeat(3,1fr)}}
-.t .v{font-size:32px;font-weight:300;line-height:1.15;white-space:nowrap}
-.t .v small{font-size:14px;color:var(--sub);margin-left:3px}
+.row.eq{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
+.grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
+.t{grid-column:span 2;padding:8px 6px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
+.n1 .t{grid-column:1/-1}
+.n2 .t,.n4 .t,.n5 .t:nth-child(n+4){grid-column:span 3}
+.t h4{line-height:1.25}
+.t h4,.t .lab{text-wrap:balance}
+.t>.v,.t>.ring{margin:auto 0}
+@supports (grid-template-rows:subgrid){.t{display:grid;grid-row:span 3;grid-template-rows:subgrid;grid-template-columns:minmax(0,1fr);justify-items:center;row-gap:4px}}
+@container (max-width:350px){.t h4{font-size:12px}.t{padding:8px 4px}}
+.t .v{font-size:26px;font-weight:300;line-height:1.15;white-space:nowrap}
+.t .v small{font-size:13px;color:var(--sub);margin-left:2px}
 .t .lab{font-size:11px;color:var(--sub);line-height:1.3}
-.ring{position:relative;width:112px;height:112px;margin:4px 0}
+.ring{position:relative;width:72px;height:72px}
 .ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
 .ring circle{fill:none;stroke-width:9;stroke:var(--line)}
 .ring circle+circle{stroke:var(--c);stroke-linecap:round}
-.ring .v{position:absolute;inset:0;display:flex;align-items:center;justify-content:center}
+.ring .v{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:20px}
+.ring .v small{font-size:11px;margin-left:1px}
 .dh{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:8px;font-size:11px;color:var(--sub)}
 .dh b{font-size:14px;color:var(--ink);font-weight:600}
 .n24{text-align:right}
@@ -1219,23 +1231,24 @@ KronotermCompressorCard.prototype._render = function () {
   const bottom = small("Ore comp. risc.", hrH, "h") + small("Ore comp. acs", hrD, "h") + small("Avvii risc.", act, "");
 
   const tile = (name, body, lab) => `<div class="t"><h4>${name}</h4>${body}${lab ? `<div class="lab">${lab}</div>` : ""}</div>`;
-  const val = (x, cls) => (x ? `<div class="v ${cls || ""}">${x.n}<small>${x.u}</small></div>` : `<div class="v">N/A</div>`);
+  const val = (x) => (x ? `<div class="v">${x.n}<small>${x.u}</small></div>` : `<div class="v">N/A</div>`);
   /* Carico: quello misurato dalla pompa; se manca, la stima dalla frequenza dell'inverter, e lo dico nel titolo. */
   const estSt = f("estimated_load");
   const est = this._num(estSt);
   const estimated = load === null && est !== null;
   const shown = estimated ? est : load;
-  const ring = shown === null ? `<div class="v">N/A</div>` : loadRing(shown, nf(shown));
+  const ring = shown === null ? `<div class="v">N/A</div>` : loadRing(shown, String(Math.round(shown)));
   const cycSt = f("compressor_cycles_24h");
   const cyc = this._num(cycSt);
   const mean = durationParts(this._num(f("compressor_avg_cycle_minutes_24h"))).map(([n, u]) => `${n}\u00a0${u}`).join("\u00a0");
-  const tiles = [
-    tile(estimated ? "Carico stimato" : "Carico compressore", ring, estimated ? "dalla frequenza dell'inverter" : est !== null ? `stima dalla frequenza: ${nf(est)} %` : ""),
-    tile("Consumo istantaneo", val(pwT), "potenza elettrica ora"),
-    tile("Potenza resa", val(capT), "calore prodotto ora"),
-    tile("COP istantaneo", cop === null ? `<div class="v">N/A</div>` : `<div class="v">${nf(cop)}</div>`, "resa ÷ consumo"),
-  ];
+  /* Carico, consumo e cicli contano sempre: se il sensore c'è ma non ha un valore restano con N/A.
+     Potenza resa e COP ci sono solo con un numero: il cloud oggi non li pubblica, Modbus sì. */
+  const tiles = [];
+  if (loadSt || estSt) tiles.push(tile(estimated ? "Carico stimato" : "Carico compressore", ring, estimated ? "dalla frequenza dell'inverter" : est !== null ? `stima dalla frequenza: ${nf(est)} %` : ""));
+  if (pwSt || pwT) tiles.push(tile("Consumo istantaneo", val(pwT), "potenza elettrica ora"));
   if (cycSt) tiles.push(tile("Cicli in 24 ore", `<div class="v">${cyc === null ? "N/A" : nf(cyc)}</div>`, mean ? `durata media ${mean}` : ""));
+  if (capT) tiles.push(tile("Potenza resa", val(capT), "calore prodotto ora"));
+  if (cop !== null) tiles.push(tile("COP istantaneo", `<div class="v">${nf(cop)}</div>`, "resa ÷ consumo"));
   const zone = this._hass.config && this._hass.config.time_zone;
   const today = todayIso(zone);
   const hzSt = f("inverter_history");
@@ -1249,7 +1262,7 @@ KronotermCompressorCard.prototype._render = function () {
     .filter(([key]) => { const a = this._find("binary_sensor", key); return a && a.state === "on"; })
     .map(([, text]) => `<div class="al"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v5M12 17.2v.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>${text}</div>`).join("");
   const any = loadSt || capSt || copSt || pwSt || runSt || estSt || hzSt;
-  const html = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}${any ? `<div class="box"><div class="btop"><i class="led${st.on ? " on" : ""}" aria-hidden="true"></i><div>${esc(st.text)}${st.fn ? `<small>${esc(st.fn)}</small>` : ""}</div></div>${alerts}${top ? `<div class="row">${top}</div>` : ""}</div><div class="grid${cycSt ? " six" : ""}">${tiles.join("")}</div>${bottom ? `<div class="box"><div class="row solo">${bottom}</div></div>` : ""}${history}` : `<div class="warn">Non trovo i sensori del compressore Kronoterm.</div>`}`;
+  const html = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}${any ? `<div class="box"><div class="btop"><div><i class="led${st.on ? " on" : ""}" aria-hidden="true"></i>${esc(st.text)}</div>${st.fn ? `<small>${esc(st.fn)}</small>` : ""}</div>${alerts}${top ? `<div class="row eq">${top}</div>` : ""}</div>${tiles.length ? `<div class="grid n${tiles.length}">${tiles.join("")}</div>` : ""}${bottom ? `<div class="box"><div class="row solo">${bottom}</div></div>` : ""}${history}` : `<div class="warn">Non trovo i sensori del compressore Kronoterm.</div>`}`;
   if (this._card.classList) this._card.classList.toggle("dark", !!(this._hass.themes && this._hass.themes.darkMode));
   /* Home Assistant chiama hass a ogni cambio di stato della casa: ridisegno solo se qui è cambiato qualcosa. */
   if (html !== this._html) this._card.innerHTML = this._html = html;
@@ -1384,5 +1397,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-shor
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyPaths, frequencyRows, frequencySection, bandSection, loadRing, KronotermSystemCard, KronotermCompressorCard };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyPaths, frequencyRows, frequencySection, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermSystemCard, KronotermCompressorCard };
 }

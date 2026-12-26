@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-26 — v1.26.1
+
+### Changed
+- Compressor card: the tiles "Potenza resa" (heat output) and "COP istantaneo" appear only when they have a value, instead of showing N/A all the time. Today the cloud does not publish them, Modbus does; if the values come back, the tiles come back by themselves.
+- Compressor card: load, consumption and cycles are now in one row of three equal tiles, with a smaller load ring that shows a whole percentage. Heat output and COP, when present, go in a second row. With two or four tiles there are two per row.
+- Compressor card: the content of the top box (state, function, alerts, temperatures and frequency) is centered, with the values in equal columns.
+- Cards: the header of the system, control and schedule cards is centered. In a narrow card the icon goes above the text, and the three values of the system card are in equal columns.
+- Compressor card: load, consumption and cycles still show N/A while their sensor has no value, but no tile appears for a sensor that does not exist.
+
 ## 2026-12-26 — v1.26.0
 
 ### Added

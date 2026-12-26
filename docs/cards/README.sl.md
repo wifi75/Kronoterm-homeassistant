@@ -215,7 +215,8 @@ Kako močno dela kompresor in koliko porabi, na prvi pogled:
 - zelena pika in **Kompresor deluje** (ali *stoji*), s trenutno funkcijo
 - **Obremenitev kompresorja** v odstotkih, z obročem. Če je oblak ne objavi, obroč kaže **ocenjeno obremenitev** in naslov to pove (*Carico stimato*): trenutna frekvenca inverterja glede na najvišjo v zadnjih dneh (najmanj 100 Hz)
 - **Cikli** kompresorja v zadnjih 24 urah, s povprečnim trajanjem
-- **Trenutna poraba** (električna), **oddana moč** (proizvedena toplota) in **trenutni COP**
+- **Trenutna poraba** (električna)
+- **Oddana moč** (proizvedena toplota) in **trenutni COP**, v drugi vrstici, samo kadar ju črpalka objavi: oblak ju danes ne objavlja, lokalna povezava Modbus pa ju. Brez vrednosti sta ploščici skriti in se sami vrneta
 - vstopna in izstopna temperatura kompresorja, frekvenca inverterja (samo, kadar jo oblak objavi), obratovalne ure in zagoni pri ogrevanju (števec)
 - opozorilo, ko je vklopljen eden od obeh alarmov kompresorja
 - frekvenca inverterja in odtaljevanja zadnjih 6 dni ter ure po frekvenčnih pasovih (samo Cloud, glej spodaj)
@@ -254,11 +255,11 @@ Oblak ima eno točko na 5 minut: krajši postanek ali zagon morda ni viden. Poda
 
 ## Ko kartica kaže N/A
 
-**N/A** pomeni, da oblak te vrednosti trenutno ne objavlja: kartica ni pokvarjena in ničesar ni treba nastaviti. Ploščica ostane na svojem mestu in se sama izpolni, ko se vrednost vrne.
+**N/A** pomeni, da oblak te vrednosti trenutno ne objavlja: kartica ni pokvarjena in ničesar ni treba nastaviti. Ploščica ostane na svojem mestu in se sama izpolni, ko se vrednost vrne. Izjema sta oddana moč in COP na kartici kompresorja: brez vrednosti sta skrita.
 
 Od 23. 12. 2026 oblak Kronoterm nekaterim računom zavrača svojo glavno stran. V tem primeru:
 
-- **Kartica kompresorja:** oddana moč in COP kažeta *N/A*, ker ju nima nobena stran portala, namesto obremenitve pa je ocena iz frekvence inverterja. Stanje, poraba, temperature, frekvenca inverterja, ure in zagoni delujejo naprej.
+- **Kartica kompresorja:** oddana moč in COP se ne prikažeta, ker ju nima nobena stran portala (lokalna povezava Modbus ju zagotavlja), namesto obremenitve pa je ocena iz frekvence inverterja. Stanje, poraba, temperature, frekvenca inverterja, ure in zagoni delujejo naprej.
 - **Sistemska kartica:** trenutna funkcija, temperature, načini in stopnje delujejo naprej. Tlak izgine, če ga oblak ni objavil 6 ur. Obtočna črpalka tople vode je lahko prikazana kot ustavljena, ker njeno stanje ni znano.
 - **Kartice urnika, upravljanja in bližnjic:** delujejo naprej. Pri bližnjicah gumb funkcije, katere stanja oblak ne objavi, ostane aktiven in deluje, vendar ne prikazuje pravega stanja (je »neznano«).
 

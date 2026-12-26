@@ -201,11 +201,11 @@ After a restart the schedules are read from the portal in the background (about 
 
 ### Compressor card
 
-Load, instant consumption, heat output and COP, with compressor temperatures, operating hours and heating starts. With the Cloud API also the inverter frequency of the last 6 days, one chart per day with the defrosts marked on the same time scale, the cycles of the last 24 hours and the hours per frequency band of each day. It follows the light or dark theme.
+Load and instant consumption, heat output and COP when the pump publishes them, with compressor temperatures, operating hours and heating starts. With the Cloud API also the inverter frequency of the last 6 days, one chart per day with the defrosts marked on the same time scale, the cycles of the last 24 hours and the hours per frequency band of each day. It follows the light or dark theme.
 
 With the Cloud connection the consumption is an estimate (heat output / COP); while the cloud refuses its main page it is the inverter power taken from the portal trends.
 
-If the cloud does not publish a value, its tile stays in place and shows **N/A**: the value comes back by itself when the cloud publishes it again. Without the load, the card shows the load estimated from the inverter frequency (*Carico stimato*), and the running / stopped state comes from the *Compressor Running* sensor.
+Heat output and COP appear only when they have a value: today the cloud does not publish them, Modbus does. The other tiles stay in place and show **N/A** while their value is missing. In both cases the value comes back by itself. Without the load, the card shows the load estimated from the inverter frequency (*Carico stimato*), and the running / stopped state comes from the *Compressor Running* sensor.
 
 ![Compressor card](docs/images/compressor.png)
 

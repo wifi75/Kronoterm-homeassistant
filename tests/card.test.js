@@ -188,6 +188,9 @@ function render(Card, entities, config) {
 }
 const count = (html, text) => html.split(text).length - 1;
 
+/* Titoli dei riquadri, nell'ordine in cui compaiono. */
+const tilesOf = (html) => [...html.matchAll(/<div class="t"><h4>(.*?)<\/h4>/g)].map((m) => m[1]);
+
 /* Impianto reale con la pagina principale rifiutata dal cloud. */
 const COMPRESSOR_DENIED = {
   "sensor.hp_load": "unavailable",
@@ -205,15 +208,17 @@ const COMPRESSOR_DENIED = {
   "binary_sensor.compressor_running": "on",
 };
 
-test("scheda compressore con main negata: stato e frequenza noti, i campi mancanti restano N/A", () => {
+test("scheda compressore con main negata: stato e frequenza noti, potenza resa e COP non compaiono", () => {
   const html = render(L.KronotermCompressorCard, COMPRESSOR_DENIED);
   assert.match(html, /class="led on"/);
-  assert.match(html, /Compressore in funzione<small>riscaldamento/);
+  // Riquadro in alto centrato: pallino e titolo insieme, funzione sotto, valori in colonne uguali
+  assert.match(html, /<div class="btop"><div><i class="led on" aria-hidden="true"><\/i>Compressore in funzione<\/div><small>riscaldamento<\/small><\/div><div class="row eq"><div>Temp\. ingresso/);
   assert.doesNotMatch(html, /stato non disponibile/);
   assert.match(html, /Freq\. inverter<b>100 Hz/);
   assert.match(html, /2,39<small>kW/);
-  for (const name of ["Carico compressore", "Consumo istantaneo", "Potenza resa", "COP istantaneo"]) assert.ok(html.includes(name));
-  assert.equal(count(html, "N/A"), 3); // carico, potenza resa, COP
+  assert.deepEqual(tilesOf(html), ["Carico compressore", "Consumo istantaneo"]);
+  assert.match(html, /class="grid n2"/);
+  assert.equal(count(html, "N/A"), 1); // il carico: il sensore c'è, senza valore
 });
 
 test("scheda compressore: la frequenza senza valore non compare", () => {
@@ -457,7 +462,9 @@ test("scheda compressore con lo storico: stima al posto del carico, sbrinamenti 
   const html = render(L.KronotermCompressorCard, WITH_HISTORY);
   assert.match(html, /Carico stimato/);
   assert.match(html, /95<small>%/);
-  assert.equal(count(html, "N/A"), 2); // potenza resa e COP
+  assert.equal(count(html, "N/A"), 0);
+  assert.deepEqual(tilesOf(html), ["Carico stimato", "Consumo istantaneo", "Cicli in 24 ore"]);
+  assert.match(html, /class="grid n3"/);
   assert.match(html, /Freq\. inverter<b>95 Hz/);
   assert.match(html, /Cicli in 24 ore<\/h4><div class="v">4<\/div><div class="lab">durata media 2\u00a0h\u00a054\u00a0min/);
   assert.deepEqual(marksOf(html), [[50, 0]]);
@@ -476,14 +483,124 @@ test("scheda compressore: sensori senza valore N/A, sensori assenti nessun riqua
   const off = Object.fromEntries(Object.entries(WITH_HISTORY).map(([k, v]) => [k, /cycle|estimated|inverter/.test(k) ? "unavailable" : v]));
   const html = render(L.KronotermCompressorCard, off);
   assert.match(html, /Cicli in 24 ore<\/h4><div class="v">N\/A/);
-  assert.equal(count(html, "N/A"), 4);
+  assert.equal(count(html, "N/A"), 2); // carico e cicli
+  assert.deepEqual(tilesOf(html), ["Carico compressore", "Consumo istantaneo", "Cicli in 24 ore"]);
   assert.match(html, /<h4>Sbrinamenti/);
   assert.doesNotMatch(html, /Frequenza inverter|Ore per frequenza/);
   assert.doesNotMatch(render(L.KronotermCompressorCard, COMPRESSOR_DENIED), /Cicli|stima|Ore per frequenza/);
+});
+
+const CORE = ["Carico stimato", "Consumo istantaneo", "Cicli in 24 ore"];
+const WATT = { unit_of_measurement: "W" };
+
+test("scheda compressore: potenza resa e COP compaiono solo con un numero e tornano da soli", () => {
+  for (const state of ["unavailable", "unknown", ""]) {
+    const html = render(L.KronotermCompressorCard, { ...WITH_HISTORY, "sensor.current_heating_cooling_capacity": [state, WATT], "sensor.cop_value": state });
+    assert.deepEqual(tilesOf(html), CORE);
+    assert.doesNotMatch(html, /Potenza resa|COP istantaneo/);
+  }
+  const both = render(L.KronotermCompressorCard, { ...WITH_HISTORY, "sensor.current_heating_cooling_capacity": ["5600", WATT], "sensor.cop_value": "4.2" });
+  assert.deepEqual(tilesOf(both), [...CORE, "Potenza resa", "COP istantaneo"]);
+  assert.match(both, /class="grid n5"/);
+  assert.match(both, /5,60<small>kW/);
+  assert.match(both, /<div class="v">4,2<\/div>/);
+  // Zero è un numero: compressore fermo
+  const zero = render(L.KronotermCompressorCard, { ...WITH_HISTORY, "sensor.current_heating_cooling_capacity": ["0", WATT], "sensor.cop_value": "0" });
+  assert.deepEqual(tilesOf(zero), [...CORE, "Potenza resa", "COP istantaneo"]);
+});
+
+test("scheda compressore: uno solo dei due valori, il COP si calcola solo da resa e consumo reali", () => {
+  const cop = render(L.KronotermCompressorCard, { ...WITH_HISTORY, "sensor.cop_value": "4.2" });
+  assert.deepEqual(tilesOf(cop), [...CORE, "COP istantaneo"]);
+  assert.match(cop, /class="grid n4"/);
+  // 5600 W resi / 2394 W assorbiti
+  const cap = render(L.KronotermCompressorCard, { ...WITH_HISTORY, "sensor.current_heating_cooling_capacity": ["5600", WATT] });
+  assert.match(cap, /COP istantaneo<\/h4><div class="v">2,3</);
+  const noPower = render(L.KronotermCompressorCard, { ...WITH_HISTORY, "sensor.current_heating_cooling_capacity": ["5600", WATT], "sensor.current_heating_cooling_power": "unavailable" });
+  assert.deepEqual(tilesOf(noPower), [...CORE, "Potenza resa"]);
+  assert.match(noPower, /Consumo istantaneo<\/h4><div class="v">N\/A/);
+});
+
+test("scheda compressore: senza le entità nessun riquadro vuoto", () => {
+  const html = render(L.KronotermCompressorCard, { "binary_sensor.compressor_running": "on" });
+  assert.match(html, /Compressore in funzione/);
+  assert.doesNotMatch(html, /N\/A|class="grid|class="t"/);
+  assert.match(render(L.KronotermCompressorCard, {}), /Non trovo i sensori/);
+});
+
+test("scheda compressore: carico intero nell'anello", () => {
+  assert.match(render(L.KronotermCompressorCard, { ...WITH_HISTORY, "sensor.estimated_load": "92.5" }), /93<small>%/);
 });
 
 test("scheda compressore: gli avvisi compaiono solo quando sono accesi", () => {
   const html = render(L.KronotermCompressorCard, { ...WITH_HISTORY, "binary_sensor.compressor_high_load_alert": "on", "binary_sensor.compressor_short_cycles_alert": "off" });
   assert.match(html, /Carico alto da almeno 3 ore/);
   assert.doesNotMatch(html, /Troppi cicli/);
+});
+
+/* Testate centrate: sistema, comandi, orari. */
+const cssOf = (Card, config) => {
+  const root = { innerHTML: "", querySelector: () => ({ addEventListener() {} }) };
+  const card = Object.create(Card.prototype);
+  Object.defineProperty(card, "shadowRoot", { value: root });
+  card.setConfig(config);
+  return root.innerHTML;
+};
+
+test("scheda sistema: banner centrato, valori distribuiti in modo uniforme", () => {
+  const html = render(L.KronotermSystemCard, {
+    ...SYSTEM_DENIED,
+    "sensor.working_function": "dhw",
+    "sensor.supply_temperature": "41.2",
+    "sensor.return_temperature": "37.7",
+    "sensor.heating_system_pressure": ["1.1", { unit_of_measurement: "bar" }],
+  });
+  assert.match(html, /<div class="btop"><svg .*?<\/svg><span>Pompa in funzione produzione acqua calda sanitaria<\/span><\/div><div class="chips">/);
+  assert.equal(count(html.split('class="tiles"')[0], "<em><small>"), 3);
+  const css = cssOf(L.KronotermSystemCard, {});
+  assert.match(css, /\.btop\{[^}]*justify-content:center[^}]*text-align:center/);
+  assert.match(css, /\.chips\{[^}]*justify-content:space-evenly[^}]*text-align:center/);
+  assert.match(css, /@container \(max-width:430px\)\{\.chips\{grid-auto-columns:minmax\(0,1fr\)\}/);
+  assert.match(css, /\.chips span\{[^}]*justify-content:center/);
+});
+
+test("scheda comandi: titolo centrato per i due circuiti", () => {
+  for (const [circuit, key, title] of [["floor", "loop_1_temperature", "Riscaldamento a pavimento"], ["dhw", "dhw_temperature", "Acqua calda sanitaria"]]) {
+    const card = Object.create(L.KronotermControlCard.prototype);
+    const id = `climate.${key}`;
+    Object.assign(card, {
+      _pending: {}, _sent: {}, _hold: {}, _config: { circuit }, _card: { innerHTML: "" },
+      _hass: { states: { [id]: { entity_id: id, state: "heat", attributes: { temperature: 21, preset_mode: "AUTO" } } }, entities: { [id]: { platform: "kronoterm", translation_key: key } } },
+    });
+    card._render();
+    assert.ok(card._card.innerHTML.startsWith(`<h2>${title}</h2><div class="grid">`));
+    assert.match(cssOf(L.KronotermControlCard, { circuit }), /h2\{[^}]*text-align:center/);
+  }
+});
+
+test("scheda orari: icona e titolo insieme, valori sotto, tutto centrato", () => {
+  const cases = [
+    ["floor", "loop_1_temperature", "schedule_floor", "Orari riscaldamento a pavimento", "Ambiente"],
+    ["dhw", "dhw_temperature", "schedule_dhw", "Orari acqua calda sanitaria", "Acqua"],
+  ];
+  for (const [circuit, climate, schedule, title, what] of cases) {
+    const draw = (state) => {
+      const card = Object.create(L.KronotermScheduleCard.prototype);
+      const hass = { states: {}, entities: {} };
+      for (const [id, st, attributes] of [[`climate.${climate}`, "heat", { temperature: 21.1, current_temperature: 21.3 }], [`sensor.${schedule}`, state, { schedule: {} }]]) {
+        hass.states[id] = { entity_id: id, state: st, attributes };
+        hass.entities[id] = { platform: "kronoterm", translation_key: id.split(".")[1] };
+      }
+      Object.assign(card, { _hass: hass, _config: { circuit }, _card: { innerHTML: "" } });
+      card._renderMain();
+      return card._card.innerHTML;
+    };
+    const html = draw("normal");
+    assert.match(html, new RegExp(`^<div class="head"><div class="ttl"><svg .*?</svg><h2>${title}</h2></div><div class="sub"><span>${what} <b>21,3 °C</b></span><span>Impostata calcolata <b>21,1 °C</b></span></div></div><div class="legend">`));
+    assert.match(draw("unavailable"), /<\/h2><\/div><div class="sub">Non disponibile<\/div><\/div>/);
+    const css = cssOf(L.KronotermScheduleCard, { circuit });
+    assert.match(css, /\.head\{[^}]*align-items:center[^}]*text-align:center/);
+    assert.match(css, /\.ttl\{[^}]*justify-content:center/);
+    assert.match(css, /\.sub\{[^}]*justify-content:center/);
+  }
 });

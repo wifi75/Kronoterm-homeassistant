@@ -215,7 +215,8 @@ Quanto lavora il compressore e quanto consuma, in un colpo d'occhio:
 - pallina verde e scritta **Compressore in funzione** (o *fermo*), con la funzione in corso
 - **Carico del compressore** in percentuale, con un anello. Se il cloud non lo pubblica, l'anello mostra il **carico stimato** e il titolo lo dice: è la frequenza dell'inverter adesso, rispetto alla più alta degli ultimi giorni (almeno 100 Hz)
 - **Cicli** del compressore nelle ultime 24 ore, con la durata media
-- **Consumo istantaneo** (elettrico), **potenza resa** (calore prodotto) e **COP istantaneo**
+- **Consumo istantaneo** (elettrico)
+- **Potenza resa** (calore prodotto) e **COP istantaneo**, in una seconda riga, solo quando la pompa li pubblica: oggi il cloud non li pubblica, la connessione locale Modbus sì. Senza un valore i due riquadri sono nascosti, e tornano da soli
 - temperature di ingresso e uscita del compressore, frequenza dell'inverter (solo quando il cloud la pubblica), ore di funzionamento e avvii in riscaldamento (contatore)
 - un avviso quando è acceso uno dei due allarmi del compressore
 - frequenza dell'inverter e sbrinamenti degli ultimi 6 giorni, e ore per fascia di frequenza (solo Cloud, vedi sotto)
@@ -254,11 +255,11 @@ Il cloud ha un punto ogni 5 minuti: una fermata o un avvio più breve può non v
 
 ## Quando una scheda mostra N/A
 
-**N/A** vuol dire che in questo momento il cloud non pubblica quel valore: la scheda non è guasta e non c'è niente da configurare. Il riquadro resta al suo posto e si riempie da solo quando il valore torna.
+**N/A** vuol dire che in questo momento il cloud non pubblica quel valore: la scheda non è guasta e non c'è niente da configurare. Il riquadro resta al suo posto e si riempie da solo quando il valore torna. Fanno eccezione potenza resa e COP nella scheda compressore: senza un valore sono nascosti.
 
 Dal 23/12/2026 il cloud Kronoterm rifiuta la sua pagina principale ad alcuni account. In questo caso:
 
-- **Scheda compressore:** potenza resa e COP mostrano *N/A*, perché nessuna pagina del portale li contiene, e al posto del carico c'è la stima dalla frequenza dell'inverter. Stato, consumo, temperature, frequenza dell'inverter, ore e avvii continuano a funzionare.
+- **Scheda compressore:** potenza resa e COP non compaiono, perché nessuna pagina del portale li contiene (la connessione locale Modbus li fornisce), e al posto del carico c'è la stima dalla frequenza dell'inverter. Stato, consumo, temperature, frequenza dell'inverter, ore e avvii continuano a funzionare.
 - **Scheda sistema:** funzione in corso, temperature, modi e livelli continuano a funzionare. La pressione sparisce se il cloud non la pubblica da 6 ore. La pompa di circolazione dell'acqua calda può sembrare ferma, perché il suo stato non è noto.
 - **Schede orari, comandi e scorciatoie:** continuano a funzionare. Nelle scorciatoie, il pulsante di una funzione di cui il cloud non pubblica lo stato resta attivo e funziona, ma non mostra lo stato reale (è «sconosciuto»).
 

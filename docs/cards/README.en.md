@@ -215,7 +215,8 @@ How hard the compressor works and what it uses, at a glance:
 - a green dot and **Compressor running** (or *stopped*), with the current function
 - **Compressor load** in percent, with a ring. If the cloud does not publish it, the ring shows the **estimated load** and the title says so (*Carico stimato*): it is the inverter frequency now, compared with the highest one of the last days (at least 100 Hz)
 - **Cycles** of the compressor in the last 24 hours, with their average length
-- **Instant consumption** (electric), **heat output** and **instant COP**
+- **Instant consumption** (electric)
+- **Heat output** and **instant COP**, in a second row, only when the pump publishes them: today the cloud does not, a local Modbus connection does. Without a value the two tiles are hidden, and they come back by themselves
 - compressor inlet and outlet temperature, inverter frequency (only when the cloud publishes it), operating hours and heating starts (counter)
 - a warning when one of the two compressor alerts is on
 - inverter frequency and defrosts of the last 6 days, and hours per frequency band (Cloud only, see below)
@@ -254,11 +255,11 @@ The cloud has one point every 5 minutes: a shorter stop or start may not be seen
 
 ## When a card shows N/A
 
-**N/A** means that the cloud is not publishing that value right now: the card is not broken and there is nothing to configure. The tile stays in place and fills in by itself when the value comes back.
+**N/A** means that the cloud is not publishing that value right now: the card is not broken and there is nothing to configure. The tile stays in place and fills in by itself when the value comes back. Heat output and COP in the compressor card are the exception: without a value they are hidden.
 
 Since 23/12/2026 the Kronoterm cloud refuses its main page for some accounts. In that case:
 
-- **Compressor card:** heat output and COP show *N/A*, because no portal page contains them, and the load is replaced by the estimate from the inverter frequency. State, consumption, temperatures, inverter frequency, hours and starts keep working.
+- **Compressor card:** heat output and COP do not appear, because no portal page contains them (a local Modbus connection provides them), and the load is replaced by the estimate from the inverter frequency. State, consumption, temperatures, inverter frequency, hours and starts keep working.
 - **System card:** working function, temperatures, modes and levels keep working. Pressure disappears if the cloud has not published it for 6 hours. The hot water circulation pump may look stopped, because its state is not known.
 - **Schedule, control and shortcuts cards:** they keep working. In the shortcuts, the button of a function whose state the cloud does not publish stays active and works, but it does not show the real state (it is "unknown").
 
