@@ -77,7 +77,7 @@ title: Compressor
 
 ## 1. System card (like the portal *Controllo del sistema*)
 
-- **Banner:** what the pump is doing, with an animated icon: tap with a **falling drop** for hot water, floor with rising heat for heating. Plus flow temperature, return temperature (Cloud sensors `hp_outlet_temperature` / `hp_inlet_temperature`) and system pressure.
+- **Header:** what the pump is doing, with an animated icon: tap with a **falling drop** for hot water, floor with rising heat for heating. Below, in three columns: flow temperature (*Mandata*), return temperature (*Ritorno*; Cloud sensors `hp_outlet_temperature` / `hp_inlet_temperature`) and system pressure (*Pressione*). With `title`, the state moves below the title.
 - **Tiles** (tank, floor heating, hot water): mode, level in use, circulation pump (turns when running), measured and calculated temperature. Floor heating also shows the circuit flow temperature. The tank shows its measured temperature if it has a sensor; otherwise it shows the calculated one, marked `calc.`, and *N/A* only if both are missing.
 
 ![System card](../images/system.png)
@@ -162,8 +162,8 @@ type: custom:kronoterm-shortcuts-card
 
 Shows the weekly schedule of one circuit and lets you change it.
 
-- **Title row:** animated icon + temperatures. The icon moves only while that circuit is working (floor: rising heat; hot water: rising steam). Grey and still otherwise.
-- **Measured and calculated temperature:** e.g. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: the temperature measured now and the temperature the heat pump is aiming at right now (OFF in a pause).
+- **Header:** animated icon on the left, centered title, temperatures below. The icon moves only while that circuit is working (floor: rising heat; hot water: rising steam). Grey and still otherwise.
+- **Measured and calculated temperature:** in two columns, e.g. *Ambiente* 21,2 °C and *Impostata calcolata* 21,3 °C: the temperature measured now and the temperature the heat pump is aiming at right now (OFF in a pause).
 - **Legend:** Comfort, Normal and Eco with their **real temperature** (Normal = the set value; Comfort/Eco = Normal plus the offset). The level the schedule sets right now is highlighted and **blinks only while the pump is actually working on that circuit**; in standby it stays marked without blinking.
 - **Seven 24-hour bars**, one per day, with today highlighted and a marker at the current time.
 - **Modifica orari** button: opens the guided editing window.
@@ -212,12 +212,12 @@ Opened by **Modifica orari**. Steps: choose the days (quick buttons *Lun–Ven*,
 
 How hard the compressor works and what it uses, at a glance:
 
-- a green dot and **Compressor running** (or *stopped*), with the current function
+- header with **Compressor running** (or *stopped*) and the current function; the icon is green while the compressor runs. Below, in three columns: compressor inlet temperature (*Ingresso*), outlet temperature (*Uscita*) and inverter frequency (*Inverter*)
 - **Compressor load** in percent, with a ring. If the cloud does not publish it, the ring shows the **estimated load** and the title says so (*Carico stimato*): it is the inverter frequency now, compared with the highest one of the last days (at least 100 Hz)
 - **Cycles** of the compressor in the last 24 hours, with their average length
 - **Instant consumption** (electric)
 - **Heat output** and **instant COP**, in a second row, only when the pump publishes them: today the cloud does not, a local Modbus connection does. Without a value the two tiles are hidden, and they come back by themselves
-- compressor inlet and outlet temperature, inverter frequency (only when the cloud publishes it), operating hours and heating starts (counter)
+- operating hours and heating starts (counter)
 - a warning when one of the two compressor alerts is on
 - inverter frequency and defrosts of the last 6 days, and hours per frequency band (Cloud only, see below)
 
@@ -255,12 +255,12 @@ The cloud has one point every 5 minutes: a shorter stop or start may not be seen
 
 ## When a card shows N/A
 
-**N/A** means that the cloud is not publishing that value right now: the card is not broken and there is nothing to configure. The tile stays in place and fills in by itself when the value comes back. Heat output and COP in the compressor card are the exception: without a value they are hidden.
+**N/A** means that the cloud is not publishing that value right now: the card is not broken and there is nothing to configure. The tile stays in place and fills in by itself when the value comes back. Heat output and COP in the compressor card are the exception: without a value they are hidden. In the card headers a missing value is a dash (**–**).
 
 Since 23/12/2026 the Kronoterm cloud refuses its main page for some accounts. In that case:
 
 - **Compressor card:** heat output and COP do not appear, because no portal page contains them (a local Modbus connection provides them), and the load is replaced by the estimate from the inverter frequency. State, consumption, temperatures, inverter frequency, hours and starts keep working.
-- **System card:** working function, temperatures, modes and levels keep working. Pressure disappears if the cloud has not published it for 6 hours. The hot water circulation pump may look stopped, because its state is not known.
+- **System card:** working function, temperatures, modes and levels keep working. Pressure becomes **–** if the cloud has not published it for 6 hours. The hot water circulation pump may look stopped, because its state is not known.
 - **Schedule, control and shortcuts cards:** they keep working. In the shortcuts, the button of a function whose state the cloud does not publish stays active and works, but it does not show the real state (it is "unknown").
 
 Details, and the full list of missing values, in the [main README](../../README.md#cloud-access-denied-since-23122026).

@@ -77,7 +77,7 @@ title: Kompresor
 
 ## 1. Sistemska kartica (kot *Controllo del sistema* na portalu)
 
-- **Pas na vrhu:** kaj trenutno dela črpalka, z animirano ikono: pipa s **padajočo kapljico** za toplo vodo, tla z dvigajočo se toploto za ogrevanje. Poleg tega temperatura dvižnega in povratnega voda (senzorja Cloud `hp_outlet_temperature` / `hp_inlet_temperature`) ter tlak sistema.
+- **Glava:** kaj trenutno dela črpalka, z animirano ikono: pipa s **padajočo kapljico** za toplo vodo, tla z dvigajočo se toploto za ogrevanje. Spodaj v treh stolpcih: temperatura dvižnega voda (*Mandata*), temperatura povratnega voda (*Ritorno*; senzorja Cloud `hp_outlet_temperature` / `hp_inlet_temperature`) in tlak sistema (*Pressione*). S ključem `title` je stanje pod naslovom.
 - **Ploščice** (zalogovnik, talno ogrevanje, topla voda): način, stopnja v uporabi, obtočna črpalka (se vrti, ko deluje), izmerjena in izračunana temperatura. Talno ogrevanje kaže tudi temperaturo dvižnega voda kroga. Zalogovnik kaže izmerjeno temperaturo, če ima tipalo; sicer kaže izračunano z oznako `calc.`, *N/A* pa samo, če manjkata obe.
 
 ![Sistemska kartica](../images/system.png)
@@ -162,8 +162,8 @@ type: custom:kronoterm-shortcuts-card
 
 Prikaže tedenski urnik enega kroga in omogoča njegovo spreminjanje.
 
-- **Naslovna vrstica:** animirana ikona + temperature. Ikona se premika samo, ko ta krog deluje (tla: dvigajoča se toplota; topla voda: dvigajoča se para). Sicer je siva in mirna.
-- **Izmerjena in izračunana temperatura:** npr. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: trenutno izmerjena temperatura in temperatura, ki jo toplotna črpalka trenutno dosega (OFF med premorom).
+- **Glava:** animirana ikona na levi, naslov na sredini, temperature spodaj. Ikona se premika samo, ko ta krog deluje (tla: dvigajoča se toplota; topla voda: dvigajoča se para). Sicer je siva in mirna.
+- **Izmerjena in izračunana temperatura:** v dveh stolpcih, npr. *Ambiente* 21,2 °C in *Impostata calcolata* 21,3 °C: trenutno izmerjena temperatura in temperatura, ki jo toplotna črpalka trenutno dosega (OFF med premorom).
 - **Legenda:** Comfort, Normal in Eco z njihovo **dejansko temperaturo** (Normal = nastavljena vrednost; Comfort/Eco = Normal plus odmik). Stopnja, ki jo trenutno določa urnik, je označena in **utripa le, ko črpalka res dela za ta krog**; v pripravljenosti ostane označena brez utripanja.
 - **Sedem 24-urnih palic**, po ena na dan, današnji dan je poudarjen, trenutni čas je označen.
 - Gumb **Modifica orari**: odpre vodeno okno za urejanje.
@@ -212,12 +212,12 @@ Odpre se z gumbom **Modifica orari**. Koraki: izberite dneve (hitri gumbi *Lun�
 
 Kako močno dela kompresor in koliko porabi, na prvi pogled:
 
-- zelena pika in **Kompresor deluje** (ali *stoji*), s trenutno funkcijo
+- glava z napisom **Kompresor deluje** (ali *stoji*) in trenutno funkcijo; ikona je zelena, ko kompresor deluje. Spodaj v treh stolpcih: vstopna (*Ingresso*) in izstopna temperatura kompresorja (*Uscita*) ter frekvenca inverterja (*Inverter*)
 - **Obremenitev kompresorja** v odstotkih, z obročem. Če je oblak ne objavi, obroč kaže **ocenjeno obremenitev** in naslov to pove (*Carico stimato*): trenutna frekvenca inverterja glede na najvišjo v zadnjih dneh (najmanj 100 Hz)
 - **Cikli** kompresorja v zadnjih 24 urah, s povprečnim trajanjem
 - **Trenutna poraba** (električna)
 - **Oddana moč** (proizvedena toplota) in **trenutni COP**, v drugi vrstici, samo kadar ju črpalka objavi: oblak ju danes ne objavlja, lokalna povezava Modbus pa ju. Brez vrednosti sta ploščici skriti in se sami vrneta
-- vstopna in izstopna temperatura kompresorja, frekvenca inverterja (samo, kadar jo oblak objavi), obratovalne ure in zagoni pri ogrevanju (števec)
+- obratovalne ure in zagoni pri ogrevanju (števec)
 - opozorilo, ko je vklopljen eden od obeh alarmov kompresorja
 - frekvenca inverterja in odtaljevanja zadnjih 6 dni ter ure po frekvenčnih pasovih (samo Cloud, glej spodaj)
 
@@ -255,12 +255,12 @@ Oblak ima eno točko na 5 minut: krajši postanek ali zagon morda ni viden. Poda
 
 ## Ko kartica kaže N/A
 
-**N/A** pomeni, da oblak te vrednosti trenutno ne objavlja: kartica ni pokvarjena in ničesar ni treba nastaviti. Ploščica ostane na svojem mestu in se sama izpolni, ko se vrednost vrne. Izjema sta oddana moč in COP na kartici kompresorja: brez vrednosti sta skrita.
+**N/A** pomeni, da oblak te vrednosti trenutno ne objavlja: kartica ni pokvarjena in ničesar ni treba nastaviti. Ploščica ostane na svojem mestu in se sama izpolni, ko se vrednost vrne. Izjema sta oddana moč in COP na kartici kompresorja: brez vrednosti sta skrita. V glavi kartic je manjkajoča vrednost črtica (**–**).
 
 Od 23. 12. 2026 oblak Kronoterm nekaterim računom zavrača svojo glavno stran. V tem primeru:
 
 - **Kartica kompresorja:** oddana moč in COP se ne prikažeta, ker ju nima nobena stran portala (lokalna povezava Modbus ju zagotavlja), namesto obremenitve pa je ocena iz frekvence inverterja. Stanje, poraba, temperature, frekvenca inverterja, ure in zagoni delujejo naprej.
-- **Sistemska kartica:** trenutna funkcija, temperature, načini in stopnje delujejo naprej. Tlak izgine, če ga oblak ni objavil 6 ur. Obtočna črpalka tople vode je lahko prikazana kot ustavljena, ker njeno stanje ni znano.
+- **Sistemska kartica:** trenutna funkcija, temperature, načini in stopnje delujejo naprej. Tlak postane **–**, če ga oblak ni objavil 6 ur. Obtočna črpalka tople vode je lahko prikazana kot ustavljena, ker njeno stanje ni znano.
 - **Kartice urnika, upravljanja in bližnjic:** delujejo naprej. Pri bližnjicah gumb funkcije, katere stanja oblak ne objavi, ostane aktiven in deluje, vendar ne prikazuje pravega stanja (je »neznano«).
 
 Podrobnosti in celoten seznam manjkajočih vrednosti so v [glavnem README](../../README.md#cloud-access-denied-since-23122026) (v angleščini).

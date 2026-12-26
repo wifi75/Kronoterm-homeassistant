@@ -136,10 +136,13 @@ test("clampStep arrotonda al passo e rispetta minimo e massimo", () => {
 test("systemStatus descrive cosa sta facendo la pompa", () => {
   assert.equal(L.systemStatus("dhw").circuit, "dhw");
   assert.equal(L.systemStatus("dhw").active, true);
-  assert.match(L.systemStatus("dhw").text, /acqua calda sanitaria/);
+  assert.equal(L.systemStatus("dhw").text, "Pompa in funzione");
+  assert.equal(L.systemStatus("dhw").fn, "produzione acqua calda sanitaria");
   assert.equal(L.systemStatus("heating").circuit, "floor");
   assert.equal(L.systemStatus("standby").active, false);
   assert.match(L.systemStatus("sconosciuto").text, /attesa/);
+  // Senza lo stato non dico che la pompa è in attesa
+  for (const fn of ["", "unavailable", "unknown"]) assert.equal(L.systemStatus(fn).text, "Pompa: stato non disponibile");
 });
 
 test("fmtPower usa watt sotto 1 kW e kW sopra, accetta anche kW", () => {
@@ -168,7 +171,7 @@ test("compressorStatus: senza carico usa il sensore del compressore, poi la funz
   // Solo la funzione: dice cosa fa la pompa, non che il compressore gira
   for (const running of [undefined, "unavailable", "unknown"]) {
     const st = L.compressorStatus(null, "heating", running);
-    assert.deepEqual([st.known, st.on, st.text], [false, false, "Pompa in funzione riscaldamento"]);
+    assert.deepEqual([st.known, st.on, st.text, st.fn], [false, false, "Pompa in funzione", "riscaldamento"]);
   }
   assert.match(L.compressorStatus(null, "", "").text, /non disponibile/);
 });
@@ -191,6 +194,15 @@ const count = (html, text) => html.split(text).length - 1;
 /* Titoli dei riquadri, nell'ordine in cui compaiono. */
 const tilesOf = (html) => [...html.matchAll(/<div class="t"><h4>(.*?)<\/h4>/g)].map((m) => m[1]);
 
+/* Testata di una scheda: colore, icona, titolo, righe sotto il titolo e colonne [etichetta, valore con unità]. */
+function headOf(html) {
+  const m = html.match(/^<div class="kh ?(\w*)"><div class="kt"><span class="ki"><svg .*?<\/svg><\/span><div class="kn"><h2>(.*?)<\/h2>(.*?)<\/div><\/div>(?:<div class="kv k(\d)">(.*?<\/b><\/div>)<\/div>)?<\/div>/);
+  assert.ok(m, "la scheda comincia con la testata: icona, poi titolo, poi valori");
+  const stats = [...(m[5] || "").matchAll(/<div><small>(.*?)<\/small><b>(.*?)<\/b><\/div>/g)].map((x) => [x[1], x[2].replace(/<u>(.*)<\/u>/, " $1")]);
+  assert.equal(stats.length, Number(m[4] || 0));
+  return { acc: m[1], title: m[2], lines: [...m[3].matchAll(/<small>(.*?)<\/small>/g)].map((x) => x[1]), stats };
+}
+
 /* Impianto reale con la pagina principale rifiutata dal cloud. */
 const COMPRESSOR_DENIED = {
   "sensor.hp_load": "unavailable",
@@ -210,22 +222,24 @@ const COMPRESSOR_DENIED = {
 
 test("scheda compressore con main negata: stato e frequenza noti, potenza resa e COP non compaiono", () => {
   const html = render(L.KronotermCompressorCard, COMPRESSOR_DENIED);
-  assert.match(html, /class="led on"/);
-  // Riquadro in alto centrato: pallino e titolo insieme, funzione sotto, valori in colonne uguali
-  assert.match(html, /<div class="btop"><div><i class="led on" aria-hidden="true"><\/i>Compressore in funzione<\/div><small>riscaldamento<\/small><\/div><div class="row eq"><div>Temp\. ingresso/);
+  assert.deepEqual(headOf(html), {
+    acc: "on", title: "Compressore in funzione", lines: ["riscaldamento"],
+    stats: [["Ingresso", "-2,5 °C"], ["Uscita", "85,4 °C"], ["Inverter", "100 Hz"]],
+  });
   assert.doesNotMatch(html, /stato non disponibile/);
-  assert.match(html, /Freq\. inverter<b>100 Hz/);
   assert.match(html, /2,39<small>kW/);
   assert.deepEqual(tilesOf(html), ["Carico compressore", "Consumo istantaneo"]);
   assert.match(html, /class="grid n2"/);
   assert.equal(count(html, "N/A"), 1); // il carico: il sensore c'è, senza valore
 });
 
-test("scheda compressore: la frequenza senza valore non compare", () => {
+test("scheda compressore: un sensore senza valore lascia il trattino, uno assente toglie la colonna", () => {
   for (const state of ["unavailable", "unknown"]) {
     const html = render(L.KronotermCompressorCard, { ...COMPRESSOR_DENIED, "sensor.inverter_frequency": state });
-    assert.doesNotMatch(html, /inverter/);
+    assert.deepEqual(headOf(html).stats, [["Ingresso", "-2,5 °C"], ["Uscita", "85,4 °C"], ["Inverter", "–"]]);
   }
+  const { "sensor.inverter_frequency": _, ...without } = COMPRESSOR_DENIED;
+  assert.deepEqual(headOf(render(L.KronotermCompressorCard, without)).stats.map(([label]) => label), ["Ingresso", "Uscita"]);
 });
 
 test("scheda compressore con main valida: niente N/A e il carico decide lo stato", () => {
@@ -238,7 +252,7 @@ test("scheda compressore con main valida: niente N/A e il carico decide lo stato
     "binary_sensor.compressor_running": "off",
   });
   assert.equal(count(html, "N/A"), 0);
-  assert.match(html, /class="led on"/);
+  assert.equal(headOf(html).acc, "on");
   assert.match(html, /62<small>%/);
 });
 
@@ -280,7 +294,7 @@ test("un'entità non disponibile non nasconde quella che ha il valore", () => {
     "sensor.hp_outlet_temperature": "38.6",
     "sensor.loop_1_room_current_setpoint": "unavailable",
   });
-  assert.match(html, /38,6 °C/);
+  assert.deepEqual(headOf(html).stats, [["Mandata", "38,6 °C"]]);
   assert.match(html, /21,3<small>/);
 });
 
@@ -520,7 +534,7 @@ test("scheda compressore con lo storico: stima al posto del carico, sbrinamenti 
   assert.equal(count(html, "N/A"), 0);
   assert.deepEqual(tilesOf(html), ["Carico stimato", "Consumo istantaneo", "Cicli in 24 ore"]);
   assert.match(html, /class="grid n3"/);
-  assert.match(html, /Freq\. inverter<b>95 Hz/);
+  assert.deepEqual(headOf(html).stats.at(-1), ["Inverter", "95 Hz"]);
   assert.match(html, /Cicli in 24 ore<\/h4><div class="v">4<\/div><div class="lab">durata media 2\u00a0h\u00a054\u00a0min/);
   assert.deepEqual(marksOf(html), [[50, 0]]);
   assert.doesNotMatch(html, /<h4>Sbrinamenti/);
@@ -602,60 +616,105 @@ const cssOf = (Card, config) => {
   return root.innerHTML;
 };
 
-test("scheda sistema: banner centrato, valori distribuiti in modo uniforme", () => {
-  const html = render(L.KronotermSystemCard, {
-    ...SYSTEM_DENIED,
-    "sensor.working_function": "dhw",
-    "sensor.supply_temperature": "41.2",
-    "sensor.return_temperature": "37.7",
-    "sensor.heating_system_pressure": ["1.1", { unit_of_measurement: "bar" }],
+/* Regole comuni: icona nella prima colonna, titolo centrato fra due colonne uguali, valori in colonne uguali con un filetto in mezzo. */
+const checkHeadCss = (css) => {
+  assert.match(css, /\.kh\{[^}]*border-bottom:1px solid var\(--hair\)[^}]*text-align:center/);
+  assert.match(css, /\.kt\{[^}]*grid-template-columns:38px minmax\(0,1fr\) 38px/);
+  assert.match(css, /\.kv\{[^}]*grid-auto-columns:minmax\(0,1fr\)[^}]*border-top:1px solid var\(--hair\)/);
+  assert.match(css, /\.kv>div\+div\{border-left:1px solid var\(--hair\)\}/);
+  assert.match(css, /\.kv small\{[^}]*text-transform:uppercase/);
+  assert.doesNotMatch(css, /\.(head|ttl|btop|led|banner)\b/);
+};
+
+const SYSTEM_DHW = {
+  ...SYSTEM_DENIED,
+  "sensor.working_function": "dhw",
+  "sensor.supply_temperature": "41.2",
+  "sensor.return_temperature": "37.7",
+  "sensor.heating_system_pressure": ["1.1", { unit_of_measurement: "bar" }],
+};
+
+test("scheda sistema: testata con stato, funzione e tre valori con etichette corte", () => {
+  assert.deepEqual(headOf(render(L.KronotermSystemCard, SYSTEM_DHW)), {
+    acc: "dhw", title: "Pompa in funzione", lines: ["produzione acqua calda sanitaria"],
+    stats: [["Mandata", "41,2 °C"], ["Ritorno", "37,7 °C"], ["Pressione", "1,1 bar"]],
   });
-  assert.match(html, /<div class="btop"><svg .*?<\/svg><span>Pompa in funzione produzione acqua calda sanitaria<\/span><\/div><div class="chips">/);
-  assert.equal(count(html.split('class="tiles"')[0], "<em><small>"), 3);
-  const css = cssOf(L.KronotermSystemCard, {});
-  assert.match(css, /\.btop\{[^}]*justify-content:center[^}]*text-align:center/);
-  assert.match(css, /\.chips\{[^}]*justify-content:space-evenly[^}]*text-align:center/);
-  assert.match(css, /@container \(max-width:430px\)\{\.chips\{grid-auto-columns:minmax\(0,1fr\)\}/);
-  assert.match(css, /\.chips span\{[^}]*justify-content:center/);
+  checkHeadCss(cssOf(L.KronotermSystemCard, {}));
 });
 
-test("scheda comandi: titolo centrato per i due circuiti", () => {
+test("scheda sistema: valori mancanti, pompa in attesa e stato non disponibile", () => {
+  const html = render(L.KronotermSystemCard, { ...SYSTEM_DHW, "sensor.working_function": "standby", "sensor.heating_system_pressure": "unavailable" });
+  assert.deepEqual(headOf(html), { acc: "", title: "Pompa in attesa", lines: [], stats: [["Mandata", "41,2 °C"], ["Ritorno", "37,7 °C"], ["Pressione", "–"]] });
+  assert.equal(headOf(render(L.KronotermSystemCard, { ...SYSTEM_DHW, "sensor.working_function": "unavailable" })).title, "Pompa: stato non disponibile");
+  // Nessun sensore: niente striscia dei valori
+  assert.deepEqual(headOf(render(L.KronotermSystemCard, SYSTEM_DENIED)).stats, []);
+});
+
+test("titolo facoltativo: prende il posto dello stato, che passa sotto; il testo è protetto", () => {
+  const sys = headOf(render(L.KronotermSystemCard, SYSTEM_DHW, { title: "Pompa <b>" }));
+  assert.deepEqual([sys.title, sys.lines], ["Pompa &lt;b&gt;", ["Pompa in funzione", "produzione acqua calda sanitaria"]]);
+  const cmp = render(L.KronotermCompressorCard, COMPRESSOR_DENIED, { title: "Compressore" });
+  assert.deepEqual([headOf(cmp).title, headOf(cmp).lines], ["Compressore", ["Compressore in funzione", "riscaldamento"]]);
+  assert.equal(count(cmp, "<h2>"), 1);
+});
+
+test("scheda compressore: fermo e stato non disponibile senza il verde, avviso subito sotto la testata", () => {
+  const off = headOf(render(L.KronotermCompressorCard, { ...COMPRESSOR_DENIED, "binary_sensor.compressor_running": "off", "sensor.inverter_frequency": "0" }));
+  assert.deepEqual([off.acc, off.title, off.lines, off.stats[2]], ["", "Compressore fermo", [], ["Inverter", "0 Hz"]]);
+  const gone = Object.fromEntries(Object.keys(COMPRESSOR_DENIED).map((k) => [k, "unavailable"]));
+  const na = headOf(render(L.KronotermCompressorCard, gone));
+  assert.deepEqual([na.acc, na.title], ["", "Compressore: stato non disponibile"]);
+  assert.deepEqual(na.stats.map(([, v]) => v), ["–", "–", "–"]);
+  assert.match(render(L.KronotermCompressorCard, { ...COMPRESSOR_DENIED, "binary_sensor.compressor_high_load_alert": "on" }), /<\/b><\/div><\/div><\/div><div class="al"><svg /);
+  assert.equal(headOf(render(L.KronotermCompressorCard, {})).title, "Compressore");
+  checkHeadCss(cssOf(L.KronotermCompressorCard, {}));
+});
+
+test("scheda comandi: testata con icona e titolo, senza valori, per i due circuiti", () => {
   for (const [circuit, key, title] of [["floor", "loop_1_temperature", "Riscaldamento a pavimento"], ["dhw", "dhw_temperature", "Acqua calda sanitaria"]]) {
-    const card = Object.create(L.KronotermControlCard.prototype);
-    const id = `climate.${key}`;
-    Object.assign(card, {
-      _pending: {}, _sent: {}, _hold: {}, _config: { circuit }, _card: { innerHTML: "" },
-      _hass: { states: { [id]: { entity_id: id, state: "heat", attributes: { temperature: 21, preset_mode: "AUTO" } } }, entities: { [id]: { platform: "kronoterm", translation_key: key } } },
-    });
-    card._render();
-    assert.ok(card._card.innerHTML.startsWith(`<h2>${title}</h2><div class="grid">`));
-    assert.match(cssOf(L.KronotermControlCard, { circuit }), /h2\{[^}]*text-align:center/);
+    const draw = (states) => {
+      const card = Object.create(L.KronotermControlCard.prototype);
+      const id = `climate.${key}`;
+      Object.assign(card, {
+        _pending: {}, _sent: {}, _hold: {}, _config: { circuit }, _card: { innerHTML: "" },
+        _hass: { states: states ? { [id]: { entity_id: id, state: "heat", attributes: { temperature: 21, preset_mode: "AUTO" } } } : {}, entities: { [id]: { platform: "kronoterm", translation_key: key } } },
+      });
+      card._render();
+      return card._card.innerHTML;
+    };
+    const head = { acc: circuit, title, lines: [], stats: [] };
+    assert.deepEqual(headOf(draw(true)), head);
+    assert.match(draw(true), /<\/div><div class="grid">/);
+    assert.deepEqual(headOf(draw(false)), head);
+    checkHeadCss(cssOf(L.KronotermControlCard, { circuit }));
   }
 });
 
-test("scheda orari: icona e titolo insieme, valori sotto, tutto centrato", () => {
+test("scheda orari: testata con i due valori, trattino se ne manca uno", () => {
   const cases = [
     ["floor", "loop_1_temperature", "schedule_floor", "Orari riscaldamento a pavimento", "Ambiente"],
     ["dhw", "dhw_temperature", "schedule_dhw", "Orari acqua calda sanitaria", "Acqua"],
   ];
   for (const [circuit, climate, schedule, title, what] of cases) {
-    const draw = (state) => {
+    const draw = (state, temps) => {
       const card = Object.create(L.KronotermScheduleCard.prototype);
       const hass = { states: {}, entities: {} };
-      for (const [id, st, attributes] of [[`climate.${climate}`, "heat", { temperature: 21.1, current_temperature: 21.3 }], [`sensor.${schedule}`, state, { schedule: {} }]]) {
+      for (const [id, st, attributes] of [[`climate.${climate}`, "heat", temps], [`sensor.${schedule}`, state, { schedule: {} }]]) {
         hass.states[id] = { entity_id: id, state: st, attributes };
         hass.entities[id] = { platform: "kronoterm", translation_key: id.split(".")[1] };
       }
       Object.assign(card, { _hass: hass, _config: { circuit }, _card: { innerHTML: "" } });
       card._renderMain();
-      return card._card.innerHTML;
+      return headOf(card._card.innerHTML);
     };
-    const html = draw("normal");
-    assert.match(html, new RegExp(`^<div class="head"><div class="ttl"><svg .*?</svg><h2>${title}</h2></div><div class="sub"><span>${what} <b>21,3 °C</b></span><span>Impostata calcolata <b>21,1 °C</b></span></div></div><div class="legend">`));
-    assert.match(draw("unavailable"), /<\/h2><\/div><div class="sub">Non disponibile<\/div><\/div>/);
-    const css = cssOf(L.KronotermScheduleCard, { circuit });
-    assert.match(css, /\.head\{[^}]*align-items:center[^}]*text-align:center/);
-    assert.match(css, /\.ttl\{[^}]*justify-content:center/);
-    assert.match(css, /\.sub\{[^}]*justify-content:center/);
+    const temps = { temperature: 21.1, current_temperature: 21.3 };
+    assert.deepEqual(draw("normal", temps), { acc: circuit, title, lines: [], stats: [[what, "21,3 °C"], ["Impostata calcolata", "21,1 °C"]] });
+    assert.deepEqual(draw("off", temps).stats[1], ["Impostata calcolata", "OFF"]);
+    assert.deepEqual(draw("normal", { temperature: 21.1 }).stats, [[what, "–"], ["Impostata calcolata", "21,1 °C"]]);
+    assert.deepEqual(draw("normal", { current_temperature: 21.3 }).stats, [[what, "21,3 °C"], ["Impostata calcolata", "–"]]);
+    assert.deepEqual(draw("normal", {}).stats, []);
+    const na = draw("unavailable", temps);
+    assert.deepEqual([na.lines, na.stats], [["Non disponibile"], []]);
+    checkHeadCss(cssOf(L.KronotermScheduleCard, { circuit }));
   }
 });

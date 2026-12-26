@@ -1,5 +1,14 @@
 # Changelog
 
+## 2026-12-26 — v1.26.2
+
+### Changed
+- Cards: new header, the same on the system, control, schedule and compressor cards. The icon is in a small tinted square on the left, the title is centered on the whole card, and the values are large numbers in equal columns with a small label above. Thin lines and more space separate title, values and content.
+- System and compressor cards: state and current function are on two lines ("Pompa in funzione" / "produzione acqua calda sanitaria"). With the `title` option the title comes first and the state goes below it.
+- System card: shorter labels "Mandata", "Ritorno" and "Pressione". Without the state of the pump the card says "Pompa: stato non disponibile" instead of "Pompa in attesa".
+- Compressor card: shorter labels "Ingresso", "Uscita" and "Inverter". An icon that turns green while the compressor runs replaces the dot, and the alerts are in their own row below the header.
+- Card headers: a value that is missing shows "–" and keeps its column. The column is left out only if the sensor does not exist.
+
 ## 2026-12-26 — v1.26.1
 
 ### Changed

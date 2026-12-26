@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.26.1";
+const CARD_VERSION = "1.26.2";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -148,17 +148,11 @@ function circuitIcon(circuit, active, label) {
 
 const STYLE = `
 :host{display:block}
-ha-card{padding:16px;display:flex;flex-direction:column;gap:12px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
+ha-card{--kp:16px;padding:var(--kp);display:flex;flex-direction:column;gap:12px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
 *{box-sizing:border-box}
-h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
-/* Testata centrata: se icona e titolo non stanno su una riga, l'icona va sopra il titolo e tutto resta centrato. */
-.head{display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
 .pill{display:inline-flex;align-items:center;gap:6px;color:#fff;border-radius:999px;padding:4px 10px;font-size:13px;font-weight:700;line-height:1.2}
 .pill.big{padding:6px 12px;font-size:14px}
 .pill .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
-.cicon{flex:none}
-.ttl{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 10px;max-width:100%}
-.ttl h2{min-width:0;text-wrap:balance}
 @keyframes rise{0%{transform:translateY(5px);opacity:0}30%{opacity:1}100%{transform:translateY(-6px);opacity:0}}
 .rise.on{animation:rise 1.8s ease-in-out infinite}
 @media (prefers-reduced-motion:reduce){.rise.on{animation:none;opacity:1}}
@@ -171,8 +165,6 @@ h2{margin:0;font-size:18px;font-weight:700;color:var(--primary-text-color)}
 .legend>span{display:flex;align-items:center;justify-content:center;gap:5px;font-size:12px;font-weight:600;color:var(--primary-text-color);min-width:0}
 .lt{display:flex;flex-direction:column;line-height:1.15;min-width:0}
 .lt small{font-size:11px;font-weight:600;color:var(--secondary-text-color)}
-.sub{display:flex;flex-wrap:wrap;justify-content:center;gap:2px 16px;font-size:13px;color:var(--secondary-text-color)}
-.sub b{font-size:15px;color:var(--primary-text-color)}
 .legend i{flex:none;display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;border-radius:7px;color:#fff;font-style:normal}
 .legend i .n{display:inline-flex;width:14px;height:14px;border-radius:3px;background:#fff;color:#2563eb;font:800 10px/14px system-ui;justify-content:center}
 @keyframes blink{0%,100%{opacity:1;box-shadow:0 0 0 0 rgba(37,99,235,.0)}50%{opacity:.35;box-shadow:0 0 0 4px rgba(37,99,235,.25)}}
@@ -229,6 +221,39 @@ function pill(mode, text, big) {
   return `<span class="pill${big ? " big" : ""}" style="background:${MODES[mode].color}">${ICONS[mode]}${esc(text)}</span>`;
 }
 
+/* ---------- testata comune a tutte le schede ---------- */
+
+/* Icona a sinistra, titolo centrato sull'intera scheda (la terza colonna, vuota, è larga come l'icona), sotto i valori in colonne uguali.
+   --kp è il bordo interno della scheda: la testata lo annulla, così i filetti arrivano da un lato all'altro. */
+const HEAD_STYLE = `
+.kh{--fg:var(--ink,var(--primary-text-color,#1f2937));--mut:var(--sub,var(--secondary-text-color,#5b6470));--hair:color-mix(in srgb,var(--fg) 16%,transparent);--acc:var(--mut);margin:calc(16px - var(--kp,10px)) calc(var(--kp,10px)*-1) 6px;border-bottom:1px solid var(--hair);color:var(--fg);text-align:center}
+.kh.floor{--acc:#f97316}.kh.dhw{--acc:#3b82f6}.kh.on{--acc:var(--ok)}
+.kt{display:grid;grid-template-columns:38px minmax(0,1fr) 38px;gap:10px;align-items:center;padding:0 16px 16px}
+.ki{width:38px;height:38px;display:flex;align-items:center;justify-content:center;border-radius:11px;border:1px solid color-mix(in srgb,var(--acc) 32%,transparent);background:color-mix(in srgb,var(--acc) 11%,transparent);color:var(--acc)}
+.ki svg{width:26px;height:26px}
+.kn h2{margin:0;font-size:17px;font-weight:600;line-height:1.25;color:var(--fg);text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+.kn small{display:block;margin-top:3px;font-size:13px;line-height:1.3;color:var(--mut);text-wrap:balance}
+.kv{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:14px 0;border-top:1px solid var(--hair)}
+.kv>div{display:flex;flex-direction:column;gap:6px;min-width:0;padding:2px 6px}
+.kv>div+div{border-left:1px solid var(--hair)}
+.kv small{flex:1;display:flex;align-items:center;justify-content:center;font-size:11px;font-weight:600;line-height:1.25;letter-spacing:.06em;text-transform:uppercase;color:var(--mut)}
+.kv b{font-size:32px;font-weight:300;line-height:1;white-space:nowrap}
+.kv u{margin-left:3px;font-size:15px;font-weight:400;text-decoration:none;color:var(--mut)}
+.k3 b{font-size:27px}
+.k3 u{font-size:13px}
+`;
+
+/* o: icon, title, lines (righe sotto il titolo), acc (colore del riquadro: floor, dhw, on), stats = [etichetta, valore, unità].
+   Un valore null diventa "–": la colonna resta al suo posto. */
+function cardHead(o) {
+  const lines = (o.lines || []).filter(Boolean).map((x) => `<small>${esc(x)}</small>`).join("");
+  const stats = (o.stats || []).filter(Boolean).map(([label, v, unit]) => {
+    const text = v === null ? "–" : typeof v === "number" ? String(Number(v.toFixed(1))).replace(".", ",") : v;
+    return `<div><small>${esc(label)}</small><b>${esc(text)}${v !== null && unit ? `<u>${esc(unit)}</u>` : ""}</b></div>`;
+  });
+  return `<div class="kh${o.acc ? ` ${o.acc}` : ""}"><div class="kt"><span class="ki">${o.icon}</span><div class="kn"><h2>${esc(o.title)}</h2>${lines}</div></div>${stats.length ? `<div class="kv k${stats.length}">${stats.join("")}</div>` : ""}</div>`;
+}
+
 /* ---------- la scheda ---------- */
 
 const BaseElement = typeof HTMLElement !== "undefined" ? HTMLElement : class {};
@@ -259,7 +284,7 @@ class KronotermScheduleCard extends BaseElement {
   }
 
   _build() {
-    this.shadowRoot.innerHTML = `<style>${STYLE}</style><ha-card></ha-card><div class="dlgroot"></div>`;
+    this.shadowRoot.innerHTML = `<style>${STYLE}${HEAD_STYLE}</style><ha-card></ha-card><div class="dlgroot"></div>`;
     this._card = this.shadowRoot.querySelector("ha-card");
     this._dlgRoot = this.shadowRoot.querySelector(".dlgroot");
     this._card.addEventListener("click", (e) => {
@@ -373,8 +398,13 @@ class KronotermScheduleCard extends BaseElement {
     }
     const legend = `<div class="legend">${MODE_ORDER.map((m) => `<span class="${m === mode ? (working ? "cur work" : "cur") : ""}"${m === mode ? ' title="Livello attivo adesso"' : ""}><i style="background:${MODES[m].color}">${ICONS[m]}</i><span class="lt"><b>${MODES[m].label}</b>${m !== "off" && T.levels[m] !== null ? `<small>${fmtTemp(T.levels[m])}</small>` : ""}</span></span>`).join("")}</div>`;
     const what = this._config.circuit === "dhw" ? "Acqua" : "Ambiente";
-    const goal = unavailable || !mode ? null : mode === "off" ? "OFF" : T.target !== null ? fmtTemp(T.target) : T.levels[mode] !== null ? fmtTemp(T.levels[mode]) : null;
-    const sub = unavailable || !mode ? `<div class="sub">Non disponibile</div>` : T.actual !== null || goal ? `<div class="sub">${T.actual !== null ? `<span>${what} <b>${fmtTemp(T.actual)}</b></span>` : ""}${goal ? `<span>Impostata calcolata <b>${goal}</b></span>` : ""}</div>` : "";
+    const goal = unavailable || !mode ? null : mode === "off" ? "OFF" : T.target !== null ? T.target : T.levels[mode];
+    const known = !unavailable && !!mode;
+    const head = cardHead({
+      icon, title: this._title(), acc: this._config.circuit,
+      lines: known ? [] : ["Non disponibile"],
+      stats: known && (T.actual !== null || goal !== null) ? [[what, T.actual, "°C"], ["Impostata calcolata", goal, goal === "OFF" ? "" : "°C"]] : [],
+    });
     const todayIdx = (new Date().getDay() + 6) % 7;
     const now = new Date().getHours() * 60 + new Date().getMinutes();
     let rows = "";
@@ -390,7 +420,7 @@ class KronotermScheduleCard extends BaseElement {
       }).join("");
       rows = `<div class="axisrow"><div></div><div class="axis" aria-hidden="true">${axis}</div></div>${lines}`;
     }
-    this._card.innerHTML = `<div class="head"><div class="ttl">${icon}<h2>${esc(this._title())}</h2></div>${sub}</div>${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
+    this._card.innerHTML = `${head}${legend}<div class="week">${rows}</div><button class="main" ${unavailable ? "disabled" : ""}>${ICONS.edit}Modifica orari</button>`;
   }
 
   /* ---------- finestra di modifica ---------- */
@@ -504,8 +534,7 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-sche
 const CTRL_STYLE = `
 :host{display:block}
 *{box-sizing:border-box}
-ha-card{background:#111418;color:#fff;padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
-h2{margin:0;font-size:15px;font-weight:600;letter-spacing:.02em;color:#e5e7eb;text-align:center}
+ha-card{--ink:#fff;--sub:#a7afbb;background:#111418;color:#fff;padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
 .grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
 .tile{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 6px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;text-align:center}
 .tile.wide{grid-column:span 2}
@@ -568,7 +597,7 @@ class KronotermControlCard extends BaseElement {
   setConfig(config) {
     if (!config || !["floor", "dhw"].includes(config.circuit)) throw new Error("'circuit' deve essere floor oppure dhw.");
     this._config = config;
-    this.shadowRoot.innerHTML = `<style>${CTRL_STYLE}</style><ha-card></ha-card>`;
+    this.shadowRoot.innerHTML = `<style>${CTRL_STYLE}${HEAD_STYLE}</style><ha-card></ha-card>`;
     this._card = this.shadowRoot.querySelector("ha-card");
     this._card.addEventListener("click", (e) => {
       const b = e.target.closest("button[data-act]");
@@ -671,8 +700,10 @@ KronotermControlCard.prototype._bump = function (kind, dir) {
 KronotermControlCard.prototype._render = function () {
   const h = this._hass;
   const E = this._ents();
+  const dhw = this._config.circuit === "dhw";
+  const head = cardHead({ icon: dhw ? faucetIcon(26) : houseIcon(26), title: this._title(), acc: dhw ? "dhw" : "floor" });
   if (!E.climate) {
-    this._card.innerHTML = `<h2>${esc(this._title())}</h2><div class="warn">Non trovo i comandi Kronoterm di questo circuito.</div>`;
+    this._card.innerHTML = `${head}<div class="warn">Non trovo i comandi Kronoterm di questo circuito.</div>`;
     return;
   }
   const cm = circuitMode(E.climate.attributes.preset_mode);
@@ -693,7 +724,7 @@ KronotermControlCard.prototype._render = function () {
   const deg = (v) => `${nf(v)}<small>°C</small>`;
   const sign = (v) => `${v > 0 ? "+" : ""}${nf(v)}<small>°C</small>`;
   const mk = (cmode, label) => `<button data-act="mode:${cmode}" aria-pressed="${cm === cmode}">${label}</button>`;
-  this._card.innerHTML = `<h2>${esc(this._title())}</h2><div class="grid">
+  this._card.innerHTML = `${head}<div class="grid">
 <div class="tile"><span class="ico">${E.dhw ? faucetIcon(34) : houseIcon(34)}</span>${stepper("temp", temp, deg, "temperatura impostata")}<div class="cap">Temperatura impostata</div></div>
 <div class="tile"><div class="pair">
 <div><span style="color:#f97316">${ICONS.comfort.replace(/width="\d+"/, 'width="26"').replace(/height="\d+"/, 'height="26"')}</span>${stepper("comfort", cmf, sign, "scostamento Comfort")}<div class="cap">Scostamento COMFORT</div></div>
@@ -726,9 +757,10 @@ const SYS_TEXT = {
 };
 
 function systemStatus(fn) {
-  if (SYS_TEXT[fn]) return { active: true, circuit: SYS_TEXT[fn][0], text: `Pompa in funzione ${SYS_TEXT[fn][1]}` };
-  if (fn === "remote_deactivation") return { active: false, circuit: "floor", text: "Pompa disattivata a distanza" };
-  return { active: false, circuit: "floor", text: "Pompa in attesa" };
+  if (SYS_TEXT[fn]) return { active: true, circuit: SYS_TEXT[fn][0], text: "Pompa in funzione", fn: SYS_TEXT[fn][1] };
+  if (fn === "remote_deactivation") return { active: false, circuit: "floor", text: "Pompa disattivata a distanza", fn: "" };
+  if (!fn || fn === "unavailable" || fn === "unknown") return { active: false, circuit: "floor", text: "Pompa: stato non disponibile", fn: "" };
+  return { active: false, circuit: "floor", text: "Pompa in attesa", fn: "" };
 }
 
 /* Rubinetto con goccia che cade: si anima solo quando l'acqua sanitaria è in produzione. */
@@ -740,19 +772,7 @@ function tapIcon(active, label, size) {
 const SYS_STYLE = `
 :host{display:block}
 *{box-sizing:border-box}
-ha-card{background:#111418;color:#fff;padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
-h2{margin:0;font-size:15px;font-weight:600;color:#e5e7eb;text-align:center}
-.banner{container-type:inline-size;background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:8px 10px;display:flex;flex-direction:column;gap:6px}
-.btop{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:2px 10px;font-size:14px;font-weight:600;text-align:center;text-wrap:balance}
-.chips{display:grid;grid-auto-flow:column;justify-content:space-evenly;gap:8px;font-size:12px;color:#d1d5db;text-align:center}
-.chips span{display:flex;align-items:center;justify-content:center;gap:6px;min-width:0}
-.chips em{display:flex;flex-direction:column;line-height:1.15;font-style:normal}
-.chips small{font-size:10px;color:#9ca3af}
-.chips b{font-size:13px;color:#fff}
-.chips b{white-space:nowrap}
-/* Banner stretto: colonne uguali, simbolo sopra, etichetta anche su due righe, valori alla stessa altezza. */
-@container (max-width:430px){.chips{grid-auto-columns:minmax(0,1fr)}.chips span{flex-direction:column;gap:3px}.chips em{flex:1}.chips small{flex:1;display:flex;align-items:center;justify-content:center}}
-.dot{flex:none;width:22px;height:22px;border-radius:50%;border:2px solid;display:inline-flex;align-items:center;justify-content:center;font-style:normal;font-size:12px;font-weight:800;background:#0f1216}
+ha-card{--ink:#fff;--sub:#a7afbb;background:#111418;color:#fff;padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
 .tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(118px,1fr));gap:8px}
 .t{background:#1b1f25;border:1px solid #2b3139;border-radius:12px;padding:6px 6px 8px;display:flex;flex-direction:column;align-items:center;gap:4px;text-align:center}
 .t .nm{font-size:12px;color:#d1d5db;font-weight:600}
@@ -796,7 +816,7 @@ class KronotermSystemCard extends BaseElement {
 
   setConfig(config) {
     this._config = config || {};
-    this.shadowRoot.innerHTML = `<style>${SYS_STYLE}${STYLE_SHARED_ANIM}</style><ha-card></ha-card>`;
+    this.shadowRoot.innerHTML = `<style>${SYS_STYLE}${STYLE_SHARED_ANIM}${HEAD_STYLE}</style><ha-card></ha-card>`;
     this._card = this.shadowRoot.querySelector("ha-card");
     if (this._hass) this._render();
   }
@@ -815,11 +835,20 @@ KronotermSystemCard.prototype._render = function () {
   const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
   const val = (st) => this._num(st);
   const fnSt = this._statusEntity();
-  const sys = systemStatus(fnSt ? fnSt.state : "standby");
-  const bannerIcon = sys.circuit === "dhw" ? tapIcon(sys.active, sys.text, 36) : circuitIcon("floor", sys.active, sys.text);
-  const dot = (color, glyph) => `<i class="dot" style="border-color:${color};color:${color}" aria-hidden="true">${glyph}</i>`;
-  const chip = (icon, label, st, unit) => { const v = val(st); return v === null ? "" : `<span>${icon}<em><small>${label}</small><b>${nf(v)} ${(st.attributes && st.attributes.unit_of_measurement) || unit}</b></em></span>`; };
-  const chips = chip(dot("#ef4444", "↑"), "Linea di mand.", f("sensor", ["supply_temperature", "hp_outlet_temperature"]), "°C") + chip(dot("#38bdf8", "↓"), "Linea di rito.", f("sensor", ["return_temperature", "hp_inlet_temperature"]), "°C") + chip(dot("#9ca3af", "◔"), "Pressione del sistema", f("sensor", "heating_system_pressure"), "bar");
+  const sys = systemStatus(fnSt ? fnSt.state : "");
+  const label = `${sys.text} ${sys.fn}`.trim();
+  /* Colonna solo se il sensore esiste; se esiste ma non ha un valore, "–". */
+  const stat = (name, st, unit) => st && [name, val(st), (st.attributes && st.attributes.unit_of_measurement) || unit];
+  const title = this._config.title;
+  const head = cardHead({
+    icon: sys.circuit === "dhw" ? tapIcon(sys.active, label, 26) : circuitIcon("floor", sys.active, label),
+    title: title || sys.text, lines: [title && sys.text, sys.fn], acc: sys.active ? sys.circuit : "",
+    stats: [
+      stat("Mandata", f("sensor", ["supply_temperature", "hp_outlet_temperature"]), "°C"),
+      stat("Ritorno", f("sensor", ["return_temperature", "hp_inlet_temperature"]), "°C"),
+      stat("Pressione", f("sensor", "heating_system_pressure"), "bar"),
+    ],
+  });
 
   const tile = (name, icon, o) => {
     const cm = o.climate && o.climate.attributes ? circuitMode(o.climate.attributes.preset_mode) : null;
@@ -873,7 +902,7 @@ KronotermSystemCard.prototype._render = function () {
       actual: this._num({ state: dhwCl.attributes.current_temperature }), pump: isOn(f("binary_sensor", "circulation_dhw")),
     }));
   }
-  this._card.innerHTML = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}<div class="banner"><div class="btop">${bannerIcon}<span>${esc(sys.text)}</span></div>${chips ? `<div class="chips">${chips}</div>` : ""}</div>${tiles.length ? `<div class="tiles">${tiles.join("")}</div>` : `<div class="warn">Non trovo i circuiti Kronoterm.</div>`}`;
+  this._card.innerHTML = `${head}${tiles.length ? `<div class="tiles">${tiles.join("")}</div>` : `<div class="warn">Non trovo i circuiti Kronoterm.</div>`}`;
 };
 
 if (typeof customElements !== "undefined" && !customElements.get("kronoterm-system-card")) {
@@ -903,7 +932,9 @@ function compressorStatus(load, fn, running) {
   if (load === null || load === undefined || !Number.isFinite(load)) {
     if (running === "on" || running === "off") return compressorStatus(running === "on" ? 1 : 0, fn);
     const pump = SYS_TEXT[fn] || fn === "standby" || fn === "remote_deactivation";
-    return { known: false, on: false, text: pump ? systemStatus(fn).text : "Compressore: stato non disponibile", fn: "" };
+    if (!pump) return { known: false, on: false, text: "Compressore: stato non disponibile", fn: "" };
+    const sys = systemStatus(fn);
+    return { known: false, on: false, text: sys.text, fn: sys.fn };
   }
   if (load > 0) return { known: true, on: true, text: "Compressore in funzione", fn: SYS_TEXT[fn] ? SYS_TEXT[fn][1] : "" };
   return { known: true, on: false, text: "Compressore fermo", fn: "" };
@@ -1112,20 +1143,12 @@ const CMP_STYLE = `
 *{box-sizing:border-box}
 ha-card{--ink:var(--primary-text-color,#1f2937);--sub:var(--secondary-text-color,#5b6470);--line:color-mix(in srgb,var(--ink) 14%,transparent);--grid:color-mix(in srgb,var(--ink) 9%,transparent);--fill:color-mix(in srgb,var(--ink) 4%,transparent);--low:#fb923c;--medium:#d9480f;--high:#7c2d12;--curve:#7c2d12;--ice:#0369a1;--ok:#15803d;--warn:#b45309;color:var(--ink);padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif);font-variant-numeric:tabular-nums}
 ha-card.dark{--ink:var(--primary-text-color,#e5e7eb);--sub:var(--secondary-text-color,#9ca3af);--low:#9a4212;--medium:#f97316;--high:#fdba74;--curve:#fed7aa;--ice:#38bdf8;--ok:#22c55e;--warn:#fbbf24;background:var(--ha-card-background,#111418)}
-h2{margin:0;font-size:15px;font-weight:600}
 h4{margin:0;font-size:13px;font-weight:600;color:var(--ink)}
 .box,.t{background:var(--fill);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
-.btop{text-align:center;font-size:15px;font-weight:700}
-.btop div{display:flex;align-items:center;justify-content:center;gap:10px}
-.btop small{display:block;margin-top:2px;font-size:12px;font-weight:400;color:var(--sub)}
-.led{flex:none;width:14px;height:14px;border-radius:50%;background:var(--sub);opacity:.6}
-.led.on{background:var(--ok);box-shadow:0 0 10px var(--ok);opacity:1}
-.al{display:flex;align-items:center;justify-content:center;gap:8px;margin-top:8px;font-size:13px;font-weight:600}
+.al{display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--warn) 13%,transparent);font-size:13px;font-weight:600}
 .al svg{flex:none;width:18px;height:18px;color:var(--warn)}
-.row{display:flex;flex-wrap:wrap;justify-content:space-around;gap:6px 12px;margin-top:8px;font-size:11px;color:var(--sub);text-align:center}
+.row{display:flex;flex-wrap:wrap;justify-content:space-around;gap:6px 12px;font-size:11px;color:var(--sub);text-align:center}
 .row b{display:block;font-size:14px;color:var(--ink);font-weight:600}
-.row.solo{margin-top:0}
-.row.eq{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:6px}
 .grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:8px}
 .t{grid-column:span 2;padding:8px 6px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:4px;min-width:0}
 .n1 .t{grid-column:1/-1}
@@ -1188,8 +1211,6 @@ h4{margin:0;font-size:13px;font-weight:600;color:var(--ink)}
 .hb.nd{background:none;border:1px dashed var(--line)}
 .hb i{display:block;height:100%}
 .warn{font-size:13px;color:var(--sub)}
-@media (prefers-reduced-motion:no-preference){.led.on{animation:ledp 2s ease-in-out infinite}}
-@keyframes ledp{50%{box-shadow:0 0 3px var(--ok)}}
 `;
 
 class KronotermCompressorCard extends BaseElement {
@@ -1202,7 +1223,7 @@ class KronotermCompressorCard extends BaseElement {
 
   setConfig(config) {
     this._config = config || {};
-    this.shadowRoot.innerHTML = `<style>${CMP_STYLE}</style><ha-card></ha-card>`;
+    this.shadowRoot.innerHTML = `<style>${CMP_STYLE}${HEAD_STYLE}</style><ha-card></ha-card>`;
     this._card = this.shadowRoot.querySelector("ha-card");
     this._html = null;
     for (const type of ["pointermove", "pointerdown", "pointerleave"]) this._card.addEventListener(type, (e) => this._readout(e));
@@ -1242,6 +1263,9 @@ KronotermCompressorCard.prototype._readout = function (e) {
   out.textContent = `${row.label}, ${fmt(slot * HZ_STEP)}: ${v === null || v === undefined ? "nessun dato" : `${hzText(v)} Hz`}`;
 };
 
+/* Compressore: prende il colore del riquadro, verde quando è in funzione. */
+const COMPRESSOR = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8.5C6 5 8.5 3.5 12 3.5S18 5 18 8.5V17a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 17zM6 9h12M8.5 19.5v2M15.5 19.5v2M18 12.5h3M3 15.5h3M12.800 11l-2.300 3.200h3l-2.300 3"/></svg>';
+
 KronotermCompressorCard.prototype._render = function () {
   const f = (k) => this._findAny("sensor", k);
   const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
@@ -1273,9 +1297,8 @@ KronotermCompressorCard.prototype._render = function () {
   const capT = fmtPower(cap, unitOf(capSt, "W"));
 
   const small = (label, v, unit) => (v === null ? "" : `<div>${label}<b>${nf(v)}${unit ? " " + unit : ""}</b></div>`);
-  const tIn = this._num(f("temperature_compressor_inlet"));
-  const tOut = this._num(f("temperature_compressor_outlet"));
-  const top = small("Temp. ingresso", tIn, "°C") + small("Temp. uscita", tOut, "°C") + small("Freq. inverter", this._num(f(["inverter_frequency", "inverter_history"])), "Hz");
+  /* Colonna solo se il sensore esiste; se esiste ma non ha un valore, "–". */
+  const stat = (name, sensor, unit) => sensor && [name, this._num(sensor), unit];
   const hrH = this._num(f("operating_hours_compressor_heating"));
   const hrD = this._num(f("operating_hours_compressor_dhw"));
   const act = this._num(f("compressor_activations_heating"));
@@ -1319,8 +1342,17 @@ KronotermCompressorCard.prototype._render = function () {
   const alerts = [["compressor_high_load_alert", "Carico alto da almeno 3 ore"], ["compressor_short_cycles_alert", "Troppi cicli brevi nelle ultime 24 ore"]]
     .filter(([key]) => { const a = this._find("binary_sensor", key); return a && a.state === "on"; })
     .map(([, text]) => `<div class="al"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v5M12 17.2v.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>${text}</div>`).join("");
+  const title = this._config.title;
   const any = loadSt || capSt || copSt || pwSt || runSt || estSt || hzSt;
-  const html = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}${any ? `<div class="box"><div class="btop"><div><i class="led${st.on ? " on" : ""}" aria-hidden="true"></i>${esc(st.text)}</div>${st.fn ? `<small>${esc(st.fn)}</small>` : ""}</div>${alerts}${top ? `<div class="row eq">${top}</div>` : ""}</div>${tiles.length ? `<div class="grid n${tiles.length}">${tiles.join("")}</div>` : ""}${bottom ? `<div class="box"><div class="row solo">${bottom}</div></div>` : ""}${history}` : `<div class="warn">Non trovo i sensori del compressore Kronoterm.</div>`}`;
+  const head = cardHead(any ? {
+    icon: COMPRESSOR, title: title || st.text, lines: [title && st.text, st.fn], acc: st.on ? "on" : "",
+    stats: [
+      stat("Ingresso", f("temperature_compressor_inlet"), "°C"),
+      stat("Uscita", f("temperature_compressor_outlet"), "°C"),
+      stat("Inverter", f(["inverter_frequency", "inverter_history"]), "Hz"),
+    ],
+  } : { icon: COMPRESSOR, title: title || "Compressore" });
+  const html = `${head}${any ? `${alerts}${tiles.length ? `<div class="grid n${tiles.length}">${tiles.join("")}</div>` : ""}${bottom ? `<div class="box"><div class="row">${bottom}</div></div>` : ""}${history}` : `<div class="warn">Non trovo i sensori del compressore Kronoterm.</div>`}`;
   if (this._card.classList) this._card.classList.toggle("dark", !!(this._hass.themes && this._hass.themes.darkMode));
   /* Home Assistant chiama hass a ogni cambio di stato della casa: ridisegno solo se qui è cambiato qualcosa. */
   if (html !== this._html) this._card.innerHTML = this._html = html;
@@ -1455,5 +1487,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-shor
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermSystemCard, KronotermCompressorCard };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermSystemCard, KronotermCompressorCard };
 }

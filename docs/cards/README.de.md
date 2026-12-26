@@ -77,7 +77,7 @@ title: Kompressor
 
 ## 1. Systemkarte (wie *Controllo del sistema* im Portal)
 
-- **Banner:** was die Pumpe gerade tut, mit animiertem Symbol: Wasserhahn mit **fallendem Tropfen** für Warmwasser, Fußboden mit aufsteigender Wärme für Heizen. Dazu Vorlauf- und Rücklauftemperatur (Cloud-Sensoren `hp_outlet_temperature` / `hp_inlet_temperature`) und Systemdruck.
+- **Kopfbereich:** was die Pumpe gerade tut, mit animiertem Symbol: Wasserhahn mit **fallendem Tropfen** für Warmwasser, Fußboden mit aufsteigender Wärme für Heizen. Darunter in drei Spalten: Vorlauftemperatur (*Mandata*), Rücklauftemperatur (*Ritorno*; Cloud-Sensoren `hp_outlet_temperature` / `hp_inlet_temperature`) und Systemdruck (*Pressione*). Mit `title` steht der Status unter dem Titel.
 - **Kacheln** (Speicher, Fußbodenheizung, Warmwasser): Modus, aktive Stufe, Umwälzpumpe (dreht sich im Betrieb), gemessene und berechnete Temperatur. Die Fußbodenheizung zeigt auch die Vorlauftemperatur des Kreises. Der Speicher zeigt die gemessene Temperatur, wenn er einen Fühler hat; sonst die berechnete mit dem Zusatz `calc.` und *N/A* nur, wenn beide fehlen.
 
 ![Systemkarte](../images/system.png)
@@ -162,8 +162,8 @@ type: custom:kronoterm-shortcuts-card
 
 Zeigt den Wochenplan eines Kreises und erlaubt, ihn zu ändern.
 
-- **Titelzeile:** animiertes Symbol + Temperaturen. Das Symbol bewegt sich nur, solange dieser Kreis arbeitet (Fußboden: aufsteigende Wärme; Warmwasser: aufsteigender Dampf). Sonst grau und still.
-- **Gemessene und berechnete Temperatur:** z. B. *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: die jetzt gemessene Temperatur und die Temperatur, die die Wärmepumpe gerade anstrebt (OFF in einer Pause).
+- **Kopfbereich:** animiertes Symbol links, Titel in der Mitte, Temperaturen darunter. Das Symbol bewegt sich nur, solange dieser Kreis arbeitet (Fußboden: aufsteigende Wärme; Warmwasser: aufsteigender Dampf). Sonst grau und still.
+- **Gemessene und berechnete Temperatur:** in zwei Spalten, z. B. *Ambiente* 21,2 °C und *Impostata calcolata* 21,3 °C: die jetzt gemessene Temperatur und die Temperatur, die die Wärmepumpe gerade anstrebt (OFF in einer Pause).
 - **Legende:** Comfort, Normal und Eco mit ihrer **echten Temperatur** (Normal = eingestellter Wert; Comfort/Eco = Normal plus Offset). Die laut Zeitplan aktuelle Stufe ist hervorgehoben und **blinkt nur, wenn die Pumpe gerade für diesen Kreis arbeitet**; im Standby bleibt sie ohne Blinken markiert.
 - **Sieben 24-Stunden-Balken**, einer pro Tag, heute hervorgehoben, mit Markierung der aktuellen Uhrzeit.
 - Schaltfläche **Modifica orari**: öffnet das geführte Bearbeitungsfenster.
@@ -212,12 +212,12 @@ title: Orari acqua calda sanitaria
 
 Wie stark der Kompressor arbeitet und was er verbraucht, auf einen Blick:
 
-- grüner Punkt und **Kompressor läuft** (oder *steht*), mit der aktuellen Funktion
+- Kopfbereich mit **Kompressor läuft** (oder *steht*) und der aktuellen Funktion; das Symbol ist grün, solange der Kompressor läuft. Darunter in drei Spalten: Eintrittstemperatur (*Ingresso*) und Austrittstemperatur (*Uscita*) des Kompressors sowie Inverterfrequenz (*Inverter*)
 - **Kompressorlast** in Prozent, mit einem Ring. Liefert die Cloud sie nicht, zeigt der Ring die **geschätzte Last**, und der Titel sagt es (*Carico stimato*): die aktuelle Inverterfrequenz im Verhältnis zur höchsten der letzten Tage (mindestens 100 Hz)
 - **Zyklen** des Kompressors in den letzten 24 Stunden, mit ihrer mittleren Dauer
 - **Momentaner Verbrauch** (elektrisch)
 - **Heizleistung** (erzeugte Wärme) und **momentaner COP**, in einer zweiten Zeile, nur wenn die Pumpe sie liefert: Die Cloud liefert sie derzeit nicht, eine lokale Modbus-Verbindung schon. Ohne Wert sind die beiden Kacheln ausgeblendet und kommen von selbst zurück
-- Ein- und Austrittstemperatur des Kompressors, Inverterfrequenz (nur wenn die Cloud sie liefert), Betriebsstunden und Starts im Heizbetrieb (Zähler)
+- Betriebsstunden und Starts im Heizbetrieb (Zähler)
 - ein Hinweis, wenn eine der beiden Kompressorwarnungen aktiv ist
 - Inverterfrequenz und Abtauungen der letzten 6 Tage sowie Stunden je Frequenzbereich (nur Cloud, siehe unten)
 
@@ -255,12 +255,12 @@ Die Cloud hat alle 5 Minuten einen Punkt: Ein kürzerer Stopp oder Start ist eve
 
 ## Wenn eine Karte N/A zeigt
 
-**N/A** bedeutet, dass die Cloud diesen Wert gerade nicht liefert: Die Karte ist nicht defekt und es gibt nichts einzustellen. Die Kachel bleibt an ihrem Platz und füllt sich von selbst, sobald der Wert zurückkommt. Ausnahme sind Heizleistung und COP in der Kompressorkarte: Ohne Wert sind sie ausgeblendet.
+**N/A** bedeutet, dass die Cloud diesen Wert gerade nicht liefert: Die Karte ist nicht defekt und es gibt nichts einzustellen. Die Kachel bleibt an ihrem Platz und füllt sich von selbst, sobald der Wert zurückkommt. Ausnahme sind Heizleistung und COP in der Kompressorkarte: Ohne Wert sind sie ausgeblendet. Im Kopfbereich der Karten steht für einen fehlenden Wert ein Strich (**–**).
 
 Seit dem 23.12.2026 verweigert die Kronoterm-Cloud einigen Konten ihre Hauptseite. In diesem Fall:
 
 - **Kompressorkarte:** Heizleistung und COP erscheinen nicht, weil keine Seite des Portals sie enthält (eine lokale Modbus-Verbindung liefert sie), und anstelle der Last steht die Schätzung aus der Inverterfrequenz. Status, Verbrauch, Temperaturen, Inverterfrequenz, Stunden und Starts funktionieren weiter.
-- **Systemkarte:** Aktuelle Funktion, Temperaturen, Modi und Stufen funktionieren weiter. Der Druck verschwindet, wenn die Cloud ihn seit 6 Stunden nicht geliefert hat. Die Warmwasser-Umwälzpumpe kann stehend erscheinen, weil ihr Zustand nicht bekannt ist.
+- **Systemkarte:** Aktuelle Funktion, Temperaturen, Modi und Stufen funktionieren weiter. Der Druck wird zu **–**, wenn die Cloud ihn seit 6 Stunden nicht geliefert hat. Die Warmwasser-Umwälzpumpe kann stehend erscheinen, weil ihr Zustand nicht bekannt ist.
 - **Zeitplan-, Steuerungs- und Verknüpfungskarte:** funktionieren weiter. Bei den Verknüpfungen bleibt die Taste einer Funktion, deren Zustand die Cloud nicht liefert, aktiv und funktioniert, zeigt aber nicht den echten Zustand (er ist „unbekannt“).
 
 Einzelheiten und die vollständige Liste der fehlenden Werte stehen in der [Haupt-README](../../README.md#cloud-access-denied-since-23122026) (auf Englisch).

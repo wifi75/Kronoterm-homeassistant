@@ -77,7 +77,7 @@ title: Compressore
 
 ## 1. Scheda sistema (come *Controllo del sistema* del portale)
 
-- **Riquadro in alto:** cosa sta facendo la pompa, con un'icona animata: rubinetto con **goccia che cade** per l'acqua calda, pavimento con calore che sale per il riscaldamento. Più temperatura di mandata e di ritorno (sensori Cloud `hp_outlet_temperature` / `hp_inlet_temperature`) e pressione del sistema.
+- **Testata:** cosa sta facendo la pompa, con un'icona animata: rubinetto con **goccia che cade** per l'acqua calda, pavimento con calore che sale per il riscaldamento. Sotto, in tre colonne: **Mandata** e **Ritorno** (sensori Cloud `hp_outlet_temperature` / `hp_inlet_temperature`) e **Pressione** del sistema. Con `title` lo stato passa sotto il titolo.
 - **Riquadri** (serbatoio, pavimento, acqua calda): modo, livello in uso, pompa di circolazione (gira quando è in funzione), temperatura misurata e calcolata. Il pavimento mostra anche la temperatura di mandata del circuito. Il serbatoio mostra la temperatura misurata se ha una sonda; altrimenti mostra quella calcolata, con la scritta `calc.`, e *N/A* solo se mancano tutte e due.
 
 ![Scheda sistema](../images/system.png)
@@ -162,8 +162,8 @@ type: custom:kronoterm-shortcuts-card
 
 Mostra l'orario settimanale di un circuito e permette di modificarlo.
 
-- **Riga del titolo:** icona animata + temperature. L'icona si muove solo mentre quel circuito sta lavorando (pavimento: calore che sale; acqua: vapore che sale). Altrimenti è grigia e ferma.
-- **Temperatura misurata e calcolata:** per esempio *Ambiente 21,2 °C · Impostata calcolata 21,3 °C*: la temperatura misurata adesso e quella a cui la pompa punta in questo momento (OFF in una pausa).
+- **Testata:** icona animata a sinistra, titolo al centro, temperature sotto. L'icona si muove solo mentre quel circuito sta lavorando (pavimento: calore che sale; acqua: vapore che sale). Altrimenti è grigia e ferma.
+- **Temperatura misurata e calcolata:** in due colonne, per esempio *Ambiente* 21,2 °C e *Impostata calcolata* 21,3 °C: la temperatura misurata adesso e quella a cui la pompa punta in questo momento (OFF in una pausa).
 - **Legenda:** Comfort, Normal ed Eco con la loro **temperatura reale** (Normal = valore impostato; Comfort/Eco = Normal più lo scostamento). Il livello previsto dall'orario in questo momento è evidenziato e **lampeggia solo quando la pompa sta davvero lavorando su quel circuito**; in attesa resta segnato senza lampeggiare.
 - **Sette barre da 24 ore**, una per giorno, con oggi evidenziato e un segno all'ora attuale.
 - Pulsante **Modifica orari**: apre la finestra guidata.
@@ -212,12 +212,12 @@ Si apre con **Modifica orari**. Passi: scegli i giorni (pulsanti rapidi *Lun–V
 
 Quanto lavora il compressore e quanto consuma, in un colpo d'occhio:
 
-- pallina verde e scritta **Compressore in funzione** (o *fermo*), con la funzione in corso
+- testata con **Compressore in funzione** (o *fermo*) e la funzione in corso; l'icona è verde quando il compressore gira. Sotto, in tre colonne: temperatura di **Ingresso** e di **Uscita** del compressore e frequenza dell'**Inverter**
 - **Carico del compressore** in percentuale, con un anello. Se il cloud non lo pubblica, l'anello mostra il **carico stimato** e il titolo lo dice: è la frequenza dell'inverter adesso, rispetto alla più alta degli ultimi giorni (almeno 100 Hz)
 - **Cicli** del compressore nelle ultime 24 ore, con la durata media
 - **Consumo istantaneo** (elettrico)
 - **Potenza resa** (calore prodotto) e **COP istantaneo**, in una seconda riga, solo quando la pompa li pubblica: oggi il cloud non li pubblica, la connessione locale Modbus sì. Senza un valore i due riquadri sono nascosti, e tornano da soli
-- temperature di ingresso e uscita del compressore, frequenza dell'inverter (solo quando il cloud la pubblica), ore di funzionamento e avvii in riscaldamento (contatore)
+- ore di funzionamento e avvii in riscaldamento (contatore)
 - un avviso quando è acceso uno dei due allarmi del compressore
 - frequenza dell'inverter e sbrinamenti degli ultimi 6 giorni, e ore per fascia di frequenza (solo Cloud, vedi sotto)
 
@@ -255,12 +255,12 @@ Il cloud ha un punto ogni 5 minuti: una fermata o un avvio più breve può non v
 
 ## Quando una scheda mostra N/A
 
-**N/A** vuol dire che in questo momento il cloud non pubblica quel valore: la scheda non è guasta e non c'è niente da configurare. Il riquadro resta al suo posto e si riempie da solo quando il valore torna. Fanno eccezione potenza resa e COP nella scheda compressore: senza un valore sono nascosti.
+**N/A** vuol dire che in questo momento il cloud non pubblica quel valore: la scheda non è guasta e non c'è niente da configurare. Il riquadro resta al suo posto e si riempie da solo quando il valore torna. Fanno eccezione potenza resa e COP nella scheda compressore: senza un valore sono nascosti. Nella testata delle schede un valore che manca è un trattino (**–**).
 
 Dal 23/12/2026 il cloud Kronoterm rifiuta la sua pagina principale ad alcuni account. In questo caso:
 
 - **Scheda compressore:** potenza resa e COP non compaiono, perché nessuna pagina del portale li contiene (la connessione locale Modbus li fornisce), e al posto del carico c'è la stima dalla frequenza dell'inverter. Stato, consumo, temperature, frequenza dell'inverter, ore e avvii continuano a funzionare.
-- **Scheda sistema:** funzione in corso, temperature, modi e livelli continuano a funzionare. La pressione sparisce se il cloud non la pubblica da 6 ore. La pompa di circolazione dell'acqua calda può sembrare ferma, perché il suo stato non è noto.
+- **Scheda sistema:** funzione in corso, temperature, modi e livelli continuano a funzionare. La pressione diventa **–** se il cloud non la pubblica da 6 ore. La pompa di circolazione dell'acqua calda può sembrare ferma, perché il suo stato non è noto.
 - **Schede orari, comandi e scorciatoie:** continuano a funzionare. Nelle scorciatoie, il pulsante di una funzione di cui il cloud non pubblica lo stato resta attivo e funziona, ma non mostra lo stato reale (è «sconosciuto»).
 
 I dettagli e l'elenco completo dei valori mancanti sono nel [README principale](../../README.md#cloud-access-denied-since-23122026) (in inglese).
