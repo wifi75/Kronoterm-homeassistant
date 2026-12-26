@@ -186,7 +186,7 @@ def current_frequency(raw: Any) -> State:
 
 
 def frequency_attributes(raw: Any) -> dict[str, Any]:
-    """One item per day, the oldest first: averages of 15 minutes, cycles and hours."""
+    """One item per day, the oldest first: averages of 5 minutes, cycles and hours."""
     return {"days": raw["days"]} if isinstance(raw, dict) else {}
 
 

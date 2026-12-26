@@ -101,7 +101,9 @@ SHORT_CYCLES_ALERT = 6
 FREQUENCY_DAYS = 6
 _DAY_SECONDS = 86400
 _POINT_SECONDS = 300  # the cloud has a point every 5 minutes
-_SLOT_SECONDS = 900  # the history has the averages of 15 minutes
+_SLOT_SECONDS = 300  # the history has the averages of 5 minutes
+# Up to this many empty slots in a row are a late or lost point, not a hole
+_SLOT_BRIDGE = 2
 # A hole up to this long does not interrupt a cycle: the last known value holds. It
 # is also how old the last point can be to be called the current value.
 _FREQUENCY_MAX_GAP = 1800
@@ -433,18 +435,23 @@ def high_load_seconds(spans: List[FrequencySpan], now: float) -> Optional[float]
     return end - since
 
 
-def quarter_averages(points: Iterable[FrequencyPoint], day_start: float) -> List[Optional[int]]:
-    """Return the averages of each 15 minutes from midnight, in whole Hz.
+def slot_averages(points: Iterable[FrequencyPoint], day_start: float) -> List[Optional[int]]:
+    """Return the averages of each 5 minutes from midnight, in whole Hz.
 
-    None where there is no data. The list stops at the last quarter with data.
+    None where there is no data, but the last value holds for up to _SLOT_BRIDGE
+    empty slots: the points of the cloud are not always exactly 5 minutes apart.
+    The list stops at the last slot with data.
     """
     slots: Dict[int, List[float]] = {}
     for time, hertz in points:
         slots.setdefault(int((time - day_start) // _SLOT_SECONDS), []).append(hertz)
-    return [
-        round(sum(slots[slot]) / len(slots[slot])) if slot in slots else None
-        for slot in range(max(slots, default=-1) + 1)
-    ]
+    averages: List[Optional[int]] = []
+    for slot in sorted(slots):
+        missing = slot - len(averages)
+        held = averages[-1] if averages and missing <= _SLOT_BRIDGE else None
+        averages += [held] * missing
+        averages.append(round(sum(slots[slot]) / len(slots[slot])))
+    return averages
 
 
 def frequency_history(
@@ -475,7 +482,7 @@ def frequency_history(
         row: Dict[str, Any] = {"date": day.isoformat(), "hz": None, "cycles": None}
         hours: Dict[str, Optional[float]] = {}
         if days.get(day):
-            row["hz"] = quarter_averages(days[day], start)
+            row["hz"] = slot_averages(days[day], start)
             row["cycles"] = len(cycles_between(cycles, start, end))
             hours = band_hours(spans, start, end)
         for band in ("low", "medium", "high"):

@@ -989,16 +989,59 @@ function durationParts(min) {
   return parts.length ? parts : [[0, "min"]];
 }
 
-/* Un tracciato per fascia: gradini di 15 minuti in un riquadro largo 1440 (minuti) e alto `scale` (Hz).
-   gap = quarti d'ora senza dati in mezzo al giorno: si devono distinguere dal compressore fermo. */
-function frequencyPaths(hz, scale) {
-  const out = { low: "", medium: "", high: "", gap: "" };
-  (hz || []).slice(0, 96).forEach((v, i) => {
-    const band = hzBand(v);
-    if (v === null) out.gap += `M${i * 15} 0h15V${scale}h-15z`;
-    if (band) out[band] += `M${i * 15} ${scale}V${Number((scale - Math.min(v, scale)).toFixed(1))}h15V${scale}z`;
-  });
+/* Lo storico ha una media ogni 5 minuti (_SLOT_SECONDS in regs.py): 288 al giorno. */
+const HZ_STEP = 5;
+const HZ_SLOTS = 1440 / HZ_STEP;
+
+/* Curva di un giorno in un riquadro largo 1440 (minuti) e alto `scale` (Hz), ogni media al centro dei suoi 5 minuti.
+   Interpolazione cubica monotona: passa per tutti i punti e non va mai oltre quelli vicini, quindi né sotto 0 né sopra il massimo.
+   line e area = compressore in marcia, off = fermo (linea a 0 senza riempimento), gaps = [da, a] in minuti senza dati: lì la curva si interrompe. */
+function frequencyCurve(hz, scale) {
+  const out = { line: "", area: "", off: "", gaps: [] };
+  const list = (hz || []).slice(0, HZ_SLOTS);
+  const n = (v) => Number(v.toFixed(1));
+  for (let i = 0; i < list.length;) {
+    let end = i;
+    const empty = list[i] === null;
+    while (end < list.length && (list[end] === null) === empty) end++;
+    const [from, to] = [i * HZ_STEP, end * HZ_STEP];
+    if (empty) out.gaps.push([from, to]);
+    else {
+      const y = list.slice(i, end).map((v) => scale - (v < HZ_RUNNING ? 0 : Math.min(v, scale)));
+      const pts = [[from, y[0]], ...y.map((v, k) => [from + (k + 0.5) * HZ_STEP, v]), [to, y[y.length - 1]]];
+      const slope = pts.slice(1).map((p, k) => (p[1] - pts[k][1]) / (p[0] - pts[k][0]));
+      /* Pendenza nei punti: 0 agli estremi, sui massimi e sui minimi; altrove limitata dal tratto meno ripido. */
+      const tan = pts.map((p, k) => {
+        const [l, r] = [slope[k - 1], slope[k]];
+        if (l === undefined || r === undefined || l * r <= 0) return 0;
+        const [hl, hr] = [p[0] - pts[k - 1][0], pts[k + 1][0] - p[0]];
+        return Math.sign(l) * Math.min(Math.abs(l), Math.abs(r), Math.abs(l * hr + r * hl) / (hl + hr) / 2) * 2;
+      });
+      const still = (k) => pts[k][1] === scale && pts[k + 1][1] === scale;
+      for (let k = 0; k < slope.length;) {
+        const [first, stopped] = [k, still(k)];
+        let d = `M${n(pts[k][0])} ${n(pts[k][1])}`;
+        for (; k < slope.length && still(k) === stopped; k++) {
+          const [[x0, y0], [x1, y1]] = [pts[k], pts[k + 1]];
+          const h = (x1 - x0) / 3;
+          if (!stopped) d += y0 === y1 && !tan[k] && !tan[k + 1] ? `H${n(x1)}` : `C${n(x0 + h)} ${n(y0 + tan[k] * h)} ${n(x1 - h)} ${n(y1 - tan[k + 1] * h)} ${n(x1)} ${n(y1)}`;
+        }
+        if (stopped) out.off += `${d}H${n(pts[k][0])}`;
+        else {
+          out.line += d;
+          out.area += `${d}V${scale}H${n(pts[first][0])}z`;
+        }
+      }
+    }
+    i = end;
+  }
   return out;
+}
+
+/* Sfumatura verticale con i colori delle fasce: il passaggio da uno all'altro sta attorno a 40 e 70 Hz. */
+function bandGradient(scale) {
+  const stops = [["low", 28], ["medium", 52], ["medium", 58], ["high", 82]].map(([band, hz]) => `<stop class="${band}" offset="${(hz / scale).toFixed(3)}"/>`).join("");
+  return `<defs><linearGradient id="fqg" gradientUnits="userSpaceOnUse" x1="0" y1="${scale}" x2="0" y2="0">${stops}</linearGradient></defs>`;
 }
 
 const hzText = (v) => String(Math.round(v * 10) / 10).replace(".", ",");
@@ -1028,20 +1071,22 @@ function frequencySection(st, defrostSt, today, now, last24) {
   const pct = (min) => (min / 14.4).toFixed(3);
   let gaps = false;
   const lines = rows.map((r, i) => {
-    const paths = frequencyPaths(r.hz, scale);
-    if (r.max === null) paths.gap = "";
-    gaps = gaps || !!paths.gap;
-    const area = Object.keys(paths).map((band) => (paths[band] ? `<path class="${band}" d="${paths[band]}"/>` : "")).join("");
+    /* Un giorno passato finisce alle 24: se i dati si fermano prima, il resto è un buco. Oggi invece deve ancora arrivare. */
+    const full = i && r.hz ? r.hz.concat(Array(Math.max(0, HZ_SLOTS - r.hz.length)).fill(null)) : r.hz;
+    const curve = r.max === null ? frequencyCurve(null, scale) : frequencyCurve(full, scale);
+    gaps = gaps || curve.gaps.length > 0;
+    const paths = `${i ? "" : bandGradient(scale)}${curve.area ? `<path class="ar" fill="url(#fqg)" d="${curve.area}"/>` : ""}${curve.off ? `<path class="ln off" d="${curve.off}"/>` : ""}${curve.line ? `<path class="ln" d="${curve.line}"/>` : ""}`;
+    const holes = curve.gaps.map(([from, to]) => `<s class="gap" style="left:${pct(from)}%;width:${pct(to - from)}%"></s>`).join("");
     const marks = withDefrosts ? r.marks.map((x) => `<i style="left:${pct(x.from)}%;width:${pct(x.to - x.from)}%" title="Sbrinamento ${esc(x.text)}"></i>`).join("") : "";
     const load = r.max === null ? (r.hz ? "frequenza senza dati" : "frequenza non ancora letta") : r.max < HZ_RUNNING ? "compressore sempre fermo" : `massimo ${hzText(r.max)} Hz`;
     const defrosts = !withDefrosts ? "" : `; sbrinamenti: ${r.count === null ? "non ancora letti" : r.marks.length ? r.marks.map((x) => x.text).join(", ") : "nessuno"}`;
     const note = r.max === null ? `<em>${r.hz ? "nessun dato" : "non ancora letto"}</em>` : "";
     return `<div class="fr"><span>${r.label}</span><div class="ys" aria-hidden="true"><span>${scale}</span><span>0</span></div>
-<div class="pl" data-row="${i}" role="img" aria-label="${esc(`${r.full}: ${load}${defrosts}`)}"><svg viewBox="0 0 1440 ${scale}" preserveAspectRatio="none" aria-hidden="true">${area}</svg>${note}${marks}${i === 0 ? `<u class="now" style="left:${pct(now)}%"></u>` : ""}<u class="xh" hidden></u></div>${withDefrosts ? `<b>${r.count === null ? "–" : r.count}</b>` : ""}</div>`;
+<div class="pl" data-row="${i}" role="img" aria-label="${esc(`${r.full}: ${load}${defrosts}`)}"><svg viewBox="0 0 1440 ${scale}" preserveAspectRatio="none" aria-hidden="true">${paths}</svg>${holes}${note}${marks}${i === 0 ? `<u class="now" style="left:${pct(now)}%"></u>` : ""}<u class="xh" hidden></u></div>${withDefrosts ? `<b>${r.count === null ? "–" : r.count}</b>` : ""}</div>`;
   }).join("");
   const bands = HZ_BANDS.map(([band, , range]) => `<span><s class="${band}"></s>${range}</span>`).join("");
   const count = withDefrosts && last24 !== null && last24 !== undefined ? `<span class="n24">Sbrinamenti in 24 ore <b>${last24}</b></span>` : "";
-  return `<div class="box fq${withDefrosts ? " wd" : ""}"><div class="dh"><div><h4>Frequenza inverter</h4><span class="ro" data-text="Hz, medie di 15 minuti">Hz, medie di 15 minuti</span></div>${count}</div>${lines}<div class="fr ax"><span></span><span></span><div class="dx" aria-hidden="true">${HOUR_AXIS}</div></div><div class="lg">${bands}${withDefrosts ? `<span><s class="ice"></s>sbrinamento, a destra quanti</span>` : ""}${gaps ? `<span><s class="gap"></s>senza dati</span>` : ""}</div></div>`;
+  return `<div class="box fq${withDefrosts ? " wd" : ""}"><div class="dh"><div><h4>Frequenza inverter</h4><span class="ro" data-text="Hz, medie di 5 minuti">Hz, medie di 5 minuti</span></div>${count}</div>${lines}<div class="fr ax"><span></span><span></span><div class="dx" aria-hidden="true">${HOUR_AXIS}</div></div><div class="lg">${bands}${withDefrosts ? `<span><s class="ice"></s>sbrinamento, a destra quanti</span>` : ""}${gaps ? `<span><s class="gap"></s>senza dati</span>` : ""}</div></div>`;
 }
 
 /* Ore di funzionamento per fascia: una barra lunga 24 ore per giorno, con ore totali e cicli. hours = valori delle ultime 24 ore. */
@@ -1065,8 +1110,8 @@ function bandSection(st, today, hours) {
 const CMP_STYLE = `
 :host{display:block;container-type:inline-size}
 *{box-sizing:border-box}
-ha-card{--ink:var(--primary-text-color,#1f2937);--sub:var(--secondary-text-color,#5b6470);--line:color-mix(in srgb,var(--ink) 14%,transparent);--grid:color-mix(in srgb,var(--ink) 9%,transparent);--fill:color-mix(in srgb,var(--ink) 4%,transparent);--low:#fb923c;--medium:#d9480f;--high:#7c2d12;--ice:#0369a1;--ok:#15803d;--warn:#b45309;color:var(--ink);padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif);font-variant-numeric:tabular-nums}
-ha-card.dark{--ink:var(--primary-text-color,#e5e7eb);--sub:var(--secondary-text-color,#9ca3af);--low:#9a4212;--medium:#f97316;--high:#fdba74;--ice:#38bdf8;--ok:#22c55e;--warn:#fbbf24;background:var(--ha-card-background,#111418)}
+ha-card{--ink:var(--primary-text-color,#1f2937);--sub:var(--secondary-text-color,#5b6470);--line:color-mix(in srgb,var(--ink) 14%,transparent);--grid:color-mix(in srgb,var(--ink) 9%,transparent);--fill:color-mix(in srgb,var(--ink) 4%,transparent);--low:#fb923c;--medium:#d9480f;--high:#7c2d12;--curve:#7c2d12;--ice:#0369a1;--ok:#15803d;--warn:#b45309;color:var(--ink);padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+ha-card.dark{--ink:var(--primary-text-color,#e5e7eb);--sub:var(--secondary-text-color,#9ca3af);--low:#9a4212;--medium:#f97316;--high:#fdba74;--curve:#fed7aa;--ice:#38bdf8;--ok:#22c55e;--warn:#fbbf24;background:var(--ha-card-background,#111418)}
 h2{margin:0;font-size:15px;font-weight:600}
 h4{margin:0;font-size:13px;font-weight:600;color:var(--ink)}
 .box,.t{background:var(--fill);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
@@ -1116,18 +1161,24 @@ h4{margin:0;font-size:13px;font-weight:600;color:var(--ink)}
 .fr.ax{margin-bottom:0}
 .ys{align-self:stretch;display:flex;flex-direction:column;justify-content:space-between;text-align:right;font-size:9px;line-height:1}
 .pl{height:42px;border-top:1px solid var(--grid);border-bottom:1px solid var(--line);touch-action:pan-y}
-.pl svg{position:absolute;inset:0;width:100%;height:100%;shape-rendering:crispEdges}
+.pl svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.ar{fill-opacity:.9}
+.ln{fill:none;stroke:var(--curve);stroke-width:1.2;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke}
+.ln.off{stroke:var(--sub);stroke-opacity:.7;stroke-linecap:butt}
+.pl .gap{position:absolute;top:0;bottom:0}
 .pl em{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-style:normal}
-.pl i{position:absolute;top:-3px;bottom:0;min-width:3px;background:linear-gradient(var(--ice) 11px,color-mix(in srgb,var(--ice) 55%,transparent) 11px);border-radius:1px 1px 0 0}
-.pl u{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--ink);pointer-events:none}
+.pl i{position:absolute;top:-2px;bottom:0;min-width:1.5px;background:linear-gradient(var(--ice) 25%,color-mix(in srgb,var(--ice) 45%,transparent))}
+.pl i::before,.lg s.ice::before{content:"";position:absolute;left:50%;top:-2px;width:5px;height:5px;margin-left:-2.5px;border-radius:50%;background:var(--ice)}
+.pl u{position:absolute;top:-3px;bottom:-3px;width:1.5px;margin-left:-.75px;background:var(--ink);pointer-events:none}
 .pl u.xh{width:1px;opacity:.6}
 .pl u[hidden]{display:none}
-.low{fill:var(--low);background:var(--low)}.medium{fill:var(--medium);background:var(--medium)}.high{fill:var(--high);background:var(--high)}.ice{background:var(--ice)}.gap{fill:var(--line);background:var(--line)}
+.low{stop-color:var(--low);background:var(--low)}.medium{stop-color:var(--medium);background:var(--medium)}.high{stop-color:var(--high);background:var(--high)}.ice{background:var(--ice)}
+.gap{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ink) 26%,transparent) 0 1px,color-mix(in srgb,var(--ink) 6%,transparent) 1px 4px)}
 .lg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--sub)}
 .lg span{display:inline-flex;align-items:center;gap:5px}
 .lg b{color:var(--ink);font-weight:600}
 .lg s{width:10px;height:10px;border-radius:2px}
-.lg s.ice{width:3px;height:12px;border-radius:1px}
+.lg s.ice{position:relative;width:1.5px;height:12px;margin:0 2px;border-radius:0}
 .hr{display:grid;grid-template-columns:40px minmax(0,1fr) 52px 28px;gap:8px;align-items:center;min-height:22px;font-size:11px;color:var(--sub)}
 .hr small{font-size:11px;font-weight:400;color:var(--sub)}
 .hh{margin-bottom:2px}
@@ -1183,12 +1234,12 @@ KronotermCompressorCard.prototype._readout = function (e) {
   const row = plot && this._rows && this._rows[Number(plot.dataset.row)];
   if (!row) { out.textContent = out.dataset.text; return; }
   const box = plot.getBoundingClientRect();
-  const slot = Math.max(0, Math.min(95, Math.floor(((e.clientX - box.left) / box.width) * 96)));
+  const slot = Math.max(0, Math.min(HZ_SLOTS - 1, Math.floor(((e.clientX - box.left) / box.width) * HZ_SLOTS)));
   const v = row.hz ? row.hz[slot] : null;
   const line = plot.querySelector(".xh");
-  line.style.left = `${((slot + 0.5) / 96) * 100}%`;
+  line.style.left = `${((slot + 0.5) / HZ_SLOTS) * 100}%`;
   line.hidden = false;
-  out.textContent = `${row.label}, ${fmt(slot * 15)}: ${v === null || v === undefined ? "nessun dato" : `${hzText(v)} Hz`}`;
+  out.textContent = `${row.label}, ${fmt(slot * HZ_STEP)}: ${v === null || v === undefined ? "nessun dato" : `${hzText(v)} Hz`}`;
 };
 
 KronotermCompressorCard.prototype._render = function () {
@@ -1256,8 +1307,15 @@ KronotermCompressorCard.prototype._render = function () {
   const last24 = this._num(f("defrosts_24h"));
   const hours = Object.fromEntries(HZ_BANDS.map(([band]) => [band, this._num(f(`compressor_hours_${band}_24h`))]));
   /* Gli sbrinamenti stanno sul grafico; la loro sezione serve solo quando il grafico non c'è. */
-  const history = hasFrequency(hzSt) ? frequencySection(hzSt, dfSt, today, nowMinutes(zone), last24) + bandSection(hzSt, today, hours) : defrostSection(dfSt, today, last24);
-  this._rows = hasFrequency(hzSt) ? frequencyRows(hzSt.attributes, null, today) : null;
+  /* Le curve hanno migliaia di punti e hass cambia di continuo: le ricalcolo solo se cambia qualcosa che mostrano. */
+  const now = nowMinutes(zone);
+  const seen = [hzSt, dfSt, today, now, last24, ...Object.values(hours)];
+  if (!this._seen || seen.some((x, i) => x !== this._seen[i])) {
+    this._seen = seen;
+    this._history = hasFrequency(hzSt) ? frequencySection(hzSt, dfSt, today, now, last24) + bandSection(hzSt, today, hours) : defrostSection(dfSt, today, last24);
+    this._rows = hasFrequency(hzSt) ? frequencyRows(hzSt.attributes, null, today) : null;
+  }
+  const history = this._history;
   const alerts = [["compressor_high_load_alert", "Carico alto da almeno 3 ore"], ["compressor_short_cycles_alert", "Troppi cicli brevi nelle ultime 24 ore"]]
     .filter(([key]) => { const a = this._find("binary_sensor", key); return a && a.state === "on"; })
     .map(([, text]) => `<div class="al"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4l9 16H3zM12 10v5M12 17.2v.3" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/></svg>${text}</div>`).join("");
@@ -1397,5 +1455,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-shor
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyPaths, frequencyRows, frequencySection, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermSystemCard, KronotermCompressorCard };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermSystemCard, KronotermCompressorCard };
 }

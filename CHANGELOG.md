@@ -8,6 +8,8 @@
 - Compressor card: the content of the top box (state, function, alerts, temperatures and frequency) is centered, with the values in equal columns.
 - Cards: the header of the system, control and schedule cards is centered. In a narrow card the icon goes above the text, and the three values of the system card are in equal columns.
 - Compressor card: load, consumption and cycles still show N/A while their sensor has no value, but no tile appears for a sensor that does not exist.
+- Compressor card: the 6-day frequency chart is a smooth curve with a color gradient by band, instead of blocks. A stopped compressor is a flat line at 0, missing data is hatched and interrupts the curve, and each defrost is a thin line with a dot at the top.
+- Sensor "Inverter Frequency (history)": the attribute `days` has 5-minute averages (up to 288 per day) instead of 15-minute ones. One or two missing points in a row keep the last value; a longer hole stays empty.
 
 ## 2026-12-26 — v1.26.0
 

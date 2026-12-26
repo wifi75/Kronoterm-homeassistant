@@ -241,7 +241,7 @@ type: custom:kronoterm-compressor-card
 
 Pri povezavi Cloud kartica pokaže en graf na dan, danes na vrhu, skupaj 6 dni, od 0 do 24 h s črto za vsako uro.
 
-- Višina je **frekvenca v Hz** (povprečja 15 minut; lestvica sega do 100 Hz, po potrebi višje), barva pa pas: do 40 Hz, 40-70 Hz, nad 70 Hz. Prazno pomeni, da je kompresor stal, sivo, da ni podatkov. Z miško ali prstom se pomaknite po grafu, da preberete uro in vrednost.
+- Višina je **frekvenca v Hz** (povprečja 5 minut, povezana s krivuljo; lestvica sega do 100 Hz, po potrebi višje), barva pa se spreminja z višino glede na pas: do 40 Hz, 40-70 Hz, nad 70 Hz. Ravna črta pri 0 pomeni, da je kompresor stal, siva šrafura, da ni podatkov. Z miško ali prstom se pomaknite po grafu, da preberete uro in vrednost.
 - Vsaka **modra oznaka** je eno odtaljevanje na isti časovni lestvici: začne se ob uri začetka in je široka toliko, kolikor je trajalo (tanka oznaka, če konec ni znan).
 - Število na desni pove, koliko odtaljevanj se je ta dan **začelo**; odtaljevanje čez polnoč je narisano v obeh dneh in šteto v prvem. Zgoraj desno je število v zadnjih 24 urah.
 - Navpična črta v današnji vrstici je trenutni čas.

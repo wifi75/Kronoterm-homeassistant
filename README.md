@@ -62,7 +62,7 @@ A maintained fork by **Tiziano Cassone** ([@wifi75](https://github.com/wifi75)) 
 
 **Inverter frequency.** The cloud has one point every 5 minutes, in Hz; 0 means that the compressor is stopped.
 
-- *Inverter Frequency (history)*: the state is the frequency now (no value if the last point is more than 30 minutes old). The attribute `days` has one item per day, the oldest first: `date`, `hz` (averages of 15 minutes from midnight, empty where there is no data), `cycles`, `hours_low`, `hours_medium`, `hours_high`. It is not stored in the Home Assistant history.
+- *Inverter Frequency (history)*: the state is the frequency now (no value if the last point is more than 30 minutes old). The attribute `days` has one item per day, the oldest first: `date`, `hz` (averages of 5 minutes from midnight, empty where there is no data), `cycles`, `hours_low`, `hours_medium`, `hours_high`. It is not stored in the Home Assistant history.
 - *Compressor Load (estimated)*: the frequency now as a percentage of the highest one of today and the 6 days before, never less than 100 Hz. It is an estimate: the real load is another value, which the cloud may not publish.
 - *Cycles*: from when the compressor starts to when it stops, the running one included. A cycle across midnight counts on both days. The average uses the whole length of the cycles, even if they began before the 24 hours. A hole of up to 30 minutes in the data does not interrupt a cycle.
 - *Hours per band*: low up to 40 Hz, medium up to 70 Hz, high above 70 Hz. Only the time with known data counts.

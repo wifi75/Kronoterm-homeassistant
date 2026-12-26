@@ -241,7 +241,7 @@ type: custom:kronoterm-compressor-card
 
 With the Cloud connection the card shows one chart per day, today at the top, 6 days in all, from 0 to 24 h with a line every hour.
 
-- The height is the **frequency in Hz** (averages of 15 minutes; the scale goes to 100 Hz, or higher if needed) and the color is the band: up to 40 Hz, 40-70 Hz, over 70 Hz. Empty means that the compressor was stopped, grey that there is no data. Move the mouse or your finger over the chart to read time and value.
+- The height is the **frequency in Hz** (averages of 5 minutes, joined by a curve; the scale goes to 100 Hz, or higher if needed) and the color changes with the height, by band: up to 40 Hz, 40-70 Hz, over 70 Hz. A flat line at 0 means that the compressor was stopped, grey hatching that there is no data. Move the mouse or your finger over the chart to read time and value.
 - Each **blue mark** is a defrost, on the same time scale: it begins at the start time and is as wide as the defrost lasted (a thin mark if the end is not known).
 - The number on the right is how many defrosts **started** that day; one across midnight is drawn on both days and counted on the first. At the top right, the count of the last 24 hours.
 - The vertical line in today's row is the current time.

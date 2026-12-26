@@ -241,7 +241,7 @@ type: custom:kronoterm-compressor-card
 
 Con la connessione Cloud la scheda mostra un grafico per giorno, oggi in alto, 6 giorni in tutto, da 0 a 24 h con una linea ogni ora.
 
-- L'altezza è la **frequenza in Hz** (medie di 15 minuti; la scala arriva a 100 Hz, o più su se serve) e il colore è la fascia: fino a 40 Hz, 40-70 Hz, oltre 70 Hz. Vuoto vuol dire compressore fermo, grigio che non ci sono dati. Passa il mouse o il dito sul grafico per leggere ora e valore.
+- L'altezza è la **frequenza in Hz** (medie di 5 minuti, unite da una curva; la scala arriva a 100 Hz, o più su se serve) e il colore cambia con l'altezza, secondo la fascia: fino a 40 Hz, 40-70 Hz, oltre 70 Hz. La linea piatta a 0 vuol dire compressore fermo, il tratteggio grigio che non ci sono dati. Passa il mouse o il dito sul grafico per leggere ora e valore.
 - Ogni **segno azzurro** è uno sbrinamento, sulla stessa scala delle ore: comincia all'ora di inizio ed è largo quanto è durato (un segno sottile se la fine non è nota).
 - Il numero a destra dice quanti sbrinamenti sono **iniziati** quel giorno; uno a cavallo della mezzanotte è disegnato in tutti e due i giorni e contato nel primo. In alto a destra c'è il conteggio delle ultime 24 ore.
 - La linea verticale nella riga di oggi è l'ora attuale.

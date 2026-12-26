@@ -220,10 +220,17 @@ def test_short_cycles_alert_threshold_and_window():
 # --- storico -------------------------------------------------------------
 
 
-def test_quarter_averages():
-    points = _series(0, 60, 60, None, None, None, 50, None, 51)
-    assert R.quarter_averages(points, 0) == [40, None, 50]
-    assert R.quarter_averages([], 0) == []
+def test_slot_averages():
+    points = _series(0, 60, 61, None, None, None, 50, None, None, 51)
+    # Un buco di 15 minuti resta vuoto, uno o due punti persi tengono l'ultimo valore
+    assert R.slot_averages(points, 0) == [0, 60, 61, None, None, None, 50, 50, 50, 51]
+    assert R.slot_averages(_series(None, 40), 0) == [None, 40]  # niente da tenere
+    assert R.slot_averages([], 0) == []
+
+
+def test_slot_averages_with_points_not_exactly_5_minutes_apart():
+    # 299 e 601 s: due punti nel primo intervallo, nessuno nel secondo
+    assert R.slot_averages([(0, 40), (299, 51), (601, 60)], 0) == [46, 46, 60]
 
 
 def test_history_of_the_last_24_hours():
@@ -248,12 +255,12 @@ def test_history_has_one_row_per_day():
         "hours_low": None, "hours_medium": None, "hours_high": None,
     }
     stopped, nulls, today = rows[3:]
-    assert stopped["hz"] == [0] * 96
+    assert stopped["hz"] == [0] * 288
     assert (stopped["cycles"], stopped["hours_high"]) == (0, 0)
-    assert len(nulls["hz"]) == 96 and nulls["hz"][44:52] == [None] * 8
+    assert len(nulls["hz"]) == 288 and nulls["hz"][132:156] == [None] * 24
     # Il ciclo a cavallo di mezzanotte conta in tutti e due i giorni
     assert (nulls["cycles"], today["cycles"]) == (6, 3)
-    assert len(today["hz"]) == 49 and today["hz"][-1] == 100
+    assert len(today["hz"]) == 145 and today["hz"][-1] == 100
 
 
 def test_compressor_never_running_has_zeros_and_no_average():

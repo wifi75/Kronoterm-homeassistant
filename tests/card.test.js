@@ -351,31 +351,76 @@ test("todayIso usa il fuso di Home Assistant, cambio di mese incluso", () => {
 });
 
 /* Frequenza dell'inverter: un giorno con dati, uno con buchi, uno fermo, uno non letto. */
-const quarters = (...parts) => parts.flatMap(([n, v]) => Array(n).fill(v));
+const slots = (...parts) => parts.flatMap(([n, v]) => Array(n).fill(v));
 const FREQUENCY = {
   days: [
     { date: "2026-12-23", hz: null, cycles: null, hours_low: null, hours_medium: null, hours_high: null },
-    { date: "2026-12-24", hz: quarters([96, 0]), cycles: 0, hours_low: 0, hours_medium: 0, hours_high: 0 },
-    { date: "2026-12-25", hz: quarters([24, 60], [2, null], [70, 0]), cycles: 1, hours_low: 0, hours_medium: 6, hours_high: 0 },
-    { date: "2026-12-26", hz: quarters([4, 40], [4, 70], [4, 100]), cycles: 2, hours_low: 1, hours_medium: 1, hours_high: 1.25 },
+    { date: "2026-12-24", hz: slots([288, 0]), cycles: 0, hours_low: 0, hours_medium: 0, hours_high: 0 },
+    { date: "2026-12-25", hz: slots([72, 60], [6, null], [210, 0]), cycles: 1, hours_low: 0, hours_medium: 6, hours_high: 0 },
+    { date: "2026-12-26", hz: slots([12, 40], [12, 70], [12, 100]), cycles: 2, hours_low: 1, hours_medium: 1, hours_high: 1.25 },
   ],
 };
 const HZ = { state: "100", attributes: FREQUENCY };
 const DF = { state: "x", attributes: DEFROSTS };
+
+const gapsOf = (html) => [...html.matchAll(/<s class="gap" style="left:([\d.]+)%;width:([\d.]+)%"/g)].map((m) => [Number(m[1]), Number(m[2])]);
 
 test("hzBand: soglie comprese nella fascia più bassa, sotto 1 Hz è fermo", () => {
   assert.deepEqual([0, 0.9, 1, 40, 40.1, 70, 70.1, 120].map(L.hzBand), [null, null, "low", "low", "medium", "medium", "high", "high"]);
   for (const v of [null, undefined, NaN, "50"]) assert.equal(L.hzBand(v), null);
 });
 
-test("frequencyPaths: gradini di 15 minuti alla loro ora, buchi separati dal compressore fermo", () => {
-  const p = L.frequencyPaths([40, 0, null, 70, 150], 100);
-  assert.equal(p.low, "M0 100V60h15V100z");
-  assert.equal(p.gap, "M30 0h15V100h-15z");
-  assert.equal(p.medium, "M45 100V30h15V100z");
-  assert.equal(p.high, "M60 100V0h15V100z"); // non esce dal riquadro
-  assert.deepEqual(L.frequencyPaths(null, 100), { low: "", medium: "", high: "", gap: "" });
-  assert.equal(count(L.frequencyPaths(Array(200).fill(50), 100).medium, "M"), 96);
+/* Punti del tracciato, con quelli intermedi di ogni curva cubica. */
+function trace(d) {
+  const out = [];
+  let [x, y] = [0, 0];
+  for (const [, cmd, args] of d.matchAll(/([MCHV])([^MCHVz]*)/g)) {
+    const a = args.trim().split(" ").map(Number);
+    if (cmd === "C") {
+      for (let k = 1; k <= 20; k++) {
+        const u = k / 20;
+        const at = (p0, p1, p2, p3) => (1 - u) ** 3 * p0 + 3 * (1 - u) ** 2 * u * p1 + 3 * (1 - u) * u * u * p2 + u ** 3 * p3;
+        out.push([at(x, a[0], a[2], a[4]), at(y, a[1], a[3], a[5])]);
+      }
+      [x, y] = [a[4], a[5]];
+    } else {
+      if (cmd === "M") [x, y] = a;
+      else if (cmd === "H") [x] = a;
+      else [y] = a;
+      out.push([x, y]);
+    }
+  }
+  return out;
+}
+
+test("frequencyCurve: passa per i punti e non va mai oltre quelli vicini", () => {
+  const hz = [0, 0, 30, 95, 100, 100, 97, 99, 22, 0, 48, 61, 60, 0, 0, 100, 0, 35];
+  const c = L.frequencyCurve(hz, 100);
+  const pts = trace(c.line);
+  hz.forEach((v, i) => { if (v) assert.ok(pts.some(([x, y]) => Math.abs(x - (i * 5 + 2.5)) < 0.06 && Math.abs(y - (100 - v)) < 0.06), `punto ${i}`); });
+  for (const [x, y] of pts) {
+    const k = (x - 2.5) / 5;
+    const near = [hz[Math.max(0, Math.floor(k + 1e-6))], hz[Math.min(hz.length - 1, Math.max(0, Math.ceil(k - 1e-6)))]];
+    assert.ok(100 - y >= Math.min(...near) - 0.1 && 100 - y <= Math.max(...near) + 0.1, `${x}: ${100 - y} fuori da ${near}`);
+  }
+  assert.ok(pts.every(([, y]) => y >= 0 && y <= 100));
+});
+
+test("frequencyCurve: oltre la scala si ferma al bordo, oltre le 24 ore non disegna", () => {
+  assert.ok(trace(L.frequencyCurve([50, 150, 50], 100).line).every(([, y]) => y >= 0));
+  assert.equal(L.frequencyCurve(Array(400).fill(50), 100).line.match(/H([\d.]+)$/)[1], "1440");
+});
+
+test("frequencyCurve: un buco interrompe la curva, il compressore fermo è una linea a 0 senza riempimento", () => {
+  const c = L.frequencyCurve([40, 50, null, null, null, 60, 0, 0, 0], 100);
+  assert.deepEqual(c.gaps, [[10, 25]]);
+  assert.equal(count(c.line, "M"), 2);
+  assert.ok(trace(c.line).every(([x]) => x <= 10 || x >= 25));
+  assert.ok(trace(c.area).every(([x]) => x <= 10 || x >= 25));
+  assert.equal(c.off, "M32.5 100H45");
+  assert.deepEqual(L.frequencyCurve(Array(288).fill(0), 100), { line: "", area: "", off: "M0 100H1440", gaps: [] });
+  for (const none of [null, []]) assert.deepEqual(L.frequencyCurve(none, 100), { line: "", area: "", off: "", gaps: [] });
+  assert.equal(L.frequencyCurve([70], 100).line, "M0 30H2.5H5"); // un punto solo: 5 minuti piatti
 });
 
 test("grafico della frequenza: sbrinamenti e ora attuale sulla stessa scala", () => {
@@ -389,6 +434,16 @@ test("grafico della frequenza: sbrinamenti e ora attuale sulla stessa scala", ()
   assert.match(html, /aria-label="mercoledì 23: frequenza non ancora letta/);
   assert.equal(count(html, "<em>non ancora letto</em>"), 3); // 23, più 22 e 21 che non sono nell'elenco
   assert.equal(count(html, "senza dati"), 1);
+  assert.deepEqual(gapsOf(html), [[25, 2.083]]); // il giorno 25; dopo l'ultimo dato di oggi niente
+  assert.equal(count(html, 'id="fqg"'), 1); // una sfumatura sola per tutte le righe
+  assert.equal(count(html, 'fill="url(#fqg)"'), 2); // oggi e il 25: il giorno fermo non ha riempimento
+});
+
+test("grafico della frequenza: un giorno passato con i dati interrotti è senza dati fino alle 24", () => {
+  const st = { state: "50", attributes: { days: [{ date: "2026-12-25", hz: Array(144).fill(50) }, { date: TODAY, hz: Array(144).fill(50) }] } };
+  const html = L.frequencySection(st, null, TODAY, 720, null);
+  assert.deepEqual(gapsOf(html), [[50, 50]]);
+  assert.match(html, /senza dati/);
 });
 
 test("grafico della frequenza: la scala cresce sopra 100 Hz", () => {
