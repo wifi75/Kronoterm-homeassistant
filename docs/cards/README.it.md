@@ -127,6 +127,25 @@ style: mista
 - `fedele` - la casa vista dall'alto in assonometria, con i numeri intorno.
 - `schema` - schema dell'impianto: unità, tubi, bollitore e strati del pavimento riscaldato.
 
+| `fedele` | `mista` | `schema` |
+| --- | --- | --- |
+| <img src="../images/base/base-fedele.png" alt="Scheda Base, aspetto 'fedele', di giorno" width="250"> | <img src="../images/base/base-giorno.png" alt="Scheda Base, aspetto 'mista', di giorno" width="250"> | <img src="../images/base/base-schema.png" alt="Scheda Base, aspetto 'schema', di giorno" width="250"> |
+
+**Giorno e notte**
+
+Il cielo, e la luce sulla casa e sul terreno, cambiano con l'ora del giorno in tutti e tre gli aspetti. Le fasi sono quattro:
+
+- **alba**, rosa, da 40 minuti prima a 40 minuti dopo il sorgere del sole;
+- **giorno**, azzurro con sole e nuvole;
+- **tramonto**, arancione, da 40 minuti prima a 40 minuti dopo il calare del sole;
+- **notte**, scuro con luna e stelle.
+
+Gli orari del sole arrivano da `sun.sun`, nel fuso orario di Home Assistant. Senza `sun.sun` la scheda usa le 7:30 e le 17:30. Non c'è niente da impostare, e il meteo non è mostrato.
+
+| Giorno | Tramonto | Notte |
+| --- | --- | --- |
+| <img src="../images/base/base-giorno.png" alt="Scheda Base di giorno: cielo azzurro con sole e nuvole" width="250"> | <img src="../images/base/base-alba-tramonto.png" alt="Scheda Base al tramonto: cielo arancione e viola, sole basso" width="250"> | <img src="../images/base/base-notte.png" alt="Scheda Base di notte: cielo scuro con luna e stelle" width="250"> |
+
 **Colore dell'unità.** `grigio` (fianco grigio chiaro, frontale antracite) è quello predefinito. `bianco` e `antracite` sono solo esempi, non i colori ufficiali del produttore. Per un altro colore scrivi il codice esadecimale **tra virgolette**: senza, YAML legge `#` come un commento. Un codice non valido vale come `grigio`.
 
 ```yaml
@@ -136,9 +155,17 @@ unit_color: "#6f8a7a"
 quick_switch: false
 ```
 
-**Pannelli fotovoltaici.** Con `solar_panels: true` sul tetto ci sono i pannelli, luminosi di giorno e scuri di notte. In `schema` non c'è un tetto, quindi l'opzione lì non cambia niente. Se aggiungi `pv_entity`, quando la produzione supera 20 W un cartellino sopra il tetto mostra la potenza (`FV 850 W`, `FV 3,4 kW`) con una piccola barra, i raggi del sole arrivano sui pannelli, un riflesso li attraversa e delle scintille scendono lungo il tetto fino al quadro elettrico della casa. Con più potenza le scintille sono più fitte e più veloci e il bagliore è più forte; la scala è fissa, piena a 6 kW. Con meno di 20 W, senza un numero o con un'unità diversa da W e kW non c'è il cartellino e i pannelli stanno fermi.
+**Pannelli solari**
 
-![Scheda Base con i pannelli fotovoltaici, aspetto "fedele"](../images/base-solar.png)
+Con `solar_panels: true` sul tetto ci sono i pannelli, luminosi di giorno e scuri di notte. In `schema` non c'è un tetto, quindi l'opzione lì non cambia niente. Se aggiungi `pv_entity`, quando la produzione supera 20 W un cartellino sopra il tetto mostra la potenza (`FV 850 W`, `FV 3,4 kW`) con una piccola barra, i raggi del sole arrivano sui pannelli, un riflesso li attraversa e delle scintille scendono lungo il tetto fino al quadro elettrico della casa. Con più potenza le scintille sono più fitte e più veloci e il bagliore è più forte; la scala è fissa, piena a 6 kW. Con meno di 20 W, senza un numero o con un'unità diversa da W e kW non c'è il cartellino e i pannelli stanno fermi.
+
+| Molta produzione, 3,4 kW | Poca produzione, 0,4 kW |
+| --- | --- |
+| <img src="../images/base/base-solare-produzione.png" alt="Scheda Base con i pannelli solari: cartellino FV 3,4 kW, raggi di sole e scintille fitte" width="320"> | <img src="../images/base/base-solare-poca.png" alt="Scheda Base con i pannelli solari: cartellino FV 400 W, barra corta e poche scintille" width="320"> |
+
+Il flusso in movimento, a 3,4 kW:
+
+<img src="../images/base/base-solare-flusso.webp" alt="Animazione della scheda Base: le scintille scendono dai pannelli solari al quadro elettrico della casa" width="420">
 
 ```yaml
 # aggiungi queste righe alla scheda
@@ -167,6 +194,8 @@ outdoor_temp_entity: sensor.termometro_esterno
 
 > **La tavolozza vale solo su quel dispositivo.** La scheda non può scrivere nella configurazione della dashboard. Per avere gli stessi sensori su tutti i dispositivi imposta `power_entity`, `outdoor_temp_entity` e `pv_entity` nell'editor della scheda o nello YAML.
 
+<img src="../images/base/base-tavolozza.png" alt="Tavolozza della scheda Base: aspetti, colori, interruttore dei pannelli, i tre menu dei sensori e l'avviso che la scelta vale solo su questo dispositivo" width="420">
+
 **Cosa mostra ogni elemento e cosa gli serve**
 
 Un elemento senza la sua entità, o un numero senza valore, non si vede: nessun riquadro vuoto.
@@ -193,8 +222,12 @@ Un elemento senza la sua entità, o un numero senza valore, non si vede: nessun 
 - **Aria e lamelle** si muovono quando il compressore gira (`compressor_running`). La velocità segue la frequenza dell'inverter.
 - **Sbrinamento:** in tutti gli aspetti l'unità si copre di brina, con vapore e gocce. Non è un aspetto da scegliere: compare da solo.
 - **Pannelli fotovoltaici:** raggi di sole, riflesso e un flusso di scintille verso la casa quando `pv_entity` dice che stanno producendo, più vivaci con più potenza.
-- **Cielo:** cambia con l'ora del giorno, in tutti e tre gli aspetti: azzurro con il sole di giorno, rosa all'alba, arancione al tramonto, scuro con luna e stelle di notte. Le fasi seguono `sun.sun`, nel fuso orario di Home Assistant; senza `sun.sun` l'alba è alle 7:30 e il tramonto alle 17:30. Il meteo non è mostrato.
+- **Cielo:** alba, giorno, tramonto e notte, vedi *Giorno e notte* qui sopra.
 - Se il dispositivo chiede di ridurre le animazioni, tutto resta fermo; il cartellino del fotovoltaico con la potenza rimane.
+
+La scena dello sbrinamento:
+
+<img src="../images/base/base-sbrinamento.png" alt="Scheda Base durante uno sbrinamento: l'unità esterna è coperta di brina, con gocce e ghiaccioli" width="420">
 
 Se un circuito non esiste (per esempio l'acqua calda), sparisce anche dal disegno.
 

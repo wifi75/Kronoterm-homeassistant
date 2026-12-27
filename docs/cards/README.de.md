@@ -127,6 +127,25 @@ style: mista
 - `fedele` - das Haus schräg von oben, mit den Zahlen darum herum.
 - `schema` - Anlagenschema: Einheit, Rohre, Speicher und die Schichten des beheizten Bodens.
 
+| `fedele` | `mista` | `schema` |
+| --- | --- | --- |
+| <img src="../images/base/base-fedele.png" alt="Base-Karte, Aussehen 'fedele', am Tag" width="250"> | <img src="../images/base/base-giorno.png" alt="Base-Karte, Aussehen 'mista', am Tag" width="250"> | <img src="../images/base/base-schema.png" alt="Base-Karte, Aussehen 'schema', am Tag" width="250"> |
+
+**Tag und Nacht**
+
+Der Himmel und das Licht auf Haus und Boden ändern sich mit der Tageszeit, in allen drei Aussehen. Es gibt vier Phasen:
+
+- **Morgendämmerung**, rosa, von 40 Minuten vor bis 40 Minuten nach Sonnenaufgang;
+- **Tag**, blau mit Sonne und Wolken;
+- **Abenddämmerung**, orange, von 40 Minuten vor bis 40 Minuten nach Sonnenuntergang;
+- **Nacht**, dunkel mit Mond und Sternen.
+
+Sonnenaufgang und Sonnenuntergang kommen von `sun.sun`, in der Zeitzone von Home Assistant. Ohne `sun.sun` verwendet die Karte 7:30 und 17:30 Uhr. Einzustellen ist nichts, und das Wetter wird nicht gezeigt.
+
+| Tag | Abenddämmerung | Nacht |
+| --- | --- | --- |
+| <img src="../images/base/base-giorno.png" alt="Base-Karte am Tag: blauer Himmel mit Sonne und Wolken" width="250"> | <img src="../images/base/base-alba-tramonto.png" alt="Base-Karte bei Sonnenuntergang: Himmel in Orange und Violett, tief stehende Sonne" width="250"> | <img src="../images/base/base-notte.png" alt="Base-Karte in der Nacht: dunkler Himmel mit Mond und Sternen" width="250"> |
+
 **Farbe der Einheit.** `grigio` (hellgraue Seite, anthrazitfarbene Front) ist der Standard. `bianco` (weiß) und `antracite` (anthrazit) sind nur Beispiele, keine offiziellen Farben des Herstellers. Für jede andere Farbe schreiben Sie den Hexadezimalcode **in Anführungszeichen**: Ohne sie liest YAML `#` als Kommentar. Ein ungültiger Code gilt als `grigio`.
 
 ```yaml
@@ -136,9 +155,17 @@ unit_color: "#6f8a7a"
 quick_switch: false
 ```
 
-**Photovoltaikmodule.** Mit `solar_panels: true` liegen Module auf dem Dach, hell am Tag und dunkel in der Nacht. In `schema` gibt es kein Dach, dort ändert die Option nichts. Mit `pv_entity` zeigt außerdem ein Schild über dem Dach die Leistung (`FV 850 W`, `FV 3,4 kW`) mit einem kleinen Balken, solange die Erzeugung über 20 W liegt: Sonnenstrahlen treffen auf die Module, ein Lichtreflex läuft darüber und Funken wandern am Dach entlang zum Stromkasten des Hauses. Bei mehr Leistung sind die Funken dichter und schneller und das Leuchten stärker; die Skala ist fest, voll bei 6 kW. Bei weniger als 20 W, ohne Zahl oder mit einer anderen Einheit als W und kW gibt es kein Schild, und die Module stehen still.
+**Solarmodule**
 
-![Base-Karte mit Photovoltaikmodulen, Aussehen "fedele"](../images/base-solar.png)
+Mit `solar_panels: true` liegen Module auf dem Dach, hell am Tag und dunkel in der Nacht. In `schema` gibt es kein Dach, dort ändert die Option nichts. Mit `pv_entity` zeigt außerdem ein Schild über dem Dach die Leistung (`FV 850 W`, `FV 3,4 kW`) mit einem kleinen Balken, solange die Erzeugung über 20 W liegt: Sonnenstrahlen treffen auf die Module, ein Lichtreflex läuft darüber und Funken wandern am Dach entlang zum Stromkasten des Hauses. Bei mehr Leistung sind die Funken dichter und schneller und das Leuchten stärker; die Skala ist fest, voll bei 6 kW. Bei weniger als 20 W, ohne Zahl oder mit einer anderen Einheit als W und kW gibt es kein Schild, und die Module stehen still.
+
+| Hohe Erzeugung, 3,4 kW | Geringe Erzeugung, 0,4 kW |
+| --- | --- |
+| <img src="../images/base/base-solare-produzione.png" alt="Base-Karte mit Solarmodulen: Schild FV 3,4 kW, Sonnenstrahlen und dichte Funken" width="320"> | <img src="../images/base/base-solare-poca.png" alt="Base-Karte mit Solarmodulen: Schild FV 400 W, kurzer Balken und wenige Funken" width="320"> |
+
+Der Energiefluss in Bewegung, bei 3,4 kW:
+
+<img src="../images/base/base-solare-flusso.webp" alt="Animation der Base-Karte: Funken wandern von den Solarmodulen zum Stromkasten des Hauses" width="420">
 
 ```yaml
 # diese Zeilen zur Karte hinzufügen
@@ -167,6 +194,8 @@ outdoor_temp_entity: sensor.termometro_esterno
 
 > **Die Palette gilt nur auf diesem Gerät.** Die Karte kann nicht in die Konfiguration des Dashboards schreiben. Für dieselben Sensoren auf allen Geräten stellen Sie `power_entity`, `outdoor_temp_entity` und `pv_entity` im Editor der Karte oder in YAML ein.
 
+<img src="../images/base/base-tavolozza.png" alt="Palette der Base-Karte: Aussehen, Farben, Schalter für die Module, die drei Sensormenüs und der Hinweis, dass die Auswahl nur auf diesem Gerät gilt" width="420">
+
 **Was jedes Element zeigt und was es braucht**
 
 Ein Element ohne seine Entität oder eine Zahl ohne Wert wird nicht angezeigt: keine leeren Kacheln.
@@ -193,8 +222,12 @@ Ein Element ohne seine Entität oder eine Zahl ohne Wert wird nicht angezeigt: k
 - **Luft und Lamellen** bewegen sich, solange der Kompressor läuft (`compressor_running`). Die Geschwindigkeit folgt der Inverterfrequenz.
 - **Abtauung:** In jedem Aussehen ist die Einheit mit Reif bedeckt, mit Dampf und Tropfen. Das ist kein wählbares Aussehen: Es erscheint von selbst.
 - **Photovoltaikmodule:** Sonnenstrahlen, Lichtreflex und ein Funkenstrom zum Haus, solange `pv_entity` eine Erzeugung meldet, bei mehr Leistung lebhafter.
-- **Himmel:** Er ändert sich mit der Tageszeit, in allen drei Aussehen: am Tag blau mit Sonne, in der Morgendämmerung rosa, bei Sonnenuntergang orange, in der Nacht dunkel mit Mond und Sternen. Die Phasen folgen `sun.sun` in der Zeitzone von Home Assistant; ohne `sun.sun` ist Sonnenaufgang um 7:30 und Sonnenuntergang um 17:30 Uhr. Das Wetter wird nicht gezeigt.
+- **Himmel:** Morgendämmerung, Tag, Abenddämmerung und Nacht, siehe *Tag und Nacht* weiter oben.
 - Wenn Ihr Gerät weniger Bewegung verlangt, steht alles still; das Photovoltaik-Schild mit der Leistung bleibt.
+
+Die Karte während einer Abtauung:
+
+<img src="../images/base/base-sbrinamento.png" alt="Base-Karte während einer Abtauung: Die Außeneinheit ist mit Reif bedeckt, mit Tropfen und Eiszapfen" width="420">
 
 Gibt es einen Kreis nicht (zum Beispiel kein Warmwasser), verschwindet er auch aus der Zeichnung.
 

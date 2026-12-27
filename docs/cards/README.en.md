@@ -127,6 +127,25 @@ style: mista
 - `fedele` - the house seen from above at an angle, with the numbers around it.
 - `schema` - diagram of the system: unit, pipes, tank and the layers of the heated floor.
 
+| `fedele` | `mista` | `schema` |
+| --- | --- | --- |
+| <img src="../images/base/base-fedele.png" alt="Base card, 'fedele' look, by day" width="250"> | <img src="../images/base/base-giorno.png" alt="Base card, 'mista' look, by day" width="250"> | <img src="../images/base/base-schema.png" alt="Base card, 'schema' look, by day" width="250"> |
+
+**Day and night**
+
+The sky, and the light on the house and the ground, change with the time of day in all three looks. There are four phases:
+
+- **dawn**, pink, from 40 minutes before sunrise to 40 minutes after;
+- **day**, blue with sun and clouds;
+- **sunset**, orange, from 40 minutes before sunset to 40 minutes after;
+- **night**, dark with moon and stars.
+
+Sunrise and sunset come from `sun.sun`, in the time zone of Home Assistant. Without `sun.sun` the card uses 7:30 and 17:30. There is nothing to set, and the weather is not shown.
+
+| Day | Sunset | Night |
+| --- | --- | --- |
+| <img src="../images/base/base-giorno.png" alt="Base card by day: blue sky with sun and clouds" width="250"> | <img src="../images/base/base-alba-tramonto.png" alt="Base card at sunset: orange and purple sky, low sun" width="250"> | <img src="../images/base/base-notte.png" alt="Base card at night: dark sky with moon and stars" width="250"> |
+
 **Colour of the unit.** `grigio` (light grey side, anthracite front) is the default. `bianco` and `antracite` are only examples, not the manufacturer's official colours. For any other colour write the hexadecimal code **in quotes**: without them YAML reads `#` as a comment. A code that is not valid counts as `grigio`.
 
 ```yaml
@@ -136,9 +155,17 @@ unit_color: "#6f8a7a"
 quick_switch: false
 ```
 
-**Photovoltaic panels.** With `solar_panels: true` the roof has panels, bright by day and dark at night. In `schema` there is no roof, so the option changes nothing there. With `pv_entity` too, while production is above 20 W a label above the roof shows the power (`FV 850 W`, `FV 3,4 kW`) with a small bar, sunlight reaches the panels, a reflection runs over them and sparks go down along the roof to the electrical box of the house. With more power the sparks are closer together and faster and the glow is stronger; the scale is fixed, full at 6 kW. With less than that, without a number or with a unit other than W and kW, there is no label and the panels stand still.
+**Solar panels**
 
-![Base card with photovoltaic panels, "fedele" look](../images/base-solar.png)
+With `solar_panels: true` the roof has panels, bright by day and dark at night. In `schema` there is no roof, so the option changes nothing there. With `pv_entity` too, while production is above 20 W a label above the roof shows the power (`FV 850 W`, `FV 3,4 kW`) with a small bar, sunlight reaches the panels, a reflection runs over them and sparks go down along the roof to the electrical box of the house. With more power the sparks are closer together and faster and the glow is stronger; the scale is fixed, full at 6 kW. With less than that, without a number or with a unit other than W and kW, there is no label and the panels stand still.
+
+| High production, 3.4 kW | Low production, 0.4 kW |
+| --- | --- |
+| <img src="../images/base/base-solare-produzione.png" alt="Base card with solar panels: label FV 3,4 kW, sun rays and sparks close together" width="320"> | <img src="../images/base/base-solare-poca.png" alt="Base card with solar panels: label FV 400 W, short bar and few sparks" width="320"> |
+
+The flow in motion, at 3.4 kW:
+
+<img src="../images/base/base-solare-flusso.webp" alt="Animation of the Base card: sparks go down from the solar panels to the electrical box of the house" width="420">
 
 ```yaml
 # add these lines to the card
@@ -167,6 +194,8 @@ outdoor_temp_entity: sensor.termometro_esterno
 
 > **The palette is valid only on that device.** The card cannot write to the dashboard configuration. To have the same sensors on all devices, set `power_entity`, `outdoor_temp_entity` and `pv_entity` in the editor of the card or in YAML.
 
+<img src="../images/base/base-tavolozza.png" alt="Palette of the Base card: looks, colours, panels switch, the three sensor menus and the note that the choice is valid only on this device" width="420">
+
 **What each element shows and what it needs**
 
 An element without its entity, or a number without a value, is not shown: no empty tiles.
@@ -193,8 +222,12 @@ An element without its entity, or a number without a value, is not shown: no emp
 - **Air and louvres** move while the compressor runs (`compressor_running`). The speed follows the inverter frequency.
 - **Defrost:** in every look the unit is covered with frost, with vapour and drops. It is not a look to choose: it appears by itself.
 - **Photovoltaic panels:** sun rays, reflection and a flow of sparks towards the house while `pv_entity` says they are producing, livelier with more power.
-- **Sky:** it changes with the time of day, in all three looks: blue with the sun by day, pink at dawn, orange at sunset, dark with moon and stars at night. The phases follow `sun.sun`, in the time zone of Home Assistant; without `sun.sun` dawn is at 7:30 and sunset at 17:30. The weather is not shown.
+- **Sky:** dawn, day, sunset and night, see *Day and night* above.
 - If your device asks for reduced motion, everything stands still; the photovoltaic label with the power stays.
+
+The defrost scene:
+
+<img src="../images/base/base-sbrinamento.png" alt="Base card during a defrost: the outdoor unit is covered with frost, with drops and icicles" width="420">
 
 If a circuit does not exist (for example no hot water), it is removed from the drawing too.
 

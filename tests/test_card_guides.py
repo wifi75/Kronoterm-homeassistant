@@ -67,6 +67,26 @@ def test_links_and_images_exist(page):
 
 
 @pytest.mark.parametrize("page", [*GUIDES, *READMES], ids=lambda p: p.name)
+def test_images_are_light(page):
+    """Ogni immagine citata esiste e non pesa troppo: 400 KB, 1,5 MB per le animazioni WebP."""
+    images = re.findall(r'(?:!\[[^\]]*\]\(|src=")([^)"\s]+)', page.read_text("utf-8"))
+    local = {(page.parent / link).resolve() for link in images if not link.startswith("http")}
+    assert local
+    for image in local:
+        assert image.is_file(), image
+        assert image.stat().st_size < (1_500_000 if image.suffix == ".webp" else 400_000), image
+
+
+@pytest.mark.parametrize("guide", GUIDES, ids=lambda p: p.name)
+def test_base_chapter_shows_the_gallery_and_the_sensors(guide):
+    chapter = re.search(r"^## 1\. .*?(?=^## 2\. )", guide.read_text("utf-8"), re.M | re.S)[0]
+    for option in ("solar_panels", "pv_entity", "outdoor_temp_entity", "power_entity"):
+        assert f"`{option}`" in chapter, option
+    shown = set(re.findall(r'src="\.\./images/base/([^"]+)"', chapter))
+    assert shown == {image.name for image in (ROOT / "docs/images/base").iterdir()}
+
+
+@pytest.mark.parametrize("page", [*GUIDES, *READMES], ids=lambda p: p.name)
 def test_table_lists_every_registered_card(page):
     """Ogni scheda registrata ha la sua riga: anteprima, nome esatto e tipo, nell'ordine dei capitoli."""
     source = CARD.read_text("utf-8")

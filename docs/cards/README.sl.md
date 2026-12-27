@@ -127,6 +127,25 @@ style: mista
 - `fedele` - hiša, vidna poševno od zgoraj, s številkami okoli nje.
 - `schema` - shema sistema: enota, cevi, zalogovnik in plasti ogrevanih tal.
 
+| `fedele` | `mista` | `schema` |
+| --- | --- | --- |
+| <img src="../images/base/base-fedele.png" alt="Kartica Base, videz 'fedele', podnevi" width="250"> | <img src="../images/base/base-giorno.png" alt="Kartica Base, videz 'mista', podnevi" width="250"> | <img src="../images/base/base-schema.png" alt="Kartica Base, videz 'schema', podnevi" width="250"> |
+
+**Dan in noč**
+
+Nebo ter svetloba na hiši in tleh se spreminjajo glede na uro dneva, v vseh treh videzih. Faze so štiri:
+
+- **zora**, rožnata, od 40 minut pred sončnim vzhodom do 40 minut po njem;
+- **dan**, modro nebo s soncem in oblaki;
+- **sončni zahod**, oranžen, od 40 minut pred zahodom do 40 minut po njem;
+- **noč**, temno nebo z luno in zvezdami.
+
+Čas sončnega vzhoda in zahoda določa `sun.sun`, v časovnem pasu Home Assistanta. Brez `sun.sun` kartica uporabi 7:30 in 17:30. Ničesar ni treba nastaviti, vreme pa ni prikazano.
+
+| Dan | Sončni zahod | Noč |
+| --- | --- | --- |
+| <img src="../images/base/base-giorno.png" alt="Kartica Base podnevi: modro nebo s soncem in oblaki" width="250"> | <img src="../images/base/base-alba-tramonto.png" alt="Kartica Base ob sončnem zahodu: oranžno in vijolično nebo, nizko sonce" width="250"> | <img src="../images/base/base-notte.png" alt="Kartica Base ponoči: temno nebo z luno in zvezdami" width="250"> |
+
 **Barva enote.** `grigio` (svetlo siva stranica, antracitna sprednja stran) je privzeta. `bianco` (bela) in `antracite` (antracitna) sta samo primera, ne uradni barvi proizvajalca. Za drugo barvo zapišite šestnajstiško kodo **v narekovajih**: brez njih YAML znak `#` prebere kot komentar. Neveljavna koda velja kot `grigio`.
 
 ```yaml
@@ -136,9 +155,17 @@ unit_color: "#6f8a7a"
 quick_switch: false
 ```
 
-**Fotovoltaični paneli.** Z `solar_panels: true` so na strehi paneli, podnevi svetli in ponoči temni. V `schema` strehe ni, zato možnost tam ničesar ne spremeni. Če dodate `pv_entity`, oznaka nad streho kaže moč (`FV 850 W`, `FV 3,4 kW`) z majhnim stolpcem, dokler je proizvodnja nad 20 W: sončni žarki padajo na panele, čeznje potuje odsev, iskrice pa se ob strehi spuščajo do električne omarice hiše. Pri večji moči so iskrice gostejše in hitrejše, sij pa močnejši; lestvica je stalna, polna pri 6 kW. Pri manj kot 20 W, brez številke ali z enoto, ki ni W ali kW, oznake ni in paneli mirujejo.
+**Sončni paneli**
 
-![Kartica Base s fotovoltaičnimi paneli, videz "fedele"](../images/base-solar.png)
+Z `solar_panels: true` so na strehi paneli, podnevi svetli in ponoči temni. V `schema` strehe ni, zato možnost tam ničesar ne spremeni. Če dodate `pv_entity`, oznaka nad streho kaže moč (`FV 850 W`, `FV 3,4 kW`) z majhnim stolpcem, dokler je proizvodnja nad 20 W: sončni žarki padajo na panele, čeznje potuje odsev, iskrice pa se ob strehi spuščajo do električne omarice hiše. Pri večji moči so iskrice gostejše in hitrejše, sij pa močnejši; lestvica je stalna, polna pri 6 kW. Pri manj kot 20 W, brez številke ali z enoto, ki ni W ali kW, oznake ni in paneli mirujejo.
+
+| Velika proizvodnja, 3,4 kW | Majhna proizvodnja, 0,4 kW |
+| --- | --- |
+| <img src="../images/base/base-solare-produzione.png" alt="Kartica Base s sončnimi paneli: oznaka FV 3,4 kW, sončni žarki in goste iskrice" width="320"> | <img src="../images/base/base-solare-poca.png" alt="Kartica Base s sončnimi paneli: oznaka FV 400 W, kratek stolpec in malo iskric" width="320"> |
+
+Tok energije v gibanju, pri 3,4 kW:
+
+<img src="../images/base/base-solare-flusso.webp" alt="Animacija kartice Base: iskrice se spuščajo od sončnih panelov do električne omarice hiše" width="420">
 
 ```yaml
 # te vrstice dodajte kartici
@@ -167,6 +194,8 @@ outdoor_temp_entity: sensor.termometro_esterno
 
 > **Paleta velja samo na tej napravi.** Kartica ne more pisati v nastavitve nadzorne plošče. Za iste senzorje na vseh napravah nastavite `power_entity`, `outdoor_temp_entity` in `pv_entity` v urejevalniku kartice ali v YAML.
 
+<img src="../images/base/base-tavolozza.png" alt="Paleta kartice Base: videzi, barve, stikalo za panele, trije meniji s senzorji in opozorilo, da izbira velja samo na tej napravi" width="420">
+
 **Kaj kaže posamezen element in kaj potrebuje**
 
 Element brez svoje entitete ali številka brez vrednosti se ne prikaže: praznih ploščic ni.
@@ -193,8 +222,12 @@ Element brez svoje entitete ali številka brez vrednosti se ne prikaže: praznih
 - **Zrak in lamele** se premikajo, dokler kompresor deluje (`compressor_running`). Hitrost sledi frekvenci inverterja.
 - **Odtaljevanje:** v vseh videzih je enota prekrita z ivjem, s paro in kapljicami. To ni videz, ki bi ga izbrali: pojavi se sam.
 - **Fotovoltaični paneli:** sončni žarki, odsev in tok iskric proti hiši, dokler `pv_entity` kaže proizvodnjo, pri večji moči živahneje.
-- **Nebo:** spreminja se glede na uro dneva, v vseh treh videzih: podnevi modro s soncem, ob zori rožnato, ob zahodu oranžno, ponoči temno z luno in zvezdami. Faze sledijo `sun.sun` v časovnem pasu Home Assistanta; brez `sun.sun` je sončni vzhod ob 7:30, zahod pa ob 17:30. Vreme ni prikazano.
+- **Nebo:** zora, dan, sončni zahod in noč, glejte *Dan in noč* zgoraj.
 - Če naprava zahteva manj gibanja, vse miruje; oznaka fotovoltaike z močjo ostane.
+
+Kartica med odtaljevanjem:
+
+<img src="../images/base/base-sbrinamento.png" alt="Kartica Base med odtaljevanjem: zunanja enota je prekrita z ivjem, s kapljicami in ledenimi svečami" width="420">
 
 Če krog ne obstaja (na primer ni tople vode), izgine tudi z risbe.
 

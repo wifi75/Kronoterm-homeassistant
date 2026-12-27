@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+### Documentation
+- Base card: gallery of the day and night looks and of the solar panels feature in the four guides, with a preview in both READMEs.
+
 ## 2026-12-27 — v1.27.2
 
 ### Documentation

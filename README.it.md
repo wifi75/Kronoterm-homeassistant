@@ -152,7 +152,14 @@ style: mista
 - `unit_color`: colore dell'unità esterna, `grigio` (predefinito), `bianco`, `antracite` o un codice esadecimale tra virgolette, per esempio `"#6f8a7a"`. `bianco` e `antracite` sono esempi, non colori ufficiali del produttore.
 - `solar_panels: true` disegna i pannelli fotovoltaici sul tetto (`fedele` e `mista`). Con `pv_entity`, un sensore della potenza prodotta in W o kW, si animano mentre producono.
 - `power_entity`: un tuo sensore di potenza elettrica (W o kW) al posto del consumo Kronoterm.
+- `outdoor_temp_entity`: un tuo sensore di temperatura esterna (°C o °F) al posto di quello Kronoterm.
 - `quick_switch: false` nasconde il pulsante tavolozza, che cambia aspetto, colore, pannelli e sensori solo sul dispositivo in uso.
+
+Il cielo segue l'ora del giorno, e i pannelli solari mostrano quanto producono. Tutti gli aspetti e le scene sono nella guida:
+
+| Giorno | Notte | Pannelli solari |
+| --- | --- | --- |
+| [<img src="docs/images/base/base-giorno.png" alt="Scheda Base di giorno: cielo azzurro con sole e nuvole" width="250">](docs/cards/README.it.md#1-scheda-base-scheda-principale) | [<img src="docs/images/base/base-notte.png" alt="Scheda Base di notte: cielo scuro con luna e stelle" width="250">](docs/cards/README.it.md#1-scheda-base-scheda-principale) | [<img src="docs/images/base/base-solare-produzione.png" alt="Scheda Base con i pannelli solari: cartellino FV 3,4 kW, raggi di sole e scintille fitte" width="250">](docs/cards/README.it.md#1-scheda-base-scheda-principale) |
 
 Aspetto e colore si possono scegliere anche nell'editor visuale. Cosa serve a ogni elemento: [guida, capitolo 1](docs/cards/README.it.md#1-scheda-base-scheda-principale).
 

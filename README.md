@@ -152,7 +152,14 @@ style: mista
 - `unit_color`: colour of the outdoor unit, `grigio` (default), `bianco`, `antracite` or a hexadecimal code in quotes, for example `"#6f8a7a"`. `bianco` and `antracite` are examples, not official colours of the manufacturer.
 - `solar_panels: true` draws photovoltaic panels on the roof (`fedele` and `mista`). With `pv_entity`, a sensor of the power produced in W or kW, they are animated while they produce.
 - `power_entity`: your own electric power sensor (W or kW) in place of the Kronoterm consumption.
+- `outdoor_temp_entity`: your own outdoor temperature sensor (°C or °F) in place of the Kronoterm one.
 - `quick_switch: false` hides the palette button, which changes look, colour, panels and sensors only on the device in use.
+
+The sky follows the time of day, and the solar panels show what they produce. All the looks and scenes are in the guide:
+
+| Day | Night | Solar panels |
+| --- | --- | --- |
+| [<img src="docs/images/base/base-giorno.png" alt="Base card by day: blue sky with sun and clouds" width="250">](docs/cards/README.en.md#1-base-card-main-card) | [<img src="docs/images/base/base-notte.png" alt="Base card at night: dark sky with moon and stars" width="250">](docs/cards/README.en.md#1-base-card-main-card) | [<img src="docs/images/base/base-solare-produzione.png" alt="Base card with solar panels: label FV 3,4 kW, sun rays and sparks close together" width="250">](docs/cards/README.en.md#1-base-card-main-card) |
 
 Look and colour can also be chosen in the visual editor. What each element needs: [guide, chapter 1](docs/cards/README.en.md#1-base-card-main-card).
 
