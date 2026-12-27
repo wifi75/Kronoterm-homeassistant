@@ -1,5 +1,22 @@
 # Changelog
 
+## 2026-12-27 — v1.27.2
+
+### Documentation
+- Language bar on the repository home and full Italian README (`README.it.md`); the Italian cards guide now links to it.
+
+### Added
+- Base card: with `pv_entity`, while the panels produce more than 20 W a label above the roof shows the power (`FV 850 W`, `FV 3,4 kW`) with a small bar. Screen readers hear the power too.
+- Base card: new animation of the panels while they produce: sun rays, a clearer reflection and a flow of sparks going down to the electrical box of the house, closer together and faster with more power (fixed scale, full at 6 kW). Without production there is no label and the panels stand still. With reduced motion the label stays and nothing moves.
+- Base card: `outdoor_temp_entity`, your own outdoor temperature sensor in °C or °F in place of the Kronoterm one. It can be set in YAML, in the visual editor or, only for the device in use, in the palette (*Sensore temperatura esterna*). Without a valid value the Kronoterm temperature comes back.
+
+### Changed
+- Base card: the four phases of the day are now clearly different in all three looks: blue sky with sun and clouds by day, pink at dawn, orange at sunset, moon and stars at night. House, ground and panels follow the light.
+- Base card: in the look `fedele` the temperatures drawn over a bright sky have a dark background, so they stay readable.
+
+### Fixed
+- Base card: by day the sky was dark blue with a white disc and looked like night.
+
 ## 2026-12-27 — v1.27.1
 
 ### Added

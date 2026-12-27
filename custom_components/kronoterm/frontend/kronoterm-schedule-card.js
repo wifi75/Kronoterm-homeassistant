@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.27.1";
+const CARD_VERSION = "1.27.2";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -1609,6 +1609,7 @@ const BASE_ART = (() => {
   const DEFS = [
     lg("sky", [[0, "var(--s0)", 1], [0.45, "var(--s1)", 1], [0.8, "var(--s2)", 1], [1, "var(--s3)", 1]]),
     lg("skyw", [[0, "var(--s1)", 1], [0.6, "var(--s2)", 1], [1, "var(--s3)", 1]]),
+    rg("disc", [[0, "var(--d0)", 1], [0.55, "var(--d0)", 1], [1, "var(--d1)", 1]]),
     rg("sun", [[0, "var(--sun)", 0.95], [0.12, "var(--sun)", 0.5], [0.4, "var(--sun)", 0.14], [1, "var(--sun)", 0]]),
     lg("tank", [[0, "#59636f", 1], [0.14, "#d9dfe5", 1], [0.34, "#f6f8fa", 1], [0.62, "#a9b3bd", 1], [0.88, "#606b77", 1], [1, "#3d464f", 1]], 0, 0, 1, 0),
     lg("water", [[0, "#ff8a4c", 1], [0.38, "#e0576a", 1], [0.72, "#3b6fe0", 1], [1, "#1d4fb8", 1]]),
@@ -1665,9 +1666,12 @@ const BASE_ART = (() => {
       + `<rect x="${n(wx)}" y="${n(wy)}" width="${n(ww)}" height="${n(wh)}" fill="url(#tube)"/></g>`;
   };
   /* free(x, y): dove può stare una stella (non dietro ai numeri, dove sembrerebbe una virgola). */
-  const sky = (w, h, hz, sx, sy, r, free = () => true) => `<rect width="${w}" height="${h}" fill="url(#sky)"/>`
+  /* Nuvole: [x, y, scala, durata della deriva, solo di giorno (1)]. */
+  const clouds = (list) => `<g class="clouds">${list.map(([x, y, k, s, day]) => `<g${day ? ' class="dayc"' : ""} transform="translate(${x} ${y}) scale(${k})"><g class="cl" style="animation-duration:${s}s"><path d="M-30 9a8.5 8.5 0 0 1 1-17 13 13 0 0 1 24-5 10.5 10.5 0 0 1 18 4 9.2 9.2 0 0 1 16 5 6.6 6.6 0 0 1 0 13z"/><path d="M-30 9a8.5 8.5 0 0 1-7-5c12 3 54 3 72 0a6.6 6.6 0 0 1-6 5z" class="cls"/></g></g>`).join("")}</g>`;
+  /* sx, sy: sole di giorno e luna; lx, ly: sole basso di alba e tramonto; cs: nuvole. */
+  const sky = (w, h, hz, sx, sy, r, lx, ly, cs, free = () => true) => `<rect width="${w}" height="${h}" fill="url(#sky)"/>`
     + `<g class="stars" fill="#fff">${times(46, () => { const x = rnd() * w, y = rnd() * hz * 0.8; const star = `<circle cx="${n(x)}" cy="${n(y)}" r="${n(0.4 + rnd() * 0.8)}" class="tw" style="animation-delay:-${n(rnd() * 4)}s"/>`; return free(x, y) ? star : ""; })}</g>`
-    + `<g class="astro" style="--sx:${sx}px;--sy:${sy}px"><circle r="${r}" fill="url(#sun)" class="halo"/><circle class="disc" r="11"/><path class="moon" d="M4-11A11.5 11.5 0 1 0 11 5 9.5 9.5 0 0 1 4-11z"/></g>`;
+    + `<g class="astro" style="--sx:${sx}px;--sy:${sy}px;--lx:${lx}px;--ly:${ly}px"><circle r="${r}" fill="url(#sun)" class="halo"/><g class="rays">${times(12, (i) => `<path transform="rotate(${i * 30})" d="M-1.5 -18L0 -${i % 2 ? 25 : 30}L1.5 -18z"/>`)}</g><circle class="disc" r="13" fill="url(#disc)"/><path class="moon" d="M4-11A11.5 11.5 0 1 0 11 5 9.5 9.5 0 0 1 4-11z"/></g>${clouds(cs)}`;
   const hills = (w, y, at = "") => `<path ${at}d="M0 ${y - 34} C60 ${y - 50} 90 ${y - 62} 150 ${y - 40} S260 ${y - 70} 320 ${y - 52} 390 ${y - 60} ${w} ${y - 44} V${y + 14} H0z" style="fill:var(--h1)"/><path ${at}d="M0 ${y - 12} C50 ${y - 28} 120 ${y - 20} 190 ${y - 14} S330 ${y - 30} ${w} ${y - 18} V${y + 14} H0z" style="fill:var(--h2)"/>`;
 
   /* ---------- unità esterna: monoblocco squadrato a lamelle, faccia frontale 100x115 ---------- */
@@ -1709,9 +1713,9 @@ const BASE_ART = (() => {
 
   /* ---------- pannelli fotovoltaici ---------- */
 
-  /* Si vedono con data-solar=on; con data-pv=on (stanno producendo) una luce scorre sulle celle.
+  /* Si vedono con data-solar=on; con data-pv=on (stanno producendo) arrivano i raggi, un riflesso scorre sulle celle e l'energia scende verso casa.
      at: matrice del piano della falda; list: moduli [u, v, larghezza, altezza] su quel piano; nu, nv: celle per modulo. */
-  const PV_DEFS = lg("pvC", [[0, "var(--pv0)", 1], [1, "var(--pv1)", 1]], 0, 0, 1, 1) + lg("pvR", [[0, "#fff", 0.1], [0.5, "#fff", 1], [1, "#fff", 0.25]], 0, 0, 1, 0) + lg("pvS", [[0, "#dff1ff", 0], [0.5, "#f4fbff", 1], [1, "#dff1ff", 0]], 0, 0, 1, 0);
+  const PV_DEFS = lg("pvC", [[0, "var(--pv0)", 1], [1, "var(--pv1)", 1]], 0, 0, 1, 1) + lg("pvR", [[0, "#fff", 0.1], [0.5, "#fff", 1], [1, "#fff", 0.25]], 0, 0, 1, 0) + lg("pvS", [[0, "#dff1ff", 0], [0.5, "#f4fbff", 1], [1, "#dff1ff", 0]], 0, 0, 1, 0) + rg("pvW", [[0, "#fff6cf", 1], [0.35, "#ffdf85", 0.6], [1, "#ffc94d", 0]], 'cx=".5" cy=".3" r=".6"');
   const panels = (id, at, list, nu, nv, frame) => {
     const box = (k) => list.map(([u, v, w, h]) => `M${n(u + k)} ${n(v + k)}h${n(w - 2 * k)}v${n(h - 2 * k)}h-${n(w - 2 * k)}z`).join("");
     const lines = list.map(([u, v, w, h]) => times(nu - 1, (i) => `M${n(u + (w * (i + 1)) / nu)} ${n(v)}v${n(h)}`) + times(nv - 1, (i) => `M${n(u)} ${n(v + (h * (i + 1)) / nv)}h${n(w)}`)).join("");
@@ -1722,20 +1726,27 @@ const BASE_ART = (() => {
       + list.map(([u, v, w, h]) => `<rect x="${n(u + frame)}" y="${n(v + frame)}" width="${n(w - 2 * frame)}" height="${n(h - 2 * frame)}" fill="url(#pvC)"/>`).join("")
       + `<g clip-path="url(#${id})"><path d="${lines}" fill="none" style="stroke:var(--pvl)" stroke-width=".45"/>`
       + `<g class="pvr">${band(u0 + (u1 - u0) * 0.2, (u1 - u0) * 0.13, 'fill="url(#pvR)"')}${band(u0 + (u1 - u0) * 0.72, (u1 - u0) * 0.07, 'fill="url(#pvR)"')}</g>`
-      + `<path class="pvb" d="${box(0)}"/>${band(u0 - 32, 30, `class="pvs" fill="url(#pvS)" style="--pvd:${n(u1 - u0 + 80)}px"`)}</g>`);
+      + `<path class="pvb" d="${box(0)}" fill="url(#pvW)"/>${band(u0 - 48, 46, `class="pvs" fill="url(#pvS)" style="--pvd:${n(u1 - u0 + 96)}px"`)}</g>`);
   };
   /* Brillii negli angoli dei moduli, in coordinate del disegno. */
   const glints = (list) => `<g class="pvk">${list.map(([x, y], i) => `<path d="M${n(x)} ${n(y - 6)}l1.1 4.9 4.9 1.1-4.9 1.1-1.1 4.9-1.1-4.9-4.9-1.1 4.9-1.1z" style="animation-delay:-${n(i * 0.8)}s"/>`).join("")}</g>`;
+
+  /* Energia che scende dai pannelli al quadro di casa: linea, alone e scintille (tratti lunghi zero con punta tonda). */
+  const energy = (list) => `<g fill="none" stroke-linejoin="round" stroke-linecap="round">${list.map((d) => `<path d="${d}" stroke="#aab6c1" stroke-width="1.1" opacity=".7"/><g class="pvn"><path d="${d}" stroke="#141a12" stroke-width="3.4" opacity=".75"/><path d="${d}" class="pvl" stroke-width="1.4"/><path d="${d}" class="pvf pvh" stroke-width="7" filter="url(#b2)"/><path d="${d}" class="pvf" stroke-width="3.2"/></g>`).join("")}</g>`;
+  /* Raggi dal sole (di giorno) ai pannelli. */
+  const beams = (sx, sy, list, wedges) => `<radialGradient id="pvY" gradientUnits="userSpaceOnUse" cx="${sx}" cy="${sy}" r="170"><stop offset="0" stop-color="#fff0a0" stop-opacity=".95"/><stop offset=".55" stop-color="#ffe680" stop-opacity=".7"/><stop offset="1" stop-color="#ffe680" stop-opacity=".25"/></radialGradient><g class="pvy" stroke="url(#pvY)" fill="none" stroke-linecap="round">${wedges.map((w) => `<polygon points="${pts([sx, sy], ...w)}" fill="url(#pvY)" stroke="none" opacity=".2"/>`).join("")}${list.map(([x, y], i) => { const a = Math.hypot(x - sx, y - sy), k = 20 / a; return `<path d="M${n(sx + (x - sx) * k)} ${n(sy + (y - sy) * k)}L${n(x)} ${n(y)}" stroke-width="2.6" style="animation-delay:-${n(i * 0.37)}s"/>`; }).join("")}</g>`;
+  /* Quadro a cui arriva la linea. */
+  const box = (x, y, w, h) => `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="1.4" fill="#eef2f5" stroke="#20272e" stroke-width="1"/><circle cx="${x + w / 2}" cy="${y + h * 0.3}" r="1.5" class="pvd"/><path d="M${x + 2.5} ${y + h * 0.65}h${w - 5}" stroke="#7b8792" stroke-width="1"/>`;
 
   /* ---------- "mista": casa in sezione ---------- */
 
   const mista = () => {
     const g = 372;
-    let s = sky(420, g + 4, g, 74, 206, 130) + hills(420, g - 8);
+    let s = sky(420, g + 4, g, 72, 200, 130, 144, 300, [[112, 240, 0.7, 70], [372, 158, 0.75, 90], [22, 250, 0.55, 110]]) + hills(420, g - 8);
     s += `<rect y="${g}" width="420" height="80" fill="url(#gC)"/>`;
     s += lg("gC", [[0, "var(--g0)", 1], [0.5, "var(--g1)", 1], [1, "var(--bg)", 1]]);
-    s += lg("roofC", [[0, "#4a5561", 1], [1, "#232b33", 1]]) + lg("wallC", [[0, "#f1ede6", 1], [1, "#b9b3a9", 1]], 0, 0, 1, 0);
-    s += lg("backC", [[0, "#6a5646", 1], [1, "#a5866a", 1]]) + lg("sideC", [[0, "#3a3029", 1], [1, "#5c4a3c", 1]], 0, 0, 1, 0) + lg("sideC2", [[0, "#5c4a3c", 1], [1, "#3a3029", 1]], 0, 0, 1, 0);
+    s += lg("roofC", [[0, "var(--r0)", 1], [1, "var(--r1)", 1]]) + lg("wallC", [[0, "var(--w0)", 1], [1, "var(--w1)", 1]], 0, 0, 1, 0);
+    s += lg("backC", [[0, "var(--b0)", 1], [1, "var(--b1)", 1]]) + lg("sideC", [[0, "#3a3029", 1], [1, "#5c4a3c", 1]], 0, 0, 1, 0) + lg("sideC2", [[0, "#5c4a3c", 1], [1, "#3a3029", 1]], 0, 0, 1, 0);
     s += lg("floorC", [[0, "#6e5541", 1], [1, "#a88461", 1]]) + lg("ceilC", [[0, "#2e2621", 1], [1, "#4a3c32", 1]]) + lg("techC", [[0, "#2c3944", 1], [1, "#4a5b69", 1]]);
     s += lg("lite", [[0, "#ffd9a0", 0.55], [1, "#ffd9a0", 0]]) + lg("slab", [[0, "#aab0b5", 1], [1, "#6d757c", 1]]);
     s += lg("cut", [[0, "#fff", 1], [0.35, "#fff", 1], [1, "#fff", 0]], 0, 0, 1, 0) + '<mask id="cutM" maskUnits="userSpaceOnUse" x="60" y="350" width="110" height="80"><rect x="60" y="350" width="110" height="80" fill="url(#cut)"/></mask>';
@@ -1748,7 +1759,7 @@ const BASE_ART = (() => {
     /* soggiorno, finestra, lampada */
     s += '<path d="M246 246l18 15v77l-18 30z" fill="url(#sideC)"/><path d="M396 246l-18 15v77l18 30z" fill="url(#sideC2)"/><path d="M246 246h150l-18 15H264z" fill="url(#ceilC)"/><rect x="264" y="261" width="114" height="77" fill="url(#backC)"/><path d="M246 368l18-30h114l18 30z" fill="url(#floorC)"/>';
     s += '<rect x="272" y="270" width="54" height="50" fill="url(#skyw)"/><path d="M272 312c12-8 22-3 30-6s16-4 24-1v15h-54z" style="fill:var(--h1)"/><path d="M280 320l22-50h10l-22 50z" fill="#fff" opacity=".2"/><rect x="272" y="270" width="54" height="50" fill="none" stroke="#efe9df" stroke-width="2.2"/><path d="M299 270v50" stroke="#efe9df" stroke-width="1.6"/>';
-    s += '<path d="M352 252v20" stroke="#15110e" stroke-width="1"/><path d="M343 281a9 9 0 0 1 18 0z" fill="#1d1815"/><path d="M344 281h16l17 57h-50z" fill="url(#lite)"/><ellipse cx="352" cy="281.5" rx="7" ry="1.5" fill="#fff0d0"/>';
+    s += '<path d="M352 252v20" stroke="#15110e" stroke-width="1"/><path d="M343 281a9 9 0 0 1 18 0z" fill="#1d1815"/><path d="M344 281h16l17 57h-50z" fill="url(#lite)" class="lamp"/><ellipse cx="352" cy="281.5" rx="7" ry="1.5" fill="#fff0d0"/>';
     /* serpentina nel pavimento, in prospettiva: u 0 davanti, 1 dietro */
     const P = (x, u) => { const y = 366 - 26 * u; return `${n(321 + x * (70 - 18 * ((368 - y) / 30)))} ${n(y)}`; };
     const d = times(8, (i) => { const w = 1 - (1 - i / 7) ** 1.5; const a = i % 2 ? 1 : -1; return `${i ? "L" : "M"}${P(a, w)}L${P(-a, w)}`; });
@@ -1762,6 +1773,7 @@ const BASE_ART = (() => {
     const pu = [135 / 160.6, 87 / 160.6].map(n4), row = Array.from({ length: 5 }, (_, i) => [9 + i * 28.6, 2, 27.4, 12]);
     s += `<g class="pv">${PV_DEFS}<path d="M146 233 281 146 416 233V220L281 133 146 220z" fill="#2b343d"/><path d="M146 220 281 133 416 220" fill="none" stroke="#6b7884" stroke-width=".8"/>${panels("pvA", `matrix(${pu[0]} -${pu[1]} 0 -1 146 233)`, row, 5, 2, 0.8)}${panels("pvB", `matrix(-${pu[0]} -${pu[1]} 0 -1 416 233)`, row, 5, 2, 0.8)}${glints([[178, 201], [250, 155], [337, 173], [385, 203]])}</g>`;
     s += '<path d="M281 146 146 233l5.5 8.5L281 158.5 410.5 241.5l5.5-8.5z" fill="url(#roofC)"/><path d="M146 233 281 146l135 87" fill="none" stroke="#9aa7b4" stroke-opacity=".8" stroke-width="1.2"/>';
+    s += `<g class="pv">${beams(72, 200, [[166, 211], [196, 191], [226, 172], [256, 152]], [[[262, 145], [150, 219]]])}${energy(["M411 235.5L281 151.5 151.5 235.5V262"])}${box(146, 262, 11, 17)}</g>`;
     /* tubi interrati: quelli in uso passano sopra agli altri */
     const pipes = (list, cls) => list.map(([p, k]) => pipe(p, k, cls, 6)).join("");
     const dh = [["M104 371V388q0 6 6 6H188q6 0 6-6V346", "sup"], ["M210 346V401q0 6-6 6H98q-6 0-6-6V371", "ret"]];
@@ -1787,10 +1799,10 @@ const BASE_ART = (() => {
     const seg = (a, b) => `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`;
     const poly = (fill, ...p) => `<polygon points="${pts(...p)}" fill="${fill}"/>`;
     const range = (a, b, st) => { const o = []; for (let v = a; v < b; v += st) o.push(v); return o; };
-    let s = sky(420, 500, 300, 200, 160, 130, (x, y) => y < 155 || (x > 130 && x < 260)) + hills(420, 300);
+    let s = sky(420, 500, 300, 152, 188, 130, 26, 256, [[34, 250, 0.62, 110, 1], [396, 268, 0.6, 80, 1]], (x, y) => y < 155 || (x > 130 && x < 260)) + hills(420, 300);
     s += lg("gA", [[0, "var(--g0)", 1], [0.55, "var(--g1)", 1], [1, "var(--bg)", 1]]) + '<rect y="300" width="420" height="200" fill="url(#gA)"/>';
-    s += lg("wL", [[0, "#efebe4", 1], [1, "#bdb7ad", 1]]) + lg("wR", [[0, "#c9c3b9", 1], [1, "#8f8a82", 1]]) + lg("rR", [[0, "#5b6773", 1], [1, "#323b45", 1]]) + lg("rL", [[0, "#2c343d", 1], [1, "#1f262d", 1]]);
-    s += lg("in", [[0, "#ffcf8f", 1], [1, "#c97a3a", 1]]) + lg("wood", [[0, "#9a6a45", 1], [1, "#6d4730", 1]]) + lg("plat", [[0, "#3b474f", 1], [1, "#222b32", 1]]);
+    s += lg("wL", [[0, "var(--w0)", 1], [1, "var(--w1)", 1]]) + lg("wR", [[0, "var(--w2)", 1], [1, "var(--w3)", 1]]) + lg("rR", [[0, "var(--r2)", 1], [1, "var(--r3)", 1]]) + lg("rL", [[0, "#2c343d", 1], [1, "#1f262d", 1]]);
+    s += lg("in", [[0, "#ffcf8f", 1], [1, "#c97a3a", 1]]) + lg("wood", [[0, "#9a6a45", 1], [1, "#6d4730", 1]]) + lg("plat", [[0, "var(--p0)", 1], [1, "var(--p1)", 1]]);
     /* piattaforma */
     const a = [P(-24, -20), P(232, -20), P(232, 176), P(-24, 176)];
     const dn = (p) => [p[0], p[1] + 11];
@@ -1799,14 +1811,14 @@ const BASE_ART = (() => {
     s += `<polygon points="${pts(...a)}" fill="url(#plat)" stroke="#7f8f9b" stroke-opacity=".5" stroke-width="1"/>`;
     s += `<path d="${range(6, 232, 30).map((x) => seg(P(x, -20), P(x, 176))).join("")}${range(10, 176, 30).map((y) => seg(P(-24, y), P(232, y))).join("")}" stroke="#fff" stroke-opacity=".05" stroke-width="1"/>`;
     /* ombra della casa e alone del pavimento caldo */
-    s += `<polygon points="${pts(P(0, 150), P(120, 150), P(150, 140), P(150, -6), P(120, 0))}" fill="#000" opacity=".4" filter="url(#b4)"/>`;
+    s += `<polygon points="${pts(P(0, 150), P(120, 150), P(150, 140), P(150, -6), P(120, 0))}" fill="#000" style="opacity:var(--shd)" filter="url(#b4)"/>`;
     const e = pts(P(-7, 157), P(127, 157), P(127, -7));
     s += `<g class="s-heat"><polyline points="${e}" fill="none" stroke="#ff7a2a" stroke-width="13" opacity=".6" filter="url(#b4)"/><polyline class="fcg" points="${e}" fill="none" stroke-width="2.5"/></g>`;
     /* muri */
     s += poly("url(#wL)", P(0, 150), P(120, 150), P(120, 150, HH), P(60, 150, HH + RI), P(0, 150, HH)) + poly("url(#wR)", P(120, 150), P(120, 0), P(120, 0, HH), P(120, 150, HH));
     const win = (x, y, w, h, m) => {
       const r = (k, fill) => `<rect x="${x - k}" y="${y - k}" width="${w + 2 * k}" height="${h + 2 * k}" fill="${fill}"/>`;
-      return r(1.5, "#20272e") + r(0, "url(#in)") + r(0, 'url(#skyw)" opacity=".22')
+      return r(1.5, "#20272e") + r(0, "url(#in)") + r(0, 'url(#skyw)" style="opacity:var(--wsk)')
         + times(m, (i) => `<path d="M${n(x + (w * (i + 1)) / (m + 1))} ${y}v${h}" stroke="#20272e" stroke-width="1.6"/>`)
         + `<path d="M${n(x + w * 0.08)} ${y + h}l${n(w * 0.38)}-${h}h${n(w * 0.16)}l-${n(w * 0.38)} ${h}z" fill="#fff" opacity=".28"/>`;
     };
@@ -1829,6 +1841,9 @@ const BASE_ART = (() => {
     s += `<g class="pv">${PV_DEFS}${G(plane(low), `<path d="${mods.map(([u, v, w, h]) => `M${n(u - 0.5)} ${v}h${w + 1}v${h + 1.5}h-${w + 1}z`).join("")}" fill="#000" opacity=".5"/>`)}${panels("pvA", plane(o), mods, 3, 5, 0.9)}${glints([T(66, 152, 2), T(94, 53, 2), T(66, 12, 2), T(122, 112, 2)])}</g>`;
     s += poly("#48535e", T(-9, f), T(60, f), T(60, f, -7), T(-9, f, -7)) + poly("#59656f", T(60, f), T(129, f), T(129, f, -7), T(60, f, -7)) + poly("#252d35", T(129, f), T(129, bk), T(129, bk, -5), T(129, f, -7));
     s += `<polyline points="${pts(T(-9, f), T(60, f), T(129, f))}" fill="none" stroke="#c3ced9" stroke-opacity=".75" stroke-width="1.1"/><path d="${seg(T(60, f), T(60, bk))}" stroke="#c3ced9" stroke-opacity=".6" stroke-width="1.3"/>`;
+    /* linea dei pannelli: scende fra i moduli, segue la gronda e arriva al quadro sulla parete */
+    const run = (y) => `M${[T(63, y, 3), T(126, y, 3), T(126, 101, 3), P(121, 101, HH - 12), P(121, 101, 52)].map((p) => p.map(n).join(" ")).join("L")}`;
+    s += `<g class="pv">${beams(152, 188, [T(70, 146, 2), T(82, 122, 2), T(70, 52, 2), T(88, 26, 2)], [[T(62, 156, 2), T(123, 156, 2), T(123, 114, 2), T(62, 114, 2)], [T(62, 62, 2), T(123, 62, 2), T(123, 4, 2), T(62, 4, 2)]])}${energy([run(132.5), run(42)])}${G(`matrix(${c} -${sn} 0 1 ${n(R[0])} ${n(R[1])})`, box(47.5, 24, 9.5, 15))}</g>`;
     /* tubi a terra */
     s += pipe(seg(P(158, 62, 4), P(121, 62, 4)), "sup", "p-dhw p-heat p-ext", 5.5) + pipe(seg(P(121, 74, 4), P(158, 74, 4)), "ret", "p-dhw p-heat p-ext", 5.5);
     /* unità esterna */
@@ -1860,7 +1875,7 @@ const BASE_ART = (() => {
     let s = lg("bgB", [[0, "#16222e", 1], [0.5, "#111a22", 1], [1, "#10161c", 1]]) + '<rect width="420" height="560" fill="url(#bgB)"/>';
     s += '<pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r=".8" fill="#fff" opacity=".1"/></pattern><rect width="420" height="560" fill="url(#dots)"/><ellipse cx="110" cy="235" rx="170" ry="110" fill="url(#aqua)" opacity=".25"/>';
     /* riquadro del cielo dietro l'unità */
-    s += `<clipPath id="cs"><rect x="14" y="152" width="222" height="146" rx="14"/></clipPath><g clip-path="url(#cs)">${G("translate(14 152)", `${sky(222, 146, 130, 196, 30, 80)}${hills(420, 132, 'transform="scale(.53 1)" ')}<rect y="122" width="222" height="24" style="fill:var(--g0)"/>`)}</g><rect x="14" y="152" width="222" height="146" rx="14" fill="none" stroke="#fff" stroke-opacity=".16"/>`;
+    s += `<clipPath id="cs"><rect x="14" y="152" width="222" height="146" rx="14"/></clipPath><g clip-path="url(#cs)">${G("translate(14 152)", `${sky(222, 146, 130, 192, 32, 80, 198, 82, [[42, 26, 0.6, 80], [120, 10, 0.4, 100]])}${hills(420, 132, 'transform="scale(.53 1)" ')}<rect y="122" width="222" height="24" style="fill:var(--g0)"/>`)}</g><rect x="14" y="152" width="222" height="146" rx="14" fill="none" stroke="#fff" stroke-opacity=".16"/>`;
     const heat = pipe("M172 280V318q0 8 8 8H293q8 0 8 8V420", "sup", "p-heat", 9) + pipe("M226 455V350q0-8-8-8H148q-8 0-8-8V280", "ret", "p-heat", 9);
     const dhw = pipe("M172 280V318q0 8-8 8H112q-8 0-8 8V372", "sup", "p-dhw", 9) + pipe("M66 372V350q0-8 8-8H132q8 0 8-8V280", "ret", "p-dhw", 9);
     s += `${part("floor", heat)}${part("dhw", dhw)}<g class="s-heat">${heat}</g>`;
@@ -1902,7 +1917,7 @@ const BASE_ART = (() => {
 const BASE_LOOKS = [["fedele", "Fedele"], ["schema", "Schema impianto"], ["mista", "Mista"]];
 const BASE_COLORS = [["grigio", "Grigio"], ["bianco", "Bianco"], ["antracite", "Antracite"]];
 const PV_MIN = 20; // W: sotto, i pannelli stanno fermi
-const PV_FULL = 5000; // W: da qui in su l'animazione è al massimo. Scala fissa, non dipende dall'impianto.
+const PV_FULL = 6000; // W: da qui in su l'animazione è al massimo. Scala fissa, non dipende dall'impianto.
 const BASE_CUSTOM = "#6f8a7a"; // proposta quando nessun colore personalizzato è ancora stato scelto
 
 /* Colore valido (nome o #rrggbb), altrimenti null. */
@@ -1916,17 +1931,17 @@ function unitColor(value) {
 /* Aspetto, colore, pannelli e sensori scritti nella configurazione, con i valori predefiniti ("" = nessun sensore proprio). */
 function baseConfigured(config) {
   const id = (v) => (typeof v === "string" ? v.trim() : "");
-  return { look: config.style || "mista", color: unitColor(config.unit_color) || "grigio", solar: config.solar_panels === true, power: id(config.power_entity), pv: id(config.pv_entity) };
+  return { look: config.style || "mista", color: unitColor(config.unit_color) || "grigio", solar: config.solar_panels === true, power: id(config.power_entity), out: id(config.outdoor_temp_entity), pv: id(config.pv_entity) };
 }
 
 /* La scelta fatta con la tavolozza vale per questo browser. La chiave contiene quello che dice la configurazione:
    due schede diverse non si disturbano, e una modifica della configurazione si vede subito. */
-const baseStoreKey = (conf) => `kronoterm-base-card:${conf.look}:${conf.color}${conf.solar ? ":fv" : ""}${conf.power ? `:c=${conf.power}` : ""}${conf.pv ? `:p=${conf.pv}` : ""}`;
+const baseStoreKey = (conf) => `kronoterm-base-card:${conf.look}:${conf.color}${conf.solar ? ":fv" : ""}${conf.power ? `:c=${conf.power}` : ""}${conf.out ? `:t=${conf.out}` : ""}${conf.pv ? `:p=${conf.pv}` : ""}`;
 function baseChoice(conf) {
   try {
     const x = JSON.parse(localStorage.getItem(baseStoreKey(conf))) || {};
     const id = (k) => (x[k] === "" || /^sensor\.[a-z0-9_]+$/.test(x[k]) ? x[k] : conf[k]);
-    return { look: BASE_LOOKS.some(([k]) => k === x.look) ? x.look : conf.look, color: unitColor(x.color) || conf.color, solar: typeof x.solar === "boolean" ? x.solar : conf.solar, power: id("power"), pv: id("pv") };
+    return { look: BASE_LOOKS.some(([k]) => k === x.look) ? x.look : conf.look, color: unitColor(x.color) || conf.color, solar: typeof x.solar === "boolean" ? x.solar : conf.solar, power: id("power"), out: id("out"), pv: id("pv") };
   } catch (err) {
     return conf;
   }
@@ -1938,14 +1953,22 @@ function saveBaseChoice(conf, choice) {
   } catch (err) { /* memoria del browser non disponibile: la scelta vale fino al ricaricamento */ }
 }
 
-/* Voci di un menu dei sensori: quelli di potenza presenti in Home Assistant, per nome. Quello in uso c'è sempre. */
-function powerOptions(states, none, current) {
+/* Voci di un menu dei sensori: quelli del tipo richiesto (device_class) presenti in Home Assistant, per nome. Quello in uso c'è sempre. */
+function powerOptions(states, none, current, kind = "power") {
   const list = Object.keys(states || {})
-    .filter((id) => id.startsWith("sensor.") && ((states[id].attributes || {}).device_class === "power" || id === current))
+    .filter((id) => id.startsWith("sensor.") && ((states[id].attributes || {}).device_class === kind || id === current))
     .map((id) => [id, `${(states[id].attributes || {}).friendly_name || id} (${id})`])
     .sort((a, b) => a[1].localeCompare(b[1], "it"));
   if (current && !list.some(([id]) => id === current)) list.unshift([current, `${current} (non disponibile)`]);
   return [["", none], ...list].map(([id, text]) => `<option value="${esc(id)}"${id === (current || "") ? " selected" : ""}>${esc(text)}</option>`).join("");
+}
+
+/* Temperatura in °C di un sensore scelto dall'utente. Senza unità vale come °C; con un'altra unità o senza un numero è null. */
+function ownCelsius(st) {
+  const v = st && String(st.state).trim() !== "" ? Number(st.state) : NaN;
+  const unit = String((st && st.attributes && st.attributes.unit_of_measurement) || "°C").trim().toUpperCase();
+  if (!Number.isFinite(v)) return null;
+  return unit === "°C" ? v : unit === "°F" ? ((v - 32) * 5) / 9 : null;
 }
 
 /* Alba, giorno, tramonto o notte. Da sun.sun; senza, alba alle 7:30 e tramonto alle 17:30. */
@@ -1988,21 +2011,33 @@ svg{display:block}
 [data-color=antracite]{--unit-body:#474c52;--unit-front:#141618;--unit-plinth:#2a2e32}
 [data-color=custom]{--unit-body:var(--unit-custom);--unit-front:#24282a;--unit-plinth:#3b4143}
 .scn{--hz:45;--rip:calc(142s/var(--hz));--pw:calc(var(--hz)/71);--flow:calc(56.8s/var(--hz));--bg:#10161c;--s0:#0c1c30;--s1:#163e66;--s2:#3f7ba8;--s3:#b9cfd8;--sun:#fff0cf;--h1:#2c5470;--h2:#1c3b4c;--g0:#25373a;--g1:#121b20}
+/* w: muri, r: tetto, b: interno, p: piattaforma, d: disco del sole, wsk: cielo riflesso nei vetri, shd: ombra della casa */
+.scn{--w0:#f1ede6;--w1:#bbb5ab;--w2:#c9c3b9;--w3:#8f8a82;--r0:#4a5561;--r1:#232b33;--r2:#5b6773;--r3:#323b45;--b0:#6a5646;--b1:#a5866a;--p0:#3b474f;--p1:#222b32;--d0:#fffaf0;--d1:#fffaf0;--wsk:.22;--shd:.4}
 .scn{--pv0:#2f67b4;--pv1:#122a57;--pvl:rgba(178,208,245,.5);--pvf:#b4c1cd;--pvr:.3}
-.scn[data-sky=alba]{--pv0:#3a5590;--pv1:#1a2549;--pvf:#a99fa6;--pvr:.22;--s0:#101a33;--s1:#3a3f6b;--s2:#b4736f;--s3:#f3c08c;--sun:#ffd9a0;--h1:#4a4660;--h2:#292c40}
-.scn[data-sky=tramonto]{--pv0:#3b4c86;--pv1:#191f42;--pvf:#a5939b;--pvr:.2;--s0:#0f1530;--s1:#3b3161;--s2:#b4525a;--s3:#f7a45c;--sun:#ffc27a;--h1:#45324f;--h2:#251f35;--g0:#2a2a33}
+.scn[data-sky=giorno]{--pv0:#4a97ee;--pv1:#1546a3;--pvl:rgba(214,234,255,.6);--pvf:#dde6ee;--pvr:.5;--s0:#1d7fd8;--s1:#3d9ce9;--s2:#86ccf6;--s3:#dcf4fb;--sun:#fff3b8;--d0:#fff6b8;--d1:#ffd23f;--h1:#8fc0c9;--h2:#659f72;--g0:#5b9157;--g1:#25352a;--cl:#fff;--w0:#fffdf8;--w1:#e2dbcd;--w2:#ece5d8;--w3:#bfb7a9;--r0:#76838f;--r1:#414c57;--r2:#8492a0;--r3:#55616d;--b0:#8d745e;--b1:#cdac8a;--p0:#8b9aa3;--p1:#46535c;--wsk:.78;--shd:.3}
+.scn[data-sky=alba]{--pv0:#5a6fb0;--pv1:#28336a;--pvf:#c4b2bb;--pvr:.3;--s0:#4a5a9c;--s1:#9a7fb8;--s2:#f0a3ac;--s3:#ffdcae;--sun:#ffe3b0;--d0:#fff1cd;--d1:#ffc48a;--h1:#8a7296;--h2:#564c6c;--g0:#4d4c5c;--g1:#1c2029;--cl:#ffd3d3;--w0:#fdebe2;--w1:#d3b4ae;--w2:#dcc2be;--w3:#9b8589;--r0:#665f73;--r1:#332f40;--r2:#756c82;--r3:#423d51;--p0:#5b5a69;--p1:#2e303b;--wsk:.45;--shd:.34}
+.scn[data-sky=tramonto]{--pv0:#5a5a9c;--pv1:#272450;--pvf:#c9a596;--pvr:.3;--s0:#3a3472;--s1:#8c4682;--s2:#ea6a55;--s3:#ffb95a;--sun:#ffc061;--d0:#ffe08a;--d1:#ff8a3a;--h1:#743f5c;--h2:#472c47;--g0:#4b3a40;--g1:#1d1b22;--cl:#ffa78c;--w0:#ffe3c6;--w1:#d09f82;--w2:#d9ab91;--w3:#8f6d66;--r0:#6a5560;--r1:#332935;--r2:#78606b;--r3:#443744;--p0:#5a4c54;--p1:#2c282f;--wsk:.35;--shd:.36}
 .scn[data-sky=notte]{--pv0:#172a49;--pv1:#0a1428;--pvl:rgba(140,170,210,.28);--pvf:#5d6b7a;--pvr:.06;--s0:#04070f;--s1:#091528;--s2:#11263f;--s3:#1c3850;--sun:#bcd3ee;--h1:#0f2032;--h2:#0a1622;--g0:#121c24;--g1:#0b1116}
 .s-heat,.s-dhw,.s-ice{display:none}
 [data-fn=heating] .s-heat,[data-fn=dhw] .s-dhw,[data-fn=defrost] .s-ice{display:inline}
 [data-run=off] .s-run,[data-fn=defrost] .s-run{display:none}
 [data-none~=dhw]:not([data-fn=dhw]) .k-dhw,[data-none~=floor]:not([data-fn=heating]) .k-floor,[data-hide~=dhw] .l-dhw,[data-hide~=floor] .l-floor,[data-hide~=hz] .l-hz{display:none}
 /* pannelli: --pvp è la potenza prodotta, da 0 a 1 */
-.pv,.pvg,.pvb,.pvs,.pvk{display:none}
-[data-solar=on] .pv,[data-pv=on] :is(.pvg,.pvb,.pvs,.pvk){display:inline}
+.pv,.pvg,.pvb,.pvs,.pvk,.pvn,.pvy{display:none}
+[data-solar=on] .pv,[data-pv=on] :is(.pvg,.pvb,.pvs,.pvk,.pvn){display:inline}
+[data-pv=on][data-sky=giorno] .pvy{display:inline}
+/* scintille: con più potenza sono più fitte e più veloci */
+.pvn{--gap:calc(44px - 27px*var(--pvp,0))}
+.pvl{stroke:#d9f25a;opacity:calc(.35 + .4*var(--pvp,0))}
+.pvf{stroke:#f4ff9a;stroke-dasharray:.1px calc(var(--gap) - .1px);animation:pvf calc(1.6s/(.4 + 6*var(--pvp,0))) linear infinite}
+.pvh{stroke:#c8f03c;opacity:calc(.55 + .45*var(--pvp,0))}
+.pvd{fill:#8a95a1}[data-pv=on] .pvd{fill:#b6f03c}
+.pvy{opacity:calc(.35 + .6*var(--pvp,0))}
+.pvy path{stroke-dasharray:12px 10px;animation:pvy calc(2.4s - 1.4s*var(--pvp,0)) linear infinite}
 .pvr{opacity:var(--pvr)}
-.pvg{fill:#7cc0ff;opacity:calc(.3 + .4*var(--pvp,0))}
-.pvb{fill:#6fb6ff;opacity:calc(.1 + .14*var(--pvp,0))}
-.pvs{opacity:calc(.4 + .35*var(--pvp,0));animation:pvs calc(6s - 3s*var(--pvp,0)) linear infinite}
+.pvg{fill:#ffd45e;opacity:calc(.35 + .65*var(--pvp,0));animation:pvg 3.2s ease-in-out infinite}
+.pvb{opacity:calc(.12 + .4*var(--pvp,0))}
+.pvs{opacity:calc(.55 + .4*var(--pvp,0));animation:pvs calc(5s - 2.2s*var(--pvp,0)) linear infinite}
 .pvk path{fill:#fff;transform-box:fill-box;transform-origin:center;animation:pvk 3.2s ease-in-out infinite}
 .led,.ledg{fill:#4ade80}.ledg{opacity:.3}
 [data-run=off] .led{fill:#8a95a1}[data-run=off] .ledg{display:none}
@@ -2031,12 +2066,23 @@ svg{display:block}
 .tw{animation:tw 4s ease-in-out infinite}
 .stars{display:none}[data-sky=notte] .stars{display:inline}
 .astro{transform:translate(var(--sx),var(--sy))}
-.disc{fill:#fffaf0}.moon{display:none;fill:#e9f1fb}[data-sky=notte] .moon{display:inline}[data-sky=notte] .disc{display:none}
+.rays,.clouds{display:none}[data-sky=giorno] .rays{display:inline}.rays{fill:#ffe680;opacity:.85;animation:spin 90s linear infinite}
+.clouds{fill:var(--cl);opacity:.55}[data-sky=giorno] .clouds{opacity:.88}:is([data-sky=giorno],[data-sky=alba],[data-sky=tramonto]) .clouds{display:inline}
+.scn:not([data-sky=giorno]) .dayc{display:none}
+.cl{animation:cl 80s ease-in-out infinite alternate}.cls{fill:#5f8fb8;opacity:.22}
+:is([data-sky=alba],[data-sky=tramonto]) .astro{transform:translate(var(--lx),var(--ly))}
+[data-sky=giorno] .lamp{opacity:.25}
+.moon{display:none;fill:#e9f1fb}[data-sky=notte] .moon{display:inline}[data-sky=notte] .disc{display:none}
 .hw,.mist{transform-box:fill-box;transform-origin:center}
 @keyframes rip{to{transform:translateY(145px)}}
 @keyframes as{from{stroke-dashoffset:55}to{stroke-dashoffset:-45}}
 @keyframes pvs{to{transform:translateX(var(--pvd))}}
 @keyframes pvk{0%,40%,100%{transform:scale(0);opacity:0}18%{transform:scale(1);opacity:.95}}
+@keyframes pvg{50%{opacity:calc(.2 + .45*var(--pvp,0))}}
+@keyframes pvf{to{stroke-dashoffset:calc(-1*var(--gap))}}
+@keyframes pvy{to{stroke-dashoffset:-22px}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes cl{from{transform:translateX(-14px)}to{transform:translateX(14px)}}
 @keyframes led{50%{opacity:.12}}
 @keyframes flow{to{stroke-dashoffset:-36}}
 @keyframes coil{to{stroke-dashoffset:-18}}
@@ -2052,7 +2098,7 @@ svg{display:block}
 .mini *{animation:none!important}
 .mini .as{stroke-dasharray:none}
 .mini .lead{display:none}
-@media (prefers-reduced-motion:reduce){*{animation:none!important}.hw{opacity:.7}.rip,[data-pv=on] :is(.pvs,.pvk){display:none}.as{stroke-dasharray:none}.sp,.bub,.mist{opacity:.5}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.hw{opacity:.7}.rip,[data-pv=on] :is(.pvs,.pvk){display:none}.pvy path{stroke-dasharray:none}.as{stroke-dasharray:none}.sp,.bub,.mist{opacity:.5}}
 `;
 
 /* Scelta di aspetto e colore: la stessa nella tavolozza sulla scheda e nell'editor. */
@@ -2096,6 +2142,21 @@ ha-card{display:block;position:relative;overflow:hidden;max-width:600px;margin:0
 .clk{font-size:23px;font-weight:300;text-align:right;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
 .quick .hd{min-height:74px}
 .quick .clk{align-self:end;font-size:17px;font-weight:400;line-height:1}
+/* Di giorno, all'alba e al tramonto il cielo è chiaro: testata e numeri sopra il disegno hanno uno sfondo scuro. */
+.stage:not([data-sky=notte],[data-look=schema]) .top::before{content:"";position:absolute;z-index:-1;inset:0 0 -26px;background:linear-gradient(#10161c 48%,rgba(16,22,28,.72) 68%,rgba(16,22,28,0));pointer-events:none}
+.stage:not([data-sky=notte],[data-look=schema]) .bar{background:rgba(14,22,32,.84)}
+.stage:not([data-sky=notte]) .v.t::before{content:"";position:absolute;z-index:-1;inset:-7px -8px;border-radius:12px;background:rgba(12,24,38,.66);box-shadow:0 0 0 1px rgba(255,255,255,.14)}
+/* stato dei pannelli: l'area copre il tetto per il lettore di schermo, il cartellino c'è solo se producono */
+.roof{position:absolute;pointer-events:none;left:14%;right:28%;top:28%;height:32%}
+[data-look=mista] .roof{left:34%;right:1%;top:30%;height:24%}
+.fv{position:absolute;z-index:2;right:43%;bottom:calc(67% + 11px);display:inline-flex;align-items:center;gap:5px;padding:4px 9px 4px 6px;border-radius:99px;background:rgba(24,22,12,.86);box-shadow:0 0 0 1px rgba(255,209,82,.6),0 0 14px rgba(255,200,60,.4);color:#ffe08a;font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;pointer-events:none}
+[data-look=mista] .fv{right:47%;bottom:auto;top:max(31.5%,137px)}
+/* "fedele" con i pannelli: posto per il cartellino fra la barra di stato e i numeri */
+[data-look=fedele][data-solar=on] .in{margin-top:18px}
+[data-look=fedele][data-solar=on][data-titled] .in{margin-top:36px}
+.fv svg{width:16px;height:16px;flex:none;fill:#ffd23f;stroke:#ffd23f;stroke-width:2;stroke-linecap:round}
+.fv i{width:26px;height:4px;margin-left:2px;border-radius:2px;background:linear-gradient(90deg,#ffd23f,#b6f03c) 0/calc(100%*var(--fill)) 100% no-repeat rgba(255,255,255,.2)}
+.fv g{transform-origin:12px 12px;animation:spin 9s linear infinite}
 .pal{position:absolute;z-index:3;top:14px;right:14px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:rgba(255,255,255,.1);color:#d5dee7;cursor:pointer}
 .pal .i{width:18px;height:18px}
 .pal::after{content:"";position:absolute;inset:-8px}
@@ -2166,6 +2227,9 @@ u{text-decoration:none;font-size:.46em;font-weight:400;color:var(--mut);margin-l
 .clk{font-size:20px}
 .in{margin-top:36px}
 [data-titled] .in{margin-top:54px}
+[data-look=fedele][data-solar=on] .in{margin-top:50px}
+[data-look=fedele][data-solar=on][data-titled] .in{margin-top:68px}
+[data-look=mista] .fv{top:31.5%}
 .kv small{letter-spacing:.02em;gap:4px}
 .kv b{font-size:27px}
 .v b{font-size:26px;margin-top:3px}
@@ -2278,7 +2342,7 @@ KronotermBaseCard.prototype._toggle = function (open) {
   const show = open === undefined ? this._pop.hidden : open;
   if (show === !this._pop.hidden || (show && this._preview)) return;
   if (show) {
-    this._pop.innerHTML = `<div class="ph"><strong>Aspetto della scheda</strong><button type="button" class="x" aria-label="Chiudi">${BASE_ART.icon("close")}</button></div>${pickLooks("q")}${pickColors()}<label class="own">Colore personalizzato<input type="color"></label><div class="pvt"><span>Pannelli FV<small>Sul tetto, negli aspetti con la casa.</small></span><button type="button" class="tg" role="switch" aria-label="Pannelli FV"></button></div>${this._sensors()}<p>Valido solo su questo dispositivo. Per averlo su tutti i dispositivi impostalo nell'editor della scheda (power_entity / pv_entity).</p>`;
+    this._pop.innerHTML = `<div class="ph"><strong>Aspetto della scheda</strong><button type="button" class="x" aria-label="Chiudi">${BASE_ART.icon("close")}</button></div>${pickLooks("q")}${pickColors()}<label class="own">Colore personalizzato<input type="color"></label><div class="pvt"><span>Pannelli FV<small>Sul tetto, negli aspetti con la casa.</small></span><button type="button" class="tg" role="switch" aria-label="Pannelli FV"></button></div>${this._sensors()}<p>Valido solo su questo dispositivo. Per averlo su tutti i dispositivi impostalo nell'editor della scheda (power_entity / outdoor_temp_entity / pv_entity).</p>`;
     this._pop.classList.toggle("light", !!(this._hass && this._hass.themes && this._hass.themes.darkMode === false));
     this._syncPop();
   }
@@ -2291,9 +2355,9 @@ KronotermBaseCard.prototype._toggle = function (open) {
 /* Menu dei sensori propri. L'elenco si legge quando si apre la tavolozza. */
 KronotermBaseCard.prototype._sensors = function () {
   const states = this._hass && this._hass.states;
-  const { power, pv } = this._look();
-  const field = (key, label, none, current) => `<label class="sen">${label}<select data-sensor="${key}">${powerOptions(states, none, current)}</select></label>`;
-  return field("power", "Sensore consumi", "Predefinito Kronoterm", power) + field("pv", "Sensore produzione FV", "Nessuno", pv);
+  const { power, out, pv } = this._look();
+  const field = (key, label, none, current, kind) => `<label class="sen">${label}<select data-sensor="${key}">${powerOptions(states, none, current, kind)}</select></label>`;
+  return field("power", "Sensore consumi", "Predefinito Kronoterm", power) + field("out", "Sensore temperatura esterna", "Predefinito Kronoterm", out, "temperature") + field("pv", "Sensore produzione FV", "Nessuno", pv);
 };
 
 KronotermBaseCard.prototype._syncPop = function () {
@@ -2328,7 +2392,7 @@ KronotermBaseCard.prototype._model = function () {
   const f = (k) => this._findAny("sensor", k);
   const bin = (k) => this._find("binary_sensor", k);
   const known = (st) => !!st && st.state !== "unavailable" && st.state !== "unknown";
-  const { look, color, solar, power: ownPower, pv } = this._look();
+  const { look, color, solar, power: ownPower, out: ownOut, pv } = this._look();
   const degree = (h.config && h.config.unit_system && h.config.unit_system.temperature) || "°C";
   const unitOf = (st, d) => (st && st.attributes && st.attributes.unit_of_measurement) || d;
   const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
@@ -2362,10 +2426,11 @@ KronotermBaseCard.prototype._model = function () {
   /* Mandata: acqua che entra nel circuito del pavimento. */
   floor.flow = read(f(["loop_1_inlet_temperature", "loop_1_inlet_temp"]), degree);
   const dhw = circuit("dhw_temperature", ["dhw_temperature", "dhw_current_temperature"], "dhw_current_setpoint");
-  const out = read(f(["temperature_outside", "outdoor_temperature"]), degree);
+  const outC = ownCelsius(h.states[ownOut]);
+  const out = outC === null ? read(f(["temperature_outside", "outdoor_temperature"]), degree) : { n: nf(outC), u: "°C", v: outC, own: "Temperatura esterna" };
   const { pw, pwUnit, own } = this._power(ownPower);
   const power = fmtPower(pw, pwUnit);
-  if (power && own) power.own = true;
+  if (power && own) power.own = "Consumo";
   const gas = read(f("temperature_compressor_outlet"), degree);
 
   /* Barra di stato: un'icona c'è solo se c'è l'entità. on: true, false oppure null (stato non noto). */
@@ -2398,6 +2463,26 @@ KronotermBaseCard.prototype._model = function () {
   };
 };
 
+const FV_SUN = '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.4"/><g><path d="M12 2.5v2.5M12 19v2.5M2.5 12h2.5M19 12h2.5M5.3 5.3l1.8 1.8M16.9 16.9l1.8 1.8M5.3 18.7l1.8-1.8M16.9 7.1l1.8-1.8"/></g></svg>';
+
+/* Potenza dei pannelli: watt interi sotto 1 kW, poi kW con un decimale. */
+function fmtPv(w) {
+  const watt = Math.round(w);
+  return watt < 1000 ? { n: String(watt), u: "W", say: "watt" } : { n: (watt / 1000).toFixed(1).replace(".", ","), u: "kW", say: "kilowatt" };
+}
+
+/* Quanto producono i pannelli, da 0 a 1 a passi di un decimo (piccole variazioni non fanno saltare l'animazione); null = fermi. */
+const pvLevel = (w) => (w > PV_MIN ? Math.round(Math.min(1, w / PV_FULL) * 10) / 10 : null);
+
+/* L'area sul tetto serve al lettore di schermo (il disegno è nascosto); il cartellino c'è solo se i pannelli producono. */
+function pvPart(w) {
+  const level = pvLevel(w);
+  const area = (text) => `<div class="roof" role="img" aria-label="${text}"></div>`;
+  if (level === null) return area("Fotovoltaico fermo");
+  const p = fmtPv(w);
+  return `${area(`Fotovoltaico in produzione, ${p.n} ${p.say}`)}<span class="fv" title="FV in produzione" aria-hidden="true">${FV_SUN}FV ${p.n} ${p.u}<i style="--fill:${Math.max(0.05, level)}"></i></span>`;
+}
+
 /* Modello -> pezzi di HTML. Ogni pezzo si aggiorna da solo, così le animazioni del disegno non ripartono. */
 function baseParts(m, title) {
   const I = BASE_ART.icon;
@@ -2413,8 +2498,8 @@ function baseParts(m, title) {
     gas: [m.gas, "thermo", "#ff8a3c", ""],
   };
   const shown = (list) => list.filter(([k]) => data[k][0]);
-  /* Consumo letto da un sensore dell'utente: stessa etichetta, con la spiegazione per puntatore e lettore di schermo. */
-  const from = (v) => (v.own ? ' title="da sensore proprio" role="group" aria-label="Consumo, da sensore proprio"' : "");
+  /* Valore letto da un sensore dell'utente: stessa etichetta, con la spiegazione per puntatore e lettore di schermo. */
+  const from = (v) => (v.own ? ` title="da sensore proprio" role="group" aria-label="${v.own}, da sensore proprio"` : "");
   const row = (cls, icons, list) => {
     const cells = shown(list).map(([k, label]) => { const [v, ic, c, ...sub] = data[k]; return `<div style="--c:${c}"${from(v)}><small>${icons ? I(ic) : ""}${label}</small>${value(v)}${note(...sub)}</div>`; });
     return cells.length ? `<div class="kv${cls}">${cells.join("")}</div>` : "";
@@ -2424,7 +2509,7 @@ function baseParts(m, title) {
   if (m.look === "fedele") {
     over = shown([["out", "Temp. esterna", "t a"], ["dhw", "Acqua calda sanit.", "t z"], ["floor", "Risc. pavimento", "d a"], ["hz", "Inverter", "d z"]]).map(([k, label, at]) => {
       const [v, ic, c, sub, more] = data[k];
-      return `<div class="v ${at}" style="--c:${c}"><small>${I(ic)}${label}</small>${value(v)}${k === "out" ? "" : note(sub.startsWith("impostata") ? `${sub} ${v.u}` : sub, more)}</div>`;
+      return `<div class="v ${at}" style="--c:${c}"${from(v)}><small>${I(ic)}${label}</small>${value(v)}${k === "out" ? "" : note(sub.startsWith("impostata") ? `${sub} ${v.u}` : sub, more)}</div>`;
     }).join("");
     below = row(" l", true, [["power", "Consumo"], ["gas", "Gas in uscita"]]);
   } else if (m.look === "schema") {
@@ -2442,6 +2527,7 @@ function baseParts(m, title) {
     clk: fmt(m.now),
     bar: m.bar.map(([ic, label, c, on, pulse]) => `<div role="listitem" class="${on ? `on${pulse ? " puls" : ""}` : ""}" style="--c:${c}">${I(ic)}${label}<span class="sr">: ${on === null ? "stato non disponibile" : on ? "sì" : "no"}</span></div>`).join(""),
     over, below,
+    pv: m.solar ? pvPart(m.pv) : "",
   };
 }
 
@@ -2450,8 +2536,7 @@ function baseAttributes(m, title) {
   const custom = m.color.startsWith("#");
   /* Frequenza per le animazioni: entro limiti ragionevoli, calma se non si conosce. */
   const hz = m.hz && m.hz.v >= HZ_RUNNING ? Math.round(Math.max(20, Math.min(120, m.hz.v))) : 45;
-  /* Produzione a passi di un decimo: piccole variazioni non fanno saltare l'animazione. */
-  const pv = m.pv > PV_MIN ? Math.round(Math.min(1, m.pv / PV_FULL) * 10) / 10 : null;
+  const pv = pvLevel(m.pv);
   return {
     "data-solar": m.solar ? "on" : "off", "data-pv": pv === null ? "off" : "on",
     "data-look": m.look, "data-fn": m.status.scene, "data-run": m.running ? "on" : "off", "data-sky": m.sky, "data-color": custom ? "custom" : m.color,
@@ -2473,7 +2558,7 @@ KronotermBaseCard.prototype._render = function () {
   this._shown = { look: m.look, attrs, parts };
   if (!old || old.look !== m.look) {
     const part = (tag, name, more) => `<${tag} ${more ? `${more} ` : ""}data-p="${name}">${parts[name]}</${tag}>`;
-    this._card.innerHTML = `<div class="scn stage" ${Object.entries(attrs).map(([k, v]) => `${k}="${esc(v)}"`).join(" ")}><div class="scene"><div class="in">${BASE_ART.scene(m.look, "m")}${part("div", "over")}</div><div class="top"><div class="hd"><span class="box">${BASE_ART.icon("unit")}</span>${part("div", "title")}${part("div", "clk", 'class="clk"')}</div>${part("div", "bar", 'class="bar" role="list" aria-label="Stato della pompa"')}</div></div>${part("div", "below")}</div>`;
+    this._card.innerHTML = `<div class="scn stage" ${Object.entries(attrs).map(([k, v]) => `${k}="${esc(v)}"`).join(" ")}><div class="scene"><div class="in">${BASE_ART.scene(m.look, "m")}${part("div", "pv")}${part("div", "over")}</div><div class="top"><div class="hd"><span class="box">${BASE_ART.icon("unit")}</span>${part("div", "title")}${part("div", "clk", 'class="clk"')}</div>${part("div", "bar", 'class="bar" role="list" aria-label="Stato della pompa"')}</div></div>${part("div", "below")}</div>`;
     return;
   }
   const stage = this._card.firstElementChild;
@@ -2525,7 +2610,7 @@ class KronotermBaseCardEditor extends BaseElement {
 }
 
 KronotermBaseCardEditor.prototype._build = function () {
-  this.shadowRoot.innerHTML = `<style>${EDITOR_STYLE}</style><div class="ed"><h3>Aspetto</h3>${pickLooks("e")}<h3>Colore dell'unità esterna</h3>${pickColors()}<div class="fld"><label>Colore personalizzato (esadecimale)<input type="text" class="hex" maxlength="7" spellcheck="false" autocomplete="off"></label><input type="color" aria-label="Scegli il colore"></div><div class="err" role="alert"></div><div class="fld"><label>Titolo (facoltativo)<input type="text" class="name" autocomplete="off"></label></div><div class="ent"><div data-ent="power_entity"></div><small>Contatore o pinza amperometrica (W o kW): prende il posto del consumo Kronoterm. Senza un valore valido torna quello Kronoterm.</small></div><div class="sw"><p>Pannelli FV<small>Disegna i pannelli fotovoltaici sul tetto, negli aspetti con la casa (fedele e mista).</small></p><button type="button" class="tg" role="switch" data-key="solar_panels" aria-label="Pannelli FV"></button></div><div class="pve" hidden><div data-ent="pv_entity"></div><small>Se scegli il sensore della potenza prodotta (W o kW), i pannelli si animano quando producono.</small></div><div class="sw"><p>Cambio rapido sulla scheda<small>Mostra il pulsante tavolozza in alto a destra. La scelta fatta da lì vale solo sul dispositivo in uso.</small></p><button type="button" class="tg" data-key="quick_switch" role="switch" aria-label="Cambio rapido sulla scheda"></button></div></div>`;
+  this.shadowRoot.innerHTML = `<style>${EDITOR_STYLE}</style><div class="ed"><h3>Aspetto</h3>${pickLooks("e")}<h3>Colore dell'unità esterna</h3>${pickColors()}<div class="fld"><label>Colore personalizzato (esadecimale)<input type="text" class="hex" maxlength="7" spellcheck="false" autocomplete="off"></label><input type="color" aria-label="Scegli il colore"></div><div class="err" role="alert"></div><div class="fld"><label>Titolo (facoltativo)<input type="text" class="name" autocomplete="off"></label></div><div class="ent"><div data-ent="power_entity"></div><small>Contatore o pinza amperometrica (W o kW): prende il posto del consumo Kronoterm. Senza un valore valido torna quello Kronoterm.</small></div><div class="ent"><div data-ent="outdoor_temp_entity"></div><small>Un tuo sensore di temperatura (°C o °F): prende il posto della temperatura esterna Kronoterm. Senza un valore valido torna quella Kronoterm.</small></div><div class="sw"><p>Pannelli FV<small>Disegna i pannelli fotovoltaici sul tetto, negli aspetti con la casa (fedele e mista).</small></p><button type="button" class="tg" role="switch" data-key="solar_panels" aria-label="Pannelli FV"></button></div><div class="pve" hidden><div data-ent="pv_entity"></div><small>Se scegli il sensore della potenza prodotta (W o kW), quando producono la scheda mostra la potenza e anima i pannelli.</small></div><div class="sw"><p>Cambio rapido sulla scheda<small>Mostra il pulsante tavolozza in alto a destra. La scelta fatta da lì vale solo sul dispositivo in uso.</small></p><button type="button" class="tg" data-key="quick_switch" role="switch" aria-label="Cambio rapido sulla scheda"></button></div></div>`;
   const root = this._root = this.shadowRoot.querySelector(".ed");
   root.addEventListener("keydown", pickKey);
   root.addEventListener("click", (e) => {
@@ -2547,14 +2632,14 @@ KronotermBaseCardEditor.prototype._build = function () {
 
 /* Sensori scelti dall'utente: il selettore di entità di Home Assistant, oppure un campo di testo se non c'è.
    Il selettore si carica con l'editor di un'altra scheda: se manca lo chiedo, e quando arriva prende il posto dei campi. */
-const EDITOR_SENSORS = [["power_entity", "Sensore consumi (facoltativo)", "sensor.contatore_potenza"], ["pv_entity", "Sensore produzione FV (facoltativo)", "sensor.fotovoltaico_potenza"]];
+const EDITOR_SENSORS = [["power_entity", "Sensore consumi (facoltativo)", "sensor.contatore_potenza", "power"], ["outdoor_temp_entity", "Sensore temperatura esterna (facoltativo)", "sensor.termometro_esterno", "temperature"], ["pv_entity", "Sensore produzione FV (facoltativo)", "sensor.fotovoltaico_potenza", "power"]];
 KronotermBaseCardEditor.prototype._entityFields = function () {
   const place = (key) => this._root.querySelector(`[data-ent=${key}]`);
   const ready = () => typeof customElements !== "undefined" && !!customElements.get("ha-entity-picker");
   const pickers = () => {
-    for (const [key, label] of EDITOR_SENSORS) {
+    for (const [key, label, , kind] of EDITOR_SENSORS) {
       const p = document.createElement("ha-entity-picker");
-      Object.assign(p, { hass: this._hass, label, includeDomains: ["sensor"], includeDeviceClasses: ["power"], allowCustomEntity: true, value: this._config[key] || "" });
+      Object.assign(p, { hass: this._hass, label, includeDomains: ["sensor"], includeDeviceClasses: [kind], allowCustomEntity: true, value: this._config[key] || "" });
       p.addEventListener("value-changed", (e) => {
         e.stopPropagation();
         const value = (e.detail && e.detail.value) || undefined;
@@ -2630,5 +2715,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-base
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, dhwByDay, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermSystemCard, KronotermCompressorCard, KronotermBaseCard, KronotermBaseCardEditor, unitColor, powerW, powerOptions, skyPhase, baseStatus };
+  module.exports = { fmtPv, toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, dhwByDay, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermSystemCard, KronotermCompressorCard, KronotermBaseCard, KronotermBaseCardEditor, unitColor, powerW, powerOptions, skyPhase, baseStatus };
 }

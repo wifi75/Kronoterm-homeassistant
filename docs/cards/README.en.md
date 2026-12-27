@@ -114,11 +114,12 @@ style: mista
 | `style` | `mista`, `fedele`, `schema` | `mista` | look of the drawing |
 | `unit_color` | `grigio`, `bianco`, `antracite` or `"#rrggbb"` | `grigio` | colour of the outdoor unit |
 | `solar_panels` | `true`, `false` | `false` | photovoltaic panels drawn on the roof (`fedele` and `mista` only) |
-| `pv_entity` | entity | none | sensor of the power produced, in W or kW: the panels are animated while they produce. No effect without `solar_panels: true` |
+| `pv_entity` | entity | none | sensor of the power produced, in W or kW: while they produce, the card shows the power and animates the panels. No effect without `solar_panels: true` |
 | `quick_switch` | `true`, `false` | `true` | palette button at the top right |
 | `title` | text | none | replaces the state as title; the state moves below |
 | `status_entity` | entity | automatic | *Working function* sensor |
 | `power_entity` | entity | automatic | your own electric power sensor, in W or kW (meter, current clamp or smart plug): it replaces the Kronoterm consumption |
+| `outdoor_temp_entity` | entity | automatic | your own outdoor temperature sensor, in °C or °F (shown in °C): it replaces the Kronoterm value |
 
 **The three looks**
 
@@ -135,7 +136,7 @@ unit_color: "#6f8a7a"
 quick_switch: false
 ```
 
-**Photovoltaic panels.** With `solar_panels: true` the roof has panels, bright by day and dark at night. In `schema` there is no roof, so the option changes nothing there. With `pv_entity` too, light runs over the panels while production is above 20 W, faster and brighter with more power (the scale is fixed, full at 5 kW). With less power, without a number or with a unit other than W and kW, the panels stand still. The power is not written on the card.
+**Photovoltaic panels.** With `solar_panels: true` the roof has panels, bright by day and dark at night. In `schema` there is no roof, so the option changes nothing there. With `pv_entity` too, while production is above 20 W a label above the roof shows the power (`FV 850 W`, `FV 3,4 kW`) with a small bar, sunlight reaches the panels, a reflection runs over them and sparks go down along the roof to the electrical box of the house. With more power the sparks are closer together and faster and the glow is stronger; the scale is fixed, full at 6 kW. With less than that, without a number or with a unit other than W and kW, there is no label and the panels stand still.
 
 ![Base card with photovoltaic panels, "fedele" look](../images/base-solar.png)
 
@@ -152,12 +153,19 @@ pv_entity: sensor.fotovoltaico_potenza
 power_entity: sensor.contatore_potenza
 ```
 
+**Your own outdoor temperature sensor.** With `outdoor_temp_entity` the outdoor temperature comes from your sensor, with the same hint "da sensore proprio". A value in °F is converted to °C. Without a valid number, or with another unit, the Kronoterm value comes back by itself.
+
+```yaml
+# add this line to the card
+outdoor_temp_entity: sensor.termometro_esterno
+```
+
 **How to choose look and colour**
 
-- **In the editor:** *Edit dashboard*, then the pencil of the card. Choose the look from the thumbnails and the colour from the dots or with the hexadecimal field. Below are the consumption sensor (*Sensore consumi*), the *Pannelli FV* switch and, with the panels on, the production sensor (*Sensore produzione FV*). It applies to everybody.
-- **From the card:** the palette button at the top right opens the same choices: look, colour, the *Pannelli FV* switch and two menus with the power sensors of Home Assistant, *Sensore consumi* and, with the panels on, *Sensore produzione FV*. *Predefinito Kronoterm* goes back to the Kronoterm consumption, *Nessuno* removes the production sensor. The choice is saved in the browser and applies **only on that device**, where it wins over the configuration. Going back to the configured choices removes it, and so does changing them in the editor. With `quick_switch: false` the button disappears and saved choices are ignored. While you edit the dashboard the card always shows the configuration.
+- **In the editor:** *Edit dashboard*, then the pencil of the card. Choose the look from the thumbnails and the colour from the dots or with the hexadecimal field. Below are the consumption sensor (*Sensore consumi*), the outdoor temperature sensor (*Sensore temperatura esterna*), the *Pannelli FV* switch and, with the panels on, the production sensor (*Sensore produzione FV*). It applies to everybody.
+- **From the card:** the palette button at the top right opens the same choices: look, colour, the *Pannelli FV* switch and three menus with the sensors of Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* and, with the panels on, *Sensore produzione FV*. *Predefinito Kronoterm* goes back to the Kronoterm value, *Nessuno* removes the production sensor. The choice is saved in the browser and applies **only on that device**, where it wins over the configuration. Going back to the configured choices removes it, and so does changing them in the editor. With `quick_switch: false` the button disappears and saved choices are ignored. While you edit the dashboard the card always shows the configuration.
 
-> **The palette is valid only on that device.** The card cannot write to the dashboard configuration. To have the same sensors on all devices, set `power_entity` and `pv_entity` in the editor of the card or in YAML.
+> **The palette is valid only on that device.** The card cannot write to the dashboard configuration. To have the same sensors on all devices, set `power_entity`, `outdoor_temp_entity` and `pv_entity` in the editor of the card or in YAML.
 
 **What each element shows and what it needs**
 
@@ -171,7 +179,7 @@ An element without its entity, or a number without a value, is not shown: no emp
 | *Sbrin.* | defrost in progress | `defrost_status` |
 | *Allarmi* | red with a warning, an error or an alarm | `error_warning`, `cloud_error` |
 | *Cloud* | the cloud module of the pump is connected (Cloud API only) | `cloud_module_connection` |
-| Outdoor temperature | air outside | `temperature_outside` |
+| Outdoor temperature | air outside | `temperature_outside`; `outdoor_temp_entity` comes first |
 | Floor heating | temperature measured and the one the pump is aiming at | climate `loop_1_temperature`, `loop_1_room_current_setpoint` or `loop_1_current_setpoint` |
 | *mandata* (under the floor heating) | flow temperature: the water entering the floor circuit | `loop_1_inlet_temperature` (*Loop 1 Inlet Temperature*) |
 | Hot water | the same, for the tank | climate or sensor `dhw_temperature`, `dhw_current_setpoint` |
@@ -184,9 +192,9 @@ An element without its entity, or a number without a value, is not shown: no emp
 - **Hot water:** the pipes to the tank and the coil light up. **Heating:** the pipes to the floor and the floor itself. Only one at a time, because the pump does one thing at a time.
 - **Air and louvres** move while the compressor runs (`compressor_running`). The speed follows the inverter frequency.
 - **Defrost:** in every look the unit is covered with frost, with vapour and drops. It is not a look to choose: it appears by itself.
-- **Photovoltaic panels:** light runs over them while `pv_entity` says they are producing.
-- **Sky:** dawn, day, sunset and night follow `sun.sun`, in the time zone of Home Assistant; without `sun.sun` dawn is at 7:30 and sunset at 17:30. The weather is not shown.
-- If your device asks for reduced motion, everything stands still.
+- **Photovoltaic panels:** sun rays, reflection and a flow of sparks towards the house while `pv_entity` says they are producing, livelier with more power.
+- **Sky:** it changes with the time of day, in all three looks: blue with the sun by day, pink at dawn, orange at sunset, dark with moon and stars at night. The phases follow `sun.sun`, in the time zone of Home Assistant; without `sun.sun` dawn is at 7:30 and sunset at 17:30. The weather is not shown.
+- If your device asks for reduced motion, everything stands still; the photovoltaic label with the power stays.
 
 If a circuit does not exist (for example no hot water), it is removed from the drawing too.
 

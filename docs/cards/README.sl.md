@@ -114,11 +114,12 @@ style: mista
 | `style` | `mista`, `fedele`, `schema` | `mista` | videz risbe |
 | `unit_color` | `grigio`, `bianco`, `antracite` ali `"#rrggbb"` | `grigio` | barva zunanje enote |
 | `solar_panels` | `true`, `false` | `false` | fotovoltaični paneli na strehi (samo `fedele` in `mista`) |
-| `pv_entity` | entiteta | brez | senzor proizvedene moči v W ali kW: paneli so animirani, dokler proizvajajo. Brez `solar_panels: true` nima učinka |
+| `pv_entity` | entiteta | brez | senzor proizvedene moči v W ali kW: dokler paneli proizvajajo, kartica kaže moč in jih animira. Brez `solar_panels: true` nima učinka |
 | `quick_switch` | `true`, `false` | `true` | gumb s paleto zgoraj desno |
 | `title` | besedilo | brez | nadomesti stanje v naslovu; stanje se premakne pod naslov |
 | `status_entity` | entiteta | samodejno | senzor *Working function* |
 | `power_entity` | entiteta | samodejno | vaš senzor električne moči v W ali kW (števec, tokovne klešče ali vtičnica): nadomesti porabo Kronoterm |
+| `outdoor_temp_entity` | entiteta | samodejno | vaš senzor zunanje temperature v °C ali °F (prikazano v °C): nadomesti vrednost Kronoterm |
 
 **Trije videzi**
 
@@ -135,7 +136,7 @@ unit_color: "#6f8a7a"
 quick_switch: false
 ```
 
-**Fotovoltaični paneli.** Z `solar_panels: true` so na strehi paneli, podnevi svetli in ponoči temni. V `schema` strehe ni, zato možnost tam ničesar ne spremeni. Če dodate `pv_entity`, čez panele potuje svetloba, dokler je proizvodnja nad 20 W, pri večji moči hitreje in močneje (lestvica je stalna, polna pri 5 kW). Pri manjši moči, brez številke ali z enoto, ki ni W ali kW, paneli mirujejo. Moč na kartici ni zapisana.
+**Fotovoltaični paneli.** Z `solar_panels: true` so na strehi paneli, podnevi svetli in ponoči temni. V `schema` strehe ni, zato možnost tam ničesar ne spremeni. Če dodate `pv_entity`, oznaka nad streho kaže moč (`FV 850 W`, `FV 3,4 kW`) z majhnim stolpcem, dokler je proizvodnja nad 20 W: sončni žarki padajo na panele, čeznje potuje odsev, iskrice pa se ob strehi spuščajo do električne omarice hiše. Pri večji moči so iskrice gostejše in hitrejše, sij pa močnejši; lestvica je stalna, polna pri 6 kW. Pri manj kot 20 W, brez številke ali z enoto, ki ni W ali kW, oznake ni in paneli mirujejo.
 
 ![Kartica Base s fotovoltaičnimi paneli, videz "fedele"](../images/base-solar.png)
 
@@ -152,12 +153,19 @@ pv_entity: sensor.fotovoltaico_potenza
 power_entity: sensor.contatore_potenza
 ```
 
+**Vaš senzor zunanje temperature.** Z `outdoor_temp_entity` zunanja temperatura prihaja iz vašega senzorja, z istim napisom "da sensore proprio". Vrednost v °F se pretvori v °C. Brez veljavne številke ali z drugo enoto se vrednost Kronoterm vrne sama.
+
+```yaml
+# to vrstico dodajte kartici
+outdoor_temp_entity: sensor.termometro_esterno
+```
+
 **Kako izbrati videz in barvo**
 
-- **V urejevalniku:** *Uredi nadzorno ploščo*, nato svinčnik kartice. Videz izberite s sličicami, barvo pa s pikami ali v šestnajstiškem polju. Spodaj so senzor porabe (*Sensore consumi*), stikalo *Pannelli FV* in, ko so paneli vklopljeni, senzor proizvodnje (*Sensore produzione FV*). Velja za vse.
-- **Na kartici:** gumb s paleto zgoraj desno odpre iste izbire: videz, barvo, stikalo *Pannelli FV* in dva menija s senzorji moči iz Home Assistanta, *Sensore consumi* in, ko so paneli vklopljeni, *Sensore produzione FV*. *Predefinito Kronoterm* vrne porabo Kronoterm, *Nessuno* odstrani senzor proizvodnje. Izbira se shrani v brskalnik in velja **samo na tej napravi**, kjer ima prednost pred nastavitvijo. Odstranite jo tako, da se vrnete na nastavljene izbire ali jih spremenite v urejevalniku. Z `quick_switch: false` gumb izgine in shranjene izbire ne veljajo. Med urejanjem nadzorne plošče kartica vedno kaže nastavitev.
+- **V urejevalniku:** *Uredi nadzorno ploščo*, nato svinčnik kartice. Videz izberite s sličicami, barvo pa s pikami ali v šestnajstiškem polju. Spodaj so senzor porabe (*Sensore consumi*), senzor zunanje temperature (*Sensore temperatura esterna*), stikalo *Pannelli FV* in, ko so paneli vklopljeni, senzor proizvodnje (*Sensore produzione FV*). Velja za vse.
+- **Na kartici:** gumb s paleto zgoraj desno odpre iste izbire: videz, barvo, stikalo *Pannelli FV* in tri menije s senzorji iz Home Assistanta: *Sensore consumi*, *Sensore temperatura esterna* in, ko so paneli vklopljeni, *Sensore produzione FV*. *Predefinito Kronoterm* vrne vrednost Kronoterm, *Nessuno* odstrani senzor proizvodnje. Izbira se shrani v brskalnik in velja **samo na tej napravi**, kjer ima prednost pred nastavitvijo. Odstranite jo tako, da se vrnete na nastavljene izbire ali jih spremenite v urejevalniku. Z `quick_switch: false` gumb izgine in shranjene izbire ne veljajo. Med urejanjem nadzorne plošče kartica vedno kaže nastavitev.
 
-> **Paleta velja samo na tej napravi.** Kartica ne more pisati v nastavitve nadzorne plošče. Za iste senzorje na vseh napravah nastavite `power_entity` in `pv_entity` v urejevalniku kartice ali v YAML.
+> **Paleta velja samo na tej napravi.** Kartica ne more pisati v nastavitve nadzorne plošče. Za iste senzorje na vseh napravah nastavite `power_entity`, `outdoor_temp_entity` in `pv_entity` v urejevalniku kartice ali v YAML.
 
 **Kaj kaže posamezen element in kaj potrebuje**
 
@@ -171,7 +179,7 @@ Element brez svoje entitete ali številka brez vrednosti se ne prikaže: praznih
 | *Sbrin.* | odtaljevanje poteka | `defrost_status` |
 | *Allarmi* | rdeče ob opozorilu, napaki ali alarmu | `error_warning`, `cloud_error` |
 | *Cloud* | modul za oblak na črpalki je povezan (samo Cloud API) | `cloud_module_connection` |
-| Zunanja temperatura | zrak zunaj | `temperature_outside` |
+| Zunanja temperatura | zrak zunaj | `temperature_outside`; `outdoor_temp_entity` ima prednost |
 | Talno ogrevanje | izmerjena temperatura in tista, ki jo črpalka dosega | climate `loop_1_temperature`, `loop_1_room_current_setpoint` ali `loop_1_current_setpoint` |
 | *mandata* (pod talnim ogrevanjem) | temperatura dvižnega voda: voda na vstopu v talni krog | `loop_1_inlet_temperature` |
 | Topla voda | enako za zalogovnik | climate ali senzor `dhw_temperature`, `dhw_current_setpoint` |
@@ -184,9 +192,9 @@ Element brez svoje entitete ali številka brez vrednosti se ne prikaže: praznih
 - **Topla voda:** zasvetijo cevi do zalogovnika in cevna kača. **Ogrevanje:** cevi do tal in tla. Vedno samo eno, ker črpalka naenkrat dela le eno stvar.
 - **Zrak in lamele** se premikajo, dokler kompresor deluje (`compressor_running`). Hitrost sledi frekvenci inverterja.
 - **Odtaljevanje:** v vseh videzih je enota prekrita z ivjem, s paro in kapljicami. To ni videz, ki bi ga izbrali: pojavi se sam.
-- **Fotovoltaični paneli:** čez njih potuje svetloba, dokler `pv_entity` kaže proizvodnjo.
-- **Nebo:** zora, dan, sončni zahod in noč sledijo `sun.sun` v časovnem pasu Home Assistanta; brez `sun.sun` je sončni vzhod ob 7:30, zahod pa ob 17:30. Vreme ni prikazano.
-- Če naprava zahteva manj gibanja, vse miruje.
+- **Fotovoltaični paneli:** sončni žarki, odsev in tok iskric proti hiši, dokler `pv_entity` kaže proizvodnjo, pri večji moči živahneje.
+- **Nebo:** spreminja se glede na uro dneva, v vseh treh videzih: podnevi modro s soncem, ob zori rožnato, ob zahodu oranžno, ponoči temno z luno in zvezdami. Faze sledijo `sun.sun` v časovnem pasu Home Assistanta; brez `sun.sun` je sončni vzhod ob 7:30, zahod pa ob 17:30. Vreme ni prikazano.
+- Če naprava zahteva manj gibanja, vse miruje; oznaka fotovoltaike z močjo ostane.
 
 Če krog ne obstaja (na primer ni tople vode), izgine tudi z risbe.
 

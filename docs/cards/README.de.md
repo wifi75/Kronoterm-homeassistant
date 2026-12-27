@@ -114,11 +114,12 @@ style: mista
 | `style` | `mista`, `fedele`, `schema` | `mista` | Aussehen der Zeichnung |
 | `unit_color` | `grigio`, `bianco`, `antracite` oder `"#rrggbb"` | `grigio` | Farbe der Außeneinheit |
 | `solar_panels` | `true`, `false` | `false` | Photovoltaikmodule auf dem Dach (nur `fedele` und `mista`) |
-| `pv_entity` | Entität | keine | Sensor der erzeugten Leistung in W oder kW: Die Module sind animiert, solange sie Strom erzeugen. Ohne `solar_panels: true` keine Wirkung |
+| `pv_entity` | Entität | keine | Sensor der erzeugten Leistung in W oder kW: Solange die Module Strom erzeugen, zeigt die Karte die Leistung und animiert sie. Ohne `solar_panels: true` keine Wirkung |
 | `quick_switch` | `true`, `false` | `true` | Palettenknopf oben rechts |
 | `title` | Text | keiner | ersetzt den Zustand als Titel; der Zustand rückt darunter |
 | `status_entity` | Entität | automatisch | Sensor *Working function* |
 | `power_entity` | Entität | automatisch | eigener Sensor für die elektrische Leistung in W oder kW (Zähler, Stromzange oder Steckdose): ersetzt den Kronoterm-Verbrauch |
+| `outdoor_temp_entity` | Entität | automatisch | eigener Sensor für die Außentemperatur in °C oder °F (Anzeige in °C): ersetzt den Kronoterm-Wert |
 
 **Die drei Aussehen**
 
@@ -135,7 +136,7 @@ unit_color: "#6f8a7a"
 quick_switch: false
 ```
 
-**Photovoltaikmodule.** Mit `solar_panels: true` liegen Module auf dem Dach, hell am Tag und dunkel in der Nacht. In `schema` gibt es kein Dach, dort ändert die Option nichts. Mit `pv_entity` läuft außerdem ein Licht über die Module, solange die Erzeugung über 20 W liegt, bei mehr Leistung schneller und heller (die Skala ist fest, voll bei 5 kW). Bei weniger Leistung, ohne Zahl oder mit einer anderen Einheit als W und kW stehen die Module still. Die Leistung steht nicht auf der Karte.
+**Photovoltaikmodule.** Mit `solar_panels: true` liegen Module auf dem Dach, hell am Tag und dunkel in der Nacht. In `schema` gibt es kein Dach, dort ändert die Option nichts. Mit `pv_entity` zeigt außerdem ein Schild über dem Dach die Leistung (`FV 850 W`, `FV 3,4 kW`) mit einem kleinen Balken, solange die Erzeugung über 20 W liegt: Sonnenstrahlen treffen auf die Module, ein Lichtreflex läuft darüber und Funken wandern am Dach entlang zum Stromkasten des Hauses. Bei mehr Leistung sind die Funken dichter und schneller und das Leuchten stärker; die Skala ist fest, voll bei 6 kW. Bei weniger als 20 W, ohne Zahl oder mit einer anderen Einheit als W und kW gibt es kein Schild, und die Module stehen still.
 
 ![Base-Karte mit Photovoltaikmodulen, Aussehen "fedele"](../images/base-solar.png)
 
@@ -152,12 +153,19 @@ pv_entity: sensor.fotovoltaico_potenza
 power_entity: sensor.contatore_potenza
 ```
 
+**Eigener Außentemperatursensor.** Mit `outdoor_temp_entity` kommt die Außentemperatur von Ihrem Sensor, mit demselben Hinweis "da sensore proprio". Ein Wert in °F wird in °C umgerechnet. Ohne gültige Zahl oder mit einer anderen Einheit kommt der Kronoterm-Wert von selbst zurück.
+
+```yaml
+# diese Zeile zur Karte hinzufügen
+outdoor_temp_entity: sensor.termometro_esterno
+```
+
 **Aussehen und Farbe wählen**
 
-- **Im Editor:** *Dashboard bearbeiten*, dann der Stift der Karte. Wählen Sie das Aussehen über die Miniaturen und die Farbe über die Punkte oder das Hexadezimalfeld. Darunter stehen der Verbrauchssensor (*Sensore consumi*), der Schalter *Pannelli FV* und, bei eingeschalteten Modulen, der Erzeugungssensor (*Sensore produzione FV*). Das gilt für alle.
-- **Auf der Karte:** Der Palettenknopf oben rechts öffnet dieselbe Auswahl: Aussehen, Farbe, den Schalter *Pannelli FV* und zwei Menüs mit den Leistungssensoren von Home Assistant, *Sensore consumi* und, bei eingeschalteten Modulen, *Sensore produzione FV*. *Predefinito Kronoterm* kehrt zum Kronoterm-Verbrauch zurück, *Nessuno* entfernt den Erzeugungssensor. Die Wahl wird im Browser gespeichert und gilt **nur auf diesem Gerät**, wo sie Vorrang vor der Konfiguration hat. Sie entfällt, wenn Sie zu den konfigurierten Werten zurückkehren oder diese im Editor ändern. Mit `quick_switch: false` verschwindet der Knopf, und gespeicherte Auswahlen zählen nicht. Beim Bearbeiten des Dashboards zeigt die Karte immer die Konfiguration.
+- **Im Editor:** *Dashboard bearbeiten*, dann der Stift der Karte. Wählen Sie das Aussehen über die Miniaturen und die Farbe über die Punkte oder das Hexadezimalfeld. Darunter stehen der Verbrauchssensor (*Sensore consumi*), der Außentemperatursensor (*Sensore temperatura esterna*), der Schalter *Pannelli FV* und, bei eingeschalteten Modulen, der Erzeugungssensor (*Sensore produzione FV*). Das gilt für alle.
+- **Auf der Karte:** Der Palettenknopf oben rechts öffnet dieselbe Auswahl: Aussehen, Farbe, den Schalter *Pannelli FV* und drei Menüs mit den Sensoren von Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* und, bei eingeschalteten Modulen, *Sensore produzione FV*. *Predefinito Kronoterm* kehrt zum Kronoterm-Wert zurück, *Nessuno* entfernt den Erzeugungssensor. Die Wahl wird im Browser gespeichert und gilt **nur auf diesem Gerät**, wo sie Vorrang vor der Konfiguration hat. Sie entfällt, wenn Sie zu den konfigurierten Werten zurückkehren oder diese im Editor ändern. Mit `quick_switch: false` verschwindet der Knopf, und gespeicherte Auswahlen zählen nicht. Beim Bearbeiten des Dashboards zeigt die Karte immer die Konfiguration.
 
-> **Die Palette gilt nur auf diesem Gerät.** Die Karte kann nicht in die Konfiguration des Dashboards schreiben. Für dieselben Sensoren auf allen Geräten stellen Sie `power_entity` und `pv_entity` im Editor der Karte oder in YAML ein.
+> **Die Palette gilt nur auf diesem Gerät.** Die Karte kann nicht in die Konfiguration des Dashboards schreiben. Für dieselben Sensoren auf allen Geräten stellen Sie `power_entity`, `outdoor_temp_entity` und `pv_entity` im Editor der Karte oder in YAML ein.
 
 **Was jedes Element zeigt und was es braucht**
 
@@ -171,7 +179,7 @@ Ein Element ohne seine Entität oder eine Zahl ohne Wert wird nicht angezeigt: k
 | *Sbrin.* | Abtauung läuft | `defrost_status` |
 | *Allarmi* | rot bei Warnung, Fehler oder Alarm | `error_warning`, `cloud_error` |
 | *Cloud* | das Cloud-Modul der Pumpe ist verbunden (nur Cloud-API) | `cloud_module_connection` |
-| Außentemperatur | Luft draußen | `temperature_outside` |
+| Außentemperatur | Luft draußen | `temperature_outside`; `outdoor_temp_entity` hat Vorrang |
 | Fußbodenheizung | gemessene Temperatur und die, die die Pumpe anstrebt | Climate `loop_1_temperature`, `loop_1_room_current_setpoint` oder `loop_1_current_setpoint` |
 | *mandata* (unter der Fußbodenheizung) | Vorlauftemperatur: das Wasser am Eintritt des Bodenkreises | `loop_1_inlet_temperature` |
 | Warmwasser | dasselbe für den Speicher | Climate oder Sensor `dhw_temperature`, `dhw_current_setpoint` |
@@ -184,9 +192,9 @@ Ein Element ohne seine Entität oder eine Zahl ohne Wert wird nicht angezeigt: k
 - **Warmwasser:** Die Rohre zum Speicher und die Rohrschlange leuchten. **Heizung:** die Rohre zum Boden und der Boden selbst. Immer nur eines, weil die Pumpe nur eine Sache auf einmal tut.
 - **Luft und Lamellen** bewegen sich, solange der Kompressor läuft (`compressor_running`). Die Geschwindigkeit folgt der Inverterfrequenz.
 - **Abtauung:** In jedem Aussehen ist die Einheit mit Reif bedeckt, mit Dampf und Tropfen. Das ist kein wählbares Aussehen: Es erscheint von selbst.
-- **Photovoltaikmodule:** Ein Licht läuft darüber, solange `pv_entity` eine Erzeugung meldet.
-- **Himmel:** Morgendämmerung, Tag, Sonnenuntergang und Nacht folgen `sun.sun` in der Zeitzone von Home Assistant; ohne `sun.sun` ist Sonnenaufgang um 7:30 und Sonnenuntergang um 17:30 Uhr. Das Wetter wird nicht gezeigt.
-- Wenn Ihr Gerät weniger Bewegung verlangt, steht alles still.
+- **Photovoltaikmodule:** Sonnenstrahlen, Lichtreflex und ein Funkenstrom zum Haus, solange `pv_entity` eine Erzeugung meldet, bei mehr Leistung lebhafter.
+- **Himmel:** Er ändert sich mit der Tageszeit, in allen drei Aussehen: am Tag blau mit Sonne, in der Morgendämmerung rosa, bei Sonnenuntergang orange, in der Nacht dunkel mit Mond und Sternen. Die Phasen folgen `sun.sun` in der Zeitzone von Home Assistant; ohne `sun.sun` ist Sonnenaufgang um 7:30 und Sonnenuntergang um 17:30 Uhr. Das Wetter wird nicht gezeigt.
+- Wenn Ihr Gerät weniger Bewegung verlangt, steht alles still; das Photovoltaik-Schild mit der Leistung bleibt.
 
 Gibt es einen Kreis nicht (zum Beispiel kein Warmwasser), verschwindet er auch aus der Zeichnung.
 

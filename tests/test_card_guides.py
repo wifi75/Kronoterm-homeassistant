@@ -8,6 +8,7 @@ import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 GUIDES = [ROOT / f"docs/cards/README.{language}.md" for language in ("en", "it", "de", "sl")]
+READMES = [ROOT / "README.md", ROOT / "README.it.md"]
 BLUEPRINT = ROOT / "blueprints/automation/kronoterm/compressor_alerts.yaml"
 CARD = ROOT / "custom_components/kronoterm/frontend/kronoterm-schedule-card.js"
 ORDER = [
@@ -51,7 +52,7 @@ def test_guide_follows_the_dashboard_order(guide):
             assert f"config.{option}" in source
 
 
-@pytest.mark.parametrize("page", [*GUIDES, ROOT / "README.md"], ids=lambda p: p.name)
+@pytest.mark.parametrize("page", [*GUIDES, *READMES], ids=lambda p: p.name)
 def test_links_and_images_exist(page):
     text = page.read_text("utf-8")
     links = re.findall(r"\]\(([^)\s]+)\)", text) + re.findall(r'src="([^"]+)"', text)
@@ -65,7 +66,7 @@ def test_links_and_images_exist(page):
             assert anchor in _anchors(target.read_text("utf-8")), link
 
 
-@pytest.mark.parametrize("page", [*GUIDES, ROOT / "README.md"], ids=lambda p: p.name)
+@pytest.mark.parametrize("page", [*GUIDES, *READMES], ids=lambda p: p.name)
 def test_table_lists_every_registered_card(page):
     """Ogni scheda registrata ha la sua riga: anteprima, nome esatto e tipo, nell'ordine dei capitoli."""
     source = CARD.read_text("utf-8")
@@ -81,6 +82,23 @@ def test_table_lists_every_registered_card(page):
     for _, card, rest in rows:
         needs_circuit = card in ("kronoterm-control-card", "kronoterm-schedule-card")
         assert ("`circuit: floor`" in rest and "`circuit: dhw`" in rest) == needs_circuit
+
+
+def test_readmes_start_with_the_language_bar():
+    for page, other in zip(READMES, reversed(READMES), strict=True):
+        bar = page.read_text("utf-8").split("\n")[2]
+        links = re.findall(r"\]\(([^)]+)\)", bar)
+        assert links == [other.name, "docs/cards/README.de.md", "docs/cards/README.sl.md"]
+
+
+def test_readmes_have_the_same_structure():
+    """Stessi titoli (per livello), stessi blocchi di codice e stesse immagini, così le due lingue restano allineate."""
+    english, italian = (page.read_text("utf-8") for page in READMES)
+    code = r"```.*?```"
+    assert re.findall(code, english, re.S) == re.findall(code, italian, re.S)
+    for pattern in (r"^(#+) ", r'(?:!\[[^\]]*\]\(|src=")([^)"]+)'):
+        found = [re.findall(pattern, re.sub(code, "", text, flags=re.S), re.M) for text in (english, italian)]
+        assert found[0] == found[1]
 
 
 class _Loader(yaml.SafeLoader):

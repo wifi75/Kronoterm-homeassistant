@@ -114,11 +114,12 @@ style: mista
 | `style` | `mista`, `fedele`, `schema` | `mista` | aspetto del disegno |
 | `unit_color` | `grigio`, `bianco`, `antracite` oppure `"#rrggbb"` | `grigio` | colore dell'unità esterna |
 | `solar_panels` | `true`, `false` | `false` | pannelli fotovoltaici disegnati sul tetto (solo `fedele` e `mista`) |
-| `pv_entity` | entità | nessuna | sensore della potenza prodotta, in W o kW: i pannelli si animano mentre producono. Senza `solar_panels: true` non ha effetto |
+| `pv_entity` | entità | nessuna | sensore della potenza prodotta, in W o kW: mentre producono la scheda mostra la potenza e anima i pannelli. Senza `solar_panels: true` non ha effetto |
 | `quick_switch` | `true`, `false` | `true` | pulsante tavolozza in alto a destra |
 | `title` | testo | nessuno | prende il posto dello stato, che passa sotto |
 | `status_entity` | entità | automatica | sensore *Funzione della pompa adesso* |
 | `power_entity` | entità | automatica | un tuo sensore di potenza elettrica, in W o kW (contatore, pinza amperometrica o presa): prende il posto del consumo Kronoterm |
+| `outdoor_temp_entity` | entità | automatica | un tuo sensore di temperatura esterna, in °C o °F (mostrato in °C): prende il posto del valore Kronoterm |
 
 **I tre aspetti**
 
@@ -135,7 +136,7 @@ unit_color: "#6f8a7a"
 quick_switch: false
 ```
 
-**Pannelli fotovoltaici.** Con `solar_panels: true` sul tetto ci sono i pannelli, luminosi di giorno e scuri di notte. In `schema` non c'è un tetto, quindi l'opzione lì non cambia niente. Se aggiungi `pv_entity`, una luce scorre sui pannelli quando la produzione supera 20 W, più veloce e più intensa con più potenza (la scala è fissa, piena a 5 kW). Con meno potenza, senza un numero o con un'unità diversa da W e kW i pannelli stanno fermi. La potenza non è scritta sulla scheda.
+**Pannelli fotovoltaici.** Con `solar_panels: true` sul tetto ci sono i pannelli, luminosi di giorno e scuri di notte. In `schema` non c'è un tetto, quindi l'opzione lì non cambia niente. Se aggiungi `pv_entity`, quando la produzione supera 20 W un cartellino sopra il tetto mostra la potenza (`FV 850 W`, `FV 3,4 kW`) con una piccola barra, i raggi del sole arrivano sui pannelli, un riflesso li attraversa e delle scintille scendono lungo il tetto fino al quadro elettrico della casa. Con più potenza le scintille sono più fitte e più veloci e il bagliore è più forte; la scala è fissa, piena a 6 kW. Con meno di 20 W, senza un numero o con un'unità diversa da W e kW non c'è il cartellino e i pannelli stanno fermi.
 
 ![Scheda Base con i pannelli fotovoltaici, aspetto "fedele"](../images/base-solar.png)
 
@@ -152,12 +153,19 @@ pv_entity: sensor.fotovoltaico_potenza
 power_entity: sensor.contatore_potenza
 ```
 
+**Un tuo sensore della temperatura esterna.** Con `outdoor_temp_entity` la temperatura esterna arriva dal tuo sensore, con la stessa indicazione "da sensore proprio". Un valore in °F è convertito in °C. Senza un numero valido, o con un'altra unità, torna da solo il valore Kronoterm.
+
+```yaml
+# aggiungi questa riga alla scheda
+outdoor_temp_entity: sensor.termometro_esterno
+```
+
 **Come scegliere aspetto e colore**
 
-- **Dall'editor:** *Modifica dashboard*, poi la matita della scheda. Scegli l'aspetto dalle miniature e il colore dai pallini o con il campo esadecimale. Sotto ci sono il sensore dei consumi, l'interruttore *Pannelli FV* e, con i pannelli accesi, il sensore di produzione. Vale per tutti.
-- **Dalla scheda:** il pulsante tavolozza in alto a destra apre le stesse scelte: aspetto, colore, interruttore *Pannelli FV* e due menu con i sensori di potenza di Home Assistant, *Sensore consumi* e, con i pannelli accesi, *Sensore produzione FV*. *Predefinito Kronoterm* torna al consumo Kronoterm, *Nessuno* toglie il sensore di produzione. La scelta è salvata nel browser e vale **solo su quel dispositivo**, dove vince sulla configurazione. Si toglie tornando alle scelte configurate, oppure cambiandole nell'editor. Con `quick_switch: false` il pulsante sparisce e le scelte salvate non contano. Mentre modifichi la dashboard la scheda mostra sempre la configurazione.
+- **Dall'editor:** *Modifica dashboard*, poi la matita della scheda. Scegli l'aspetto dalle miniature e il colore dai pallini o con il campo esadecimale. Sotto ci sono il sensore dei consumi, quello della temperatura esterna, l'interruttore *Pannelli FV* e, con i pannelli accesi, il sensore di produzione. Vale per tutti.
+- **Dalla scheda:** il pulsante tavolozza in alto a destra apre le stesse scelte: aspetto, colore, interruttore *Pannelli FV* e tre menu con i sensori di Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* e, con i pannelli accesi, *Sensore produzione FV*. *Predefinito Kronoterm* torna al valore Kronoterm, *Nessuno* toglie il sensore di produzione. La scelta è salvata nel browser e vale **solo su quel dispositivo**, dove vince sulla configurazione. Si toglie tornando alle scelte configurate, oppure cambiandole nell'editor. Con `quick_switch: false` il pulsante sparisce e le scelte salvate non contano. Mentre modifichi la dashboard la scheda mostra sempre la configurazione.
 
-> **La tavolozza vale solo su quel dispositivo.** La scheda non può scrivere nella configurazione della dashboard. Per avere gli stessi sensori su tutti i dispositivi imposta `power_entity` e `pv_entity` nell'editor della scheda o nello YAML.
+> **La tavolozza vale solo su quel dispositivo.** La scheda non può scrivere nella configurazione della dashboard. Per avere gli stessi sensori su tutti i dispositivi imposta `power_entity`, `outdoor_temp_entity` e `pv_entity` nell'editor della scheda o nello YAML.
 
 **Cosa mostra ogni elemento e cosa gli serve**
 
@@ -171,7 +179,7 @@ Un elemento senza la sua entità, o un numero senza valore, non si vede: nessun 
 | *Sbrin.* | sbrinamento in corso | `defrost_status` |
 | *Allarmi* | rosso con un avviso, un errore o un allarme | `error_warning`, `cloud_error` |
 | *Cloud* | il modulo cloud della pompa è collegato (solo Cloud) | `cloud_module_connection` |
-| Temperatura esterna | aria fuori | `temperature_outside` |
+| Temperatura esterna | aria fuori | `temperature_outside`; `outdoor_temp_entity` ha la precedenza |
 | Pavimento | temperatura misurata e quella a cui punta la pompa | climate `loop_1_temperature`, `loop_1_room_current_setpoint` o `loop_1_current_setpoint` |
 | *mandata* (sotto il pavimento) | temperatura dell'acqua in ingresso al circuito del pavimento | `loop_1_inlet_temperature` (*Circuito 1 · Temperatura ingresso*) |
 | Acqua calda | lo stesso, per il bollitore | climate o sensore `dhw_temperature`, `dhw_current_setpoint` |
@@ -184,9 +192,9 @@ Un elemento senza la sua entità, o un numero senza valore, non si vede: nessun 
 - **Acqua calda:** si accendono i tubi verso il bollitore e la serpentina. **Riscaldamento:** i tubi verso il pavimento e il pavimento. Uno solo alla volta, perché la pompa fa una cosa alla volta.
 - **Aria e lamelle** si muovono quando il compressore gira (`compressor_running`). La velocità segue la frequenza dell'inverter.
 - **Sbrinamento:** in tutti gli aspetti l'unità si copre di brina, con vapore e gocce. Non è un aspetto da scegliere: compare da solo.
-- **Pannelli fotovoltaici:** una luce li attraversa quando `pv_entity` dice che stanno producendo.
-- **Cielo:** alba, giorno, tramonto e notte seguono `sun.sun`, nel fuso orario di Home Assistant; senza `sun.sun` l'alba è alle 7:30 e il tramonto alle 17:30. Il meteo non è mostrato.
-- Se il dispositivo chiede di ridurre le animazioni, tutto resta fermo.
+- **Pannelli fotovoltaici:** raggi di sole, riflesso e un flusso di scintille verso la casa quando `pv_entity` dice che stanno producendo, più vivaci con più potenza.
+- **Cielo:** cambia con l'ora del giorno, in tutti e tre gli aspetti: azzurro con il sole di giorno, rosa all'alba, arancione al tramonto, scuro con luna e stelle di notte. Le fasi seguono `sun.sun`, nel fuso orario di Home Assistant; senza `sun.sun` l'alba è alle 7:30 e il tramonto alle 17:30. Il meteo non è mostrato.
+- Se il dispositivo chiede di ridurre le animazioni, tutto resta fermo; il cartellino del fotovoltaico con la potenza rimane.
 
 Se un circuito non esiste (per esempio l'acqua calda), sparisce anche dal disegno.
 
@@ -382,7 +390,7 @@ Dal 23/12/2026 il cloud Kronoterm rifiuta la sua pagina principale ad alcuni acc
 - **Scheda sistema:** funzione in corso, temperature, modi e livelli continuano a funzionare. La pressione diventa **–** se il cloud non la pubblica da 6 ore. La pompa di circolazione dell'acqua calda può sembrare ferma, perché il suo stato non è noto.
 - **Schede orari, comandi e scorciatoie:** continuano a funzionare. Nelle scorciatoie, il pulsante di una funzione di cui il cloud non pubblica lo stato resta attivo e funziona, ma non mostra lo stato reale (è «sconosciuto»).
 
-I dettagli e l'elenco completo dei valori mancanti sono nel [README principale](../../README.md#cloud-access-denied-since-23122026) (in inglese).
+I dettagli e l'elenco completo dei valori mancanti sono nel [README in italiano](../../README.it.md#accesso-al-cloud-negato-dal-23122026).
 
 ## Se qualcosa non compare
 
@@ -395,4 +403,4 @@ I dettagli e l'elenco completo dei valori mancanti sono nel [README principale](
 
 L'orario si può scrivere anche dalle automazioni con il servizio `kronoterm.set_schedule` (esempi nel README principale).
 
-Per ricevere una notifica quando il compressore lavora per ore a carico alto, o parte e si ferma troppo spesso, importa il blueprint già pronto: vedi [Automations](../../README.md#automations) nel README principale (in inglese).
+Per ricevere una notifica quando il compressore lavora per ore a carico alto, o parte e si ferma troppo spesso, importa il blueprint già pronto: vedi [Automazioni](../../README.it.md#automazioni) nel README in italiano.

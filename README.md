@@ -1,5 +1,9 @@
 # Kronoterm Enhanced for Home Assistant
 
+English · **[Italiano](README.it.md)** · [Deutsch (Kartenanleitung)](docs/cards/README.de.md) · [Slovenščina (vodnik po karticah)](docs/cards/README.sl.md)
+
+> **Documentazione completa in italiano: [README.it.md](README.it.md)**
+
 [![hacs_badge](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://github.com/hacs/integration)
 [![License](https://img.shields.io/github/license/wifi75/Kronoterm-homeassistant)](LICENSE)
 [![Release](https://img.shields.io/github/v/release/wifi75/Kronoterm-homeassistant)](https://github.com/wifi75/Kronoterm-homeassistant/releases)
