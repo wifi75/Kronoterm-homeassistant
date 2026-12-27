@@ -1,6 +1,5 @@
 # Lavori aperti
 
-- [ ] Rilasciare la 1.27.4 (conferma per il regime OFF; scelte della tavolozza Base stabili; esito della verifica del salvataggio).
 - [ ] Un amico non vede la scheda Base ("Custom element doesn't exist"): attendere versione installata e riavvio; sensore FV aggiunto ma non salvato: da capire con nome e unità del sensore.
 - [ ] `climate.py`: avvisi di Home Assistant per la versione 2027.11 (`target_temperature`, `temperature_unit`, `current_temperature`).
 - [ ] Scheda comandi a 320 px: il riquadro degli scostamenti sfiora il bordo destro.

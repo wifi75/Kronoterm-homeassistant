@@ -190,7 +190,7 @@ outdoor_temp_entity: sensor.termometro_esterno
 **How to choose look and colour**
 
 - **In the editor:** *Edit dashboard*, then the pencil of the card. Choose the look from the thumbnails and the colour from the dots or with the hexadecimal field. Below are the consumption sensor (*Sensore consumi*), the outdoor temperature sensor (*Sensore temperatura esterna*), the *Pannelli FV* switch and, with the panels on, the production sensor (*Sensore produzione FV*). It applies to everybody.
-- **From the card:** the palette button at the top right opens the same choices: look, colour, the *Pannelli FV* switch and three menus with the sensors of Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* and, with the panels on, *Sensore produzione FV*. *Predefinito Kronoterm* goes back to the Kronoterm value, *Nessuno* removes the production sensor. The choice is saved in the browser and applies **only on that device**, where it wins over the configuration. Going back to the configured choices removes it, and so does changing them in the editor. With `quick_switch: false` the button disappears and saved choices are ignored. While you edit the dashboard the card always shows the configuration.
+- **From the card:** the palette button at the top right opens the same choices: look, colour, the *Pannelli FV* switch and three menus with the sensors of Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* and, with the panels on, *Sensore produzione FV*. *Predefinito Kronoterm* goes back to the Kronoterm value, *Nessuno* removes the production sensor. The choice is saved in the browser and applies **only on that device**, where it wins over the configuration. Going back to the configured value removes it. Palette choices stay in the browser of that device and survive changes to the other options of the card; a value written in the editor or in YAML wins for that option. A value chosen in the editor immediately removes, on that device, the palette choice that was covering it, even if you then cancel the edit. Base cards on the same device share these choices for the options configured with the same value. With `quick_switch: false` the button disappears and saved choices are ignored. While you edit the dashboard the card always shows the configuration.
 
 > **The palette is valid only on that device.** The card cannot write to the dashboard configuration. To have the same sensors on all devices, set `power_entity`, `outdoor_temp_entity` and `pv_entity` in the editor of the card or in YAML.
 
@@ -304,7 +304,7 @@ Round buttons, blue when active. A button appears **only if the matching entity 
 - Hot water circulation
 - Holiday mode
 - Additional source and reserve source
-- Heating / OFF / cooling regime (if the selector exists)
+- Heating / OFF / cooling regime (if the selector exists) Switching to OFF asks for the same confirmation panel over the card (**Metti su OFF** / **Annulla**); the other regimes apply at once.
 
 ![Shortcuts card](../images/shortcuts.png)
 

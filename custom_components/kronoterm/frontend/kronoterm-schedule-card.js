@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.27.3";
+const CARD_VERSION = "1.27.4";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -1659,8 +1659,17 @@ KronotermShortcutsCard.prototype._render = function () {
     regime = `<div class="grp"><div class="gn">Regime riscaldamento / OFF / raffrescamento</div><div class="btns">${opts.map((o) => `<button class="sc" data-r="${o}" aria-pressed="${reg.state === o}" aria-label="${map[o][1]}"><span class="ic"><svg viewBox="0 0 24 24" aria-hidden="true">${SC_ICON[map[o][0]]}</svg></span>${map[o][1]}</button>`).join("")}</div></div>`;
   }
   this._card.innerHTML = `${this._config.title ? `<h2>${esc(this._config.title)}</h2>` : ""}${groups}${regime}${groups || regime ? "" : '<div class="warn">Non trovo scorciatoie Kronoterm.</div>'}`;
-  this._card.querySelectorAll("button[data-r]").forEach((b) => b.addEventListener("click", () => {
-    this._hass.callService("select", "select_option", { entity_id: reg.entity_id, option: b.dataset.r });
+  this._card.querySelectorAll("button[data-r]").forEach((b) => b.addEventListener("click", async () => {
+    const option = b.dataset.r;
+    const now = () => (this._hass.states[reg.entity_id] || {}).state;
+    if (option === "off" && now() !== "off" && !(await askConfirm(this, {
+      title: "Mettere il regime su OFF?",
+      text: "La pompa non scalda né raffresca finché non scegli di nuovo un regime.",
+      confirmLabel: "Metti su OFF",
+      trigger: 'button[data-r="off"]',
+      valid: () => now() !== "off" && now() !== "unavailable",
+    }))) return;
+    this._hass.callService("select", "select_option", { entity_id: reg.entity_id, option });
   }));
 };
 
@@ -2045,22 +2054,51 @@ function baseConfigured(config) {
   return { look: config.style || "mista", color: unitColor(config.unit_color) || "grigio", solar: config.solar_panels === true, power: id(config.power_entity), out: id(config.outdoor_temp_entity), pv: id(config.pv_entity) };
 }
 
-/* La scelta fatta con la tavolozza vale per questo browser. La chiave contiene quello che dice la configurazione:
-   due schede diverse non si disturbano, e una modifica della configurazione si vede subito. */
-const baseStoreKey = (conf) => `kronoterm-base-card:${conf.look}:${conf.color}${conf.solar ? ":fv" : ""}${conf.power ? `:c=${conf.power}` : ""}${conf.out ? `:t=${conf.out}` : ""}${conf.pv ? `:p=${conf.pv}` : ""}`;
-function baseChoice(conf) {
+/* Le scelte fatte con la tavolozza valgono per questo browser e stanno in una sola voce, che non dipende dalla configurazione.
+   Ogni opzione è salvata come { v: scelta, c: valore configurato in quel momento } e vale finché la configurazione di
+   quell'opzione è ancora c: chi la cambia nell'editor o nello YAML vince per quella, e le altre scelte restano.
+   Se più schede hanno valori configurati diversi per la stessa opzione, al posto di una scelta c'è un elenco, una per ogni c.
+   Limite: la voce è comune a tutte le schede Base del dispositivo, quindi due schede con lo stesso valore configurato
+   per un'opzione ne condividono la scelta. */
+const BASE_STORE_KEY = "kronoterm-base-card:v2";
+function readBaseStore() {
   try {
-    const x = JSON.parse(localStorage.getItem(baseStoreKey(conf))) || {};
-    const id = (k) => (x[k] === "" || /^sensor\.[a-z0-9_]+$/.test(x[k]) ? x[k] : conf[k]);
-    return { look: BASE_LOOKS.some(([k]) => k === x.look) ? x.look : conf.look, color: unitColor(x.color) || conf.color, solar: typeof x.solar === "boolean" ? x.solar : conf.solar, power: id("power"), out: id("out"), pv: id("pv") };
+    const x = JSON.parse(localStorage.getItem(BASE_STORE_KEY));
+    return x && typeof x === "object" && !Array.isArray(x) ? x : {};
   } catch (err) {
-    return conf;
+    return {};
   }
 }
-function saveBaseChoice(conf, choice) {
+const sensorChoice = (v) => (v === "" || (typeof v === "string" && /^sensor\.[a-z0-9_]+$/.test(v)) ? v : null);
+const BASE_VALID = {
+  look: (v) => (BASE_LOOKS.some(([k]) => k === v) ? v : null),
+  color: unitColor,
+  solar: (v) => (typeof v === "boolean" ? v : null),
+  power: sensorChoice,
+  out: sensorChoice,
+  pv: sensorChoice,
+};
+const baseEntries = (x) => (Array.isArray(x) ? x : [x]).filter((e) => e && typeof e === "object" && "c" in e);
+function baseChoice(conf) {
+  const saved = readBaseStore();
+  return Object.fromEntries(Object.keys(conf).map((k) => {
+    const mine = baseEntries(saved[k]).find((e) => e.c === conf[k]);
+    const v = mine ? BASE_VALID[k](mine.v) : null;
+    return [k, v === null ? conf[k] : v];
+  }));
+}
+/* change: solo le opzioni appena scelte. Tornare al valore configurato toglie la scelta; le altre voci non si toccano. */
+function saveBaseChoice(conf, change) {
   try {
-    if (Object.keys(conf).every((k) => choice[k] === conf[k])) localStorage.removeItem(baseStoreKey(conf));
-    else localStorage.setItem(baseStoreKey(conf), JSON.stringify(choice));
+    const saved = readBaseStore();
+    for (const k of Object.keys(change)) {
+      const list = baseEntries(saved[k]).filter((e) => e.c !== conf[k]);
+      if (change[k] !== conf[k]) list.push({ v: change[k], c: conf[k] });
+      if (list.length) saved[k] = list.length > 1 ? list : list[0];
+      else delete saved[k];
+    }
+    if (Object.keys(saved).length) localStorage.setItem(BASE_STORE_KEY, JSON.stringify(saved));
+    else localStorage.removeItem(BASE_STORE_KEY);
   } catch (err) { /* memoria del browser non disponibile: la scelta vale fino al ricaricamento */ }
 }
 
@@ -2424,8 +2462,9 @@ class KronotermBaseCard extends BaseElement {
 
   set hass(h) { this._hass = h; if (this._config) this._render(); }
 
-  /* Nell'anteprima dell'editor si vede la configurazione, non la scelta salvata in questo browser. */
-  set preview(on) { this._preview = !!on; if (on && this._pop) this._toggle(false); if (this._hass && this._config) this._render(); }
+  /* Nell'anteprima dell'editor si vede la configurazione, non la scelta salvata in questo browser.
+     L'editor può togliere una scelta salvata: finita la modifica si rilegge. */
+  set preview(on) { this._preview = !!on; if (on) this._choice = null; if (on && this._pop) this._toggle(false); if (this._hass && this._config) this._render(); }
 
   /* Orologio e cielo vanno avanti anche se in casa non cambia niente. */
   connectedCallback() { this._timer = setInterval(() => { if (this._hass && this._config) this._render(); }, 20000); }
@@ -2492,7 +2531,7 @@ KronotermBaseCard.prototype._choose = function (change) {
   const now = this._look();
   if (now.color.startsWith("#")) this._lastCustom = now.color;
   this._choice = { ...now, ...change };
-  saveBaseChoice(baseConfigured(this._config), this._choice);
+  saveBaseChoice(baseConfigured(this._config), change);
   if (this._pop && !this._pop.hidden) this._syncPop();
   if (this._hass) this._render();
 };
@@ -2732,12 +2771,16 @@ KronotermBaseCardEditor.prototype._build = function () {
     if (key === "solar_panels") this._set(key, this._config.solar_panels === true ? undefined : true);
     else if (key) this._set(key, this._config.quick_switch === false ? undefined : false);
   });
-  root.addEventListener("change", (e) => {
+  /* "input" oltre a "change": premendo Salva senza uscire dal campo, "change" può non arrivare. */
+  const edit = (e) => {
     const t = e.target;
+    if (e.type === "input" && t.classList.contains("hex") && !/^#?[0-9a-f]{6}$/i.test(t.value.trim())) return;
     if (t.classList.contains("name")) this._set("title", t.value.trim() || undefined);
     else if (t.dataset && t.dataset.key) this._set(t.dataset.key, t.value.trim() || undefined);
     else if (t.classList.contains("hex") || t.type === "color") this._hex(t.value);
-  });
+  };
+  root.addEventListener("input", edit);
+  root.addEventListener("change", edit);
   this._entityFields();
 };
 
@@ -2787,12 +2830,22 @@ KronotermBaseCardEditor.prototype._hex = function (text) {
   if (color) this._set("unit_color", color);
 };
 
-/* undefined toglie la chiave. Le altre chiavi della configurazione restano come sono. */
+/* Chiave della configurazione -> opzione che si può scegliere anche dalla tavolozza. */
+const BASE_OPTIONS = { style: "look", unit_color: "color", solar_panels: "solar", power_entity: "power", outdoor_temp_entity: "out", pv_entity: "pv" };
+
+/* undefined toglie la chiave. Le altre chiavi della configurazione restano come sono.
+   Il valore scelto qui vince: su questo dispositivo si toglie la scelta della tavolozza fatta sopra lo stesso valore. */
 KronotermBaseCardEditor.prototype._set = function (key, value) {
   this._custom();
   const config = { ...this._config };
   if (value === undefined) delete config[key];
   else config[key] = value;
+  const option = BASE_OPTIONS[key];
+  if (option) {
+    const conf = baseConfigured(config);
+    saveBaseChoice(conf, { [option]: conf[option] });
+  }
+  if (value === this._config[key]) { this._sync(); return; }
   this._config = config;
   this._sync();
   this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
@@ -2806,11 +2859,16 @@ KronotermBaseCardEditor.prototype._sync = function () {
   root.querySelector(".hex").value = custom;
   root.querySelector("input[type=color]").value = custom;
   root.querySelector(".err").textContent = "";
-  root.querySelector(".name").value = this._config.title || "";
+  /* mentre si scrive non si tocca il campo: uno spazio finale sparirebbe */
+  const put = (el, value) => { if (String(el.value || "").trim() !== value) el.value = value; };
+  put(root.querySelector(".name"), this._config.title || "");
   root.querySelector(".tg[data-key=quick_switch]").setAttribute("aria-checked", String(this._config.quick_switch !== false));
   root.querySelector(".tg[data-key=solar_panels]").setAttribute("aria-checked", String(conf.solar));
   root.querySelector(".pve").hidden = !conf.solar;
-  for (const [key, f] of Object.entries(this._fields)) f.el.value = this._config[key] || "";
+  for (const [key, f] of Object.entries(this._fields)) {
+    if (f.picker) f.el.value = this._config[key] || "";
+    else put(f.el, this._config[key] || "");
+  }
 };
 
 if (typeof customElements !== "undefined" && !customElements.get("kronoterm-base-card")) {

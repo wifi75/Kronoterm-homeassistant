@@ -190,7 +190,7 @@ outdoor_temp_entity: sensor.termometro_esterno
 **Come scegliere aspetto e colore**
 
 - **Dall'editor:** *Modifica dashboard*, poi la matita della scheda. Scegli l'aspetto dalle miniature e il colore dai pallini o con il campo esadecimale. Sotto ci sono il sensore dei consumi, quello della temperatura esterna, l'interruttore *Pannelli FV* e, con i pannelli accesi, il sensore di produzione. Vale per tutti.
-- **Dalla scheda:** il pulsante tavolozza in alto a destra apre le stesse scelte: aspetto, colore, interruttore *Pannelli FV* e tre menu con i sensori di Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* e, con i pannelli accesi, *Sensore produzione FV*. *Predefinito Kronoterm* torna al valore Kronoterm, *Nessuno* toglie il sensore di produzione. La scelta è salvata nel browser e vale **solo su quel dispositivo**, dove vince sulla configurazione. Si toglie tornando alle scelte configurate, oppure cambiandole nell'editor. Con `quick_switch: false` il pulsante sparisce e le scelte salvate non contano. Mentre modifichi la dashboard la scheda mostra sempre la configurazione.
+- **Dalla scheda:** il pulsante tavolozza in alto a destra apre le stesse scelte: aspetto, colore, interruttore *Pannelli FV* e tre menu con i sensori di Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* e, con i pannelli accesi, *Sensore produzione FV*. *Predefinito Kronoterm* torna al valore Kronoterm, *Nessuno* toglie il sensore di produzione. La scelta è salvata nel browser e vale **solo su quel dispositivo**, dove vince sulla configurazione. Si toglie tornando al valore configurato. Le scelte della tavolozza restano nel browser di quel dispositivo anche se modifichi altre opzioni della scheda; un valore scritto nell'editor o nello YAML vince per quell'opzione. Un valore scelto nell'editor toglie subito, su quel dispositivo, la scelta della tavolozza che lo copriva, anche se poi annulli la modifica. Le schede Base sullo stesso dispositivo condividono queste scelte per le opzioni configurate con lo stesso valore. Con `quick_switch: false` il pulsante sparisce e le scelte salvate non contano. Mentre modifichi la dashboard la scheda mostra sempre la configurazione.
 
 > **La tavolozza vale solo su quel dispositivo.** La scheda non può scrivere nella configurazione della dashboard. Per avere gli stessi sensori su tutti i dispositivi imposta `power_entity`, `outdoor_temp_entity` e `pv_entity` nell'editor della scheda o nello YAML.
 
@@ -304,7 +304,7 @@ Pulsanti rotondi, blu quando sono attivi. Un pulsante compare **solo se esiste l
 - Circolazione dell'acqua sanitaria
 - Modalità vacanza
 - Fonte aggiuntiva e fonte di riserva
-- Regime riscaldamento / OFF / raffrescamento (se esiste il selettore)
+- Regime riscaldamento / OFF / raffrescamento (se esiste il selettore). Passare a OFF chiede conferma con lo stesso pannello sopra la scheda (**Metti su OFF** e **Annulla**); gli altri regimi partono subito.
 
 ![Scheda scorciatoie](../images/shortcuts.png)
 

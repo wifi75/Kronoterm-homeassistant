@@ -971,31 +971,77 @@ test("scheda Base: la tavolozza si può togliere", () => {
   assert.doesNotMatch(shell({ quick_switch: false }), /class="pal"|class="pop"/);
 });
 
-test("scheda Base: la scelta salvata nel browser vince sulla configurazione, solo per quella scheda", () => {
-  const data = store({ "kronoterm-base-card:mista:grigio": '{"look":"schema","color":"#112233"}' });
+const BASE_KEY = "kronoterm-base-card:v2";
+/* Scelte salvate: { opzione: [scelta, valore configurato in quel momento] }. */
+const saved = (choices) => JSON.stringify(Object.fromEntries(Object.entries(choices).map(([k, [v, c]]) => [k, { v, c }])));
+/* Scheda appena caricata con questa configurazione. */
+const loaded = (config) => Object.assign(Object.create(L.KronotermBaseCard.prototype), { _config: config });
+
+test("scheda Base: la scelta salvata nel browser vince sulla configurazione, opzione per opzione", () => {
+  const data = store({ [BASE_KEY]: saved({ look: ["schema", "mista"], color: ["#112233", "grigio"] }) });
   try {
     const look = (config) => { const s = stageOf(base({}, config)); return [s["data-look"], s["data-color"]]; };
     assert.deepEqual(look({}), ["schema", "custom"]);
     assert.deepEqual(look({ style: "mista" }), ["schema", "custom"]);
-    assert.deepEqual(look({ style: "fedele" }), ["fedele", "grigio"]);
-    assert.deepEqual(look({ unit_color: "bianco" }), ["mista", "bianco"]);
+    assert.deepEqual(look({ style: "fedele" }), ["fedele", "custom"]);
+    assert.deepEqual(look({ unit_color: "bianco" }), ["schema", "bianco"]);
     assert.deepEqual(look({ quick_switch: false }), ["mista", "grigio"]);
-    data["kronoterm-base-card:mista:grigio"] = '{"look":"boh","color":"x"}';
-    assert.deepEqual(look({}), ["mista", "grigio"]);
-    data["kronoterm-base-card:mista:grigio"] = "{rotto";
-    assert.deepEqual(look({}), ["mista", "grigio"]);
     /* scegliere salva; tornare alla configurazione toglie la voce */
-    delete data["kronoterm-base-card:mista:grigio"];
-    const card = Object.create(L.KronotermBaseCard.prototype);
-    Object.assign(card, { _config: {} });
+    delete data[BASE_KEY];
+    const card = loaded({});
     card._choose({ look: "fedele" });
     card._choose({ color: "bianco" });
-    assert.deepEqual(JSON.parse(data["kronoterm-base-card:mista:grigio"]), { look: "fedele", color: "bianco", solar: false, power: "", out: "", pv: "" });
+    assert.deepEqual(data, { [BASE_KEY]: saved({ look: ["fedele", "mista"], color: ["bianco", "grigio"] }) });
     card._preview = true;
     assert.deepEqual(card._look(), { look: "mista", color: "grigio", solar: false, power: "", out: "", pv: "" });
     card._preview = false;
-    card._choose({ look: "mista", color: "grigio" });
+    card._choose({ look: "mista" });
+    assert.deepEqual(data, { [BASE_KEY]: saved({ color: ["bianco", "grigio"] }) });
+    card._choose({ color: "grigio" });
     assert.deepEqual(data, {});
+  } finally { delete global.localStorage; }
+});
+
+test("scheda Base: cambiare la configurazione non fa perdere le altre scelte della tavolozza", () => {
+  const data = store({});
+  try {
+    const card = loaded({});
+    for (const change of [{ look: "schema" }, { color: "antracite" }, { solar: true }, { power: METER }, { out: OUT }, { pv: PV }]) card._choose(change);
+    const all = { look: "schema", color: "antracite", solar: true, power: METER, out: OUT, pv: PV };
+    const before = data[BASE_KEY];
+    /* due ricaricamenti: stesse scelte, voce intatta */
+    assert.deepEqual(loaded({})._look(), all);
+    assert.deepEqual(loaded({})._look(), all);
+    assert.equal(data[BASE_KEY], before);
+    /* vince la configurazione solo per l'opzione cambiata */
+    assert.deepEqual(loaded({ style: "fedele" })._look(), { ...all, look: "fedele" });
+    assert.deepEqual(loaded({ power_entity: "sensor.altro" })._look(), { ...all, power: "sensor.altro" });
+    assert.deepEqual(loaded({ title: "Casa" })._look(), all);
+    /* una scelta fatta con un'altra configurazione tocca solo la sua opzione */
+    loaded({ style: "fedele", power_entity: "sensor.altro" })._choose({ solar: false });
+    const { solar, ...rest } = all;
+    assert.deepEqual(loaded({})._look(), { ...rest, solar: false });
+  } finally { delete global.localStorage; }
+});
+
+test("scheda Base: dati salvati rovinati o di una versione precedente non contano e non danno errori", () => {
+  const old = { "kronoterm-base-card:mista:grigio": '{"look":"schema","color":"bianco","solar":true}' };
+  const data = store({ ...old });
+  const conf = { look: "mista", color: "grigio", solar: false, power: "", out: "", pv: "" };
+  try {
+    assert.deepEqual(loaded({})._look(), conf);
+    const broken = ["{rotto", "null", "7", '"testo"', "[1]", '{"look":"schema","color":null,"solar":true}',
+      saved({ look: ["boh", "mista"], color: ["x", "grigio"], solar: ["no", false], power: ["<b>", ""], out: [7, ""], pv: [["sensor.x"], ""] })];
+    for (const text of broken) {
+      data[BASE_KEY] = text;
+      assert.deepEqual(loaded({})._look(), conf, text);
+      loaded({})._choose({ look: "fedele" });
+      assert.deepEqual(loaded({})._look(), { ...conf, look: "fedele" }, text);
+    }
+    /* una voce rovinata non impedisce di leggere le altre */
+    data[BASE_KEY] = saved({ look: ["boh", "mista"], power: [METER, ""] });
+    assert.deepEqual(loaded({})._look(), { ...conf, power: METER });
+    assert.equal(data["kronoterm-base-card:mista:grigio"], old["kronoterm-base-card:mista:grigio"]);
   } finally { delete global.localStorage; }
 });
 
@@ -1021,7 +1067,8 @@ function editor(config) {
   ed.setConfig(Object.freeze(config));
   const click = (dataset, tg) => on.click({ target: { closest: (sel) => (sel === ".tg" ? (tg ? { dataset: { key: tg } } : null) : dataset ? { dataset } : null) } });
   const change = (cls, value) => on.change({ target: { type: "text", value, dataset: cls.includes("_") ? { key: cls } : {}, classList: { contains: (c) => c === cls } } });
-  return { ed, out, click, change, html: () => root.innerHTML, last: () => out[out.length - 1].detail.config };
+  const type = (cls, value) => on.input({ type: "input", target: { type: "text", value, dataset: cls.includes("_") ? { key: cls } : {}, classList: { contains: (c) => c === cls } } });
+  return { ed, out, click, change, type, html: () => root.innerHTML, last: () => out[out.length - 1].detail.config };
 }
 
 test("editor della scheda Base: ogni scelta emette config-changed e conserva le altre chiavi", () => {
@@ -1052,6 +1099,67 @@ test("editor della scheda Base: ogni scelta emette config-changed e conserva le 
   assert.match(e.html(), /role="switch"/);
 });
 
+test("scheda Base: due schede configurate diversamente non si cancellano le scelte", () => {
+  const data = store({});
+  try {
+    loaded({ style: "mista" })._choose({ look: "schema" });
+    loaded({ style: "fedele" })._choose({ look: "mista" });
+    assert.equal(loaded({ style: "mista" })._look().look, "schema");
+    assert.equal(loaded({ style: "fedele" })._look().look, "mista");
+    /* togliere una scelta non tocca l'altra */
+    loaded({ style: "fedele" })._choose({ look: "fedele" });
+    assert.deepEqual(data, { [BASE_KEY]: saved({ look: ["schema", "mista"] }) });
+    loaded({ style: "mista" })._choose({ look: "mista" });
+    assert.deepEqual(data, {});
+  } finally { delete global.localStorage; }
+});
+
+test("editor della scheda Base: il valore scelto nell'editor vince sulla tavolozza, solo per quell'opzione", () => {
+  store({});
+  try {
+    const card = loaded({});
+    for (const change of [{ look: "schema" }, { color: "antracite" }, { solar: true }, { power: METER }, { out: OUT }, { pv: PV }]) card._choose(change);
+    const all = { look: "schema", color: "antracite", solar: true, power: METER, out: OUT, pv: PV };
+    const e = editor({});
+    e.change("name", "Casa");
+    assert.deepEqual(loaded(e.last())._look(), all);
+    e.click({ look: "fedele" });
+    assert.deepEqual(loaded(e.last())._look(), { ...all, look: "fedele" });
+    /* si torna al valore di prima: la vecchia scelta non deve ricomparire */
+    e.click({ look: "mista" });
+    assert.deepEqual(loaded(e.last())._look(), { ...all, look: "mista" });
+    e.click({ col: "grigio" });
+    e.click(null, "solar_panels");
+    e.click(null, "solar_panels");
+    for (const key of ["power_entity", "outdoor_temp_entity", "pv_entity"]) { e.change(key, "sensor.altro"); e.change(key, ""); }
+    assert.deepEqual(loaded(e.last())._look(), { look: "mista", color: "grigio", solar: false, power: "", out: "", pv: "" });
+    /* premere il valore già configurato: la scheda sulla pagina lo riprende dopo la modifica della dashboard */
+    const same = loaded({ style: "mista" });
+    same._choose({ look: "schema" });
+    same.preview = true;
+    editor({ style: "mista" }).click({ look: "mista" });
+    same.preview = false;
+    assert.equal(same._look().look, "mista");
+  } finally { delete global.localStorage; }
+});
+
+test("editor della scheda Base: i campi di testo valgono mentre si scrive, senza uscire dal campo", () => {
+  const e = editor({ type: "x", status_entity: "sensor.stato" });
+  e.type("name", "Casa ");
+  assert.deepEqual(e.last(), { type: "x", status_entity: "sensor.stato", title: "Casa" });
+  e.type("power_entity", METER);
+  assert.equal(e.last().power_entity, METER);
+  const sent = e.out.length;
+  e.change("power_entity", METER);
+  /* colore incompleto: si aspetta, senza errori e senza prendere #abc per #aabbcc */
+  for (const v of ["#", "#a1b", "#a1b2c"]) e.type("hex", v);
+  assert.equal(e.out.length, sent);
+  e.type("hex", "#a1b2c3");
+  assert.equal(e.last().unit_color, "#a1b2c3");
+  e.type("name", "");
+  assert.deepEqual(e.last(), { type: "x", status_entity: "sensor.stato", power_entity: METER, unit_color: "#a1b2c3" });
+});
+
 /* ---------- scheda Base: pannelli fotovoltaici, profondità dell'unità, testata del compressore ---------- */
 
 const PV = "sensor.fotovoltaico_potenza";
@@ -1075,18 +1183,18 @@ test("pannelli FV: spenti se non richiesti, disegnati solo negli aspetti con la 
 });
 
 test("pannelli FV: la scelta del browser vince sulla configurazione, tranne con quick_switch false", () => {
-  const data = store({ "kronoterm-base-card:mista:grigio": '{"look":"mista","color":"grigio","solar":true}' });
+  const data = store({ [BASE_KEY]: saved({ solar: [true, false] }) });
   try {
     const on = (config) => solarOf(base({}, config))[0];
     assert.equal(on({}), "on");
     assert.equal(on({ quick_switch: false }), "off");
-    data["kronoterm-base-card:mista:grigio:fv"] = '{"solar":false}';
+    data[BASE_KEY] = saved({ solar: [false, true] });
     assert.equal(on({ solar_panels: true }), "off");
     assert.equal(on({ solar_panels: true, quick_switch: false }), "on");
-    /* scelte salvate prima di questa opzione, o rovinate: vale la configurazione */
-    data["kronoterm-base-card:mista:grigio:fv"] = '{"look":"fedele","solar":"no"}';
+    /* scelta rovinata, o assente: vale la configurazione */
+    data[BASE_KEY] = saved({ look: ["fedele", "mista"], solar: ["no", true] });
     assert.equal(on({ solar_panels: true }), "on");
-    data["kronoterm-base-card:mista:grigio"] = '{"look":"fedele","color":"bianco"}';
+    data[BASE_KEY] = saved({ look: ["fedele", "mista"], color: ["bianco", "grigio"] });
     assert.equal(on({}), "off");
   } finally { delete global.localStorage; }
 });
@@ -1099,7 +1207,7 @@ test("pannelli FV: l'interruttore nella tavolozza accende e spegne, e salva", ()
     const press = () => card._pick({ target: { closest: (sel) => (sel === ".tg" ? {} : null) } });
     press();
     assert.deepEqual(card._look(), { look: "mista", color: "grigio", solar: true, power: "", out: "", pv: "" });
-    assert.deepEqual(JSON.parse(data["kronoterm-base-card:mista:grigio"]), { look: "mista", color: "grigio", solar: true, power: "", out: "", pv: "" });
+    assert.deepEqual(data, { [BASE_KEY]: saved({ solar: [true, false] }) });
     press();
     assert.deepEqual(data, {});
     /* il contenuto della tavolozza */
@@ -1323,8 +1431,7 @@ test("scheda compressore: stessa logica per power_entity, con ripiego sul sensor
 });
 
 test("sensori propri: la scelta del browser vince sulla configurazione, e Predefinito torna a Kronoterm", () => {
-  const key = `kronoterm-base-card:mista:grigio:c=${METER}`;
-  const data = store({ "kronoterm-base-card:mista:grigio": JSON.stringify({ power: METER, pv: PV, solar: true }) });
+  const data = store({ [BASE_KEY]: saved({ power: [METER, ""], pv: [PV, ""], solar: [true, false] }) });
   const over = { [METER]: ["500", { unit_of_measurement: "W" }], "sensor.altro": ["700", { unit_of_measurement: "W" }], [PV]: ["2.5", { unit_of_measurement: "kW" }] };
   try {
     assert.deepEqual(powerOf(base(over, {})), ["500 W", true]);
@@ -1332,13 +1439,13 @@ test("sensori propri: la scelta del browser vince sulla configurazione, e Predef
     assert.deepEqual(powerOf(base(over, { quick_switch: false })), ["1,60 kW", false]);
     assert.deepEqual(solarOf(base(over, { quick_switch: false })), ["off", "off", undefined]);
     assert.deepEqual(powerOf(base(over, { power_entity: METER })), ["500 W", true]);
-    data[key] = '{"power":"sensor.altro"}';
+    data[BASE_KEY] = saved({ power: ["sensor.altro", METER] });
     assert.deepEqual(powerOf(base(over, { power_entity: METER })), ["700 W", true]);
     assert.deepEqual(powerOf(base(over, { power_entity: METER, quick_switch: false })), ["500 W", true]);
-    data[key] = '{"power":""}';
+    data[BASE_KEY] = saved({ power: ["", METER] });
     assert.deepEqual(powerOf(base(over, { power_entity: METER })), ["1,60 kW", false]);
     /* voce rovinata: vale la configurazione */
-    data[key] = '{"power":"<b>","pv":7}';
+    data[BASE_KEY] = saved({ power: ["<b>", METER], pv: [7, ""] });
     assert.deepEqual(powerOf(base(over, { power_entity: METER })), ["500 W", true]);
   } finally { delete global.localStorage; }
 });
@@ -1381,18 +1488,18 @@ test("temperatura esterna: ripiego sul valore Kronoterm con stati, unità o enti
 
 test("temperatura esterna: la scelta della tavolozza vince solo se quick_switch non è false", () => {
   const over = { [OUT]: ["7", { unit_of_measurement: "°C" }], "sensor.altro_termometro": ["9", { unit_of_measurement: "°C" }] };
-  const data = store({ "kronoterm-base-card:mista:grigio": JSON.stringify({ out: OUT }) });
+  const data = store({ [BASE_KEY]: saved({ out: [OUT, ""] }) });
   try {
     assert.deepEqual(outOf(base(over, {})), ["7 °C", true]);
     assert.deepEqual(outOf(base(over, { quick_switch: false })), ["5,3 °C", false]);
     const conf = { outdoor_temp_entity: OUT };
-    data[`kronoterm-base-card:mista:grigio:t=${OUT}`] = '{"out":"sensor.altro_termometro"}';
+    data[BASE_KEY] = saved({ out: ["sensor.altro_termometro", OUT] });
     assert.deepEqual(outOf(base(over, conf)), ["9 °C", true]);
     assert.deepEqual(outOf(base(over, { ...conf, quick_switch: false })), ["7 °C", true]);
     /* "Predefinito Kronoterm" scelto a mano, poi una scelta rovinata */
-    data[`kronoterm-base-card:mista:grigio:t=${OUT}`] = '{"out":""}';
+    data[BASE_KEY] = saved({ out: ["", OUT] });
     assert.deepEqual(outOf(base(over, conf)), ["5,3 °C", false]);
-    data[`kronoterm-base-card:mista:grigio:t=${OUT}`] = '{"out":"<b>"}';
+    data[BASE_KEY] = saved({ out: ["<b>", OUT] });
     assert.deepEqual(outOf(base(over, conf)), ["7 °C", true]);
   } finally { delete global.localStorage; }
 });
@@ -1539,4 +1646,31 @@ test("conferma: nessuna finestra del browser nel sorgente, pulsanti da almeno 44
   assert.match(src, /\.askb button\{[^}]*min-height:44px/);
   assert.match(src, /@media \(prefers-reduced-motion:no-preference\)\{\.ask\{animation:askin/);
   assert.equal((src.match(/animation:askin/g) || []).length, 1);
+});
+
+test("scorciatoie: il regime su OFF chiede conferma nel pannello, gli altri regimi partono subito", async (t) => {
+  const c = CONFIRM_CASES[0];
+  const k = confirmCard(t, c);
+  const reg = { entity_id: "select.system_regime", state: "heat", attributes: { options: ["heat", "off", "cool"] } };
+  const btns = {};
+  k.ha.querySelectorAll = (sel) => {
+    if (sel !== "button[data-r]") return [];
+    return ["heat", "off", "cool"].map((o) => (btns[o] = { dataset: { r: o }, addEventListener: (ev, fn) => { btns[o].fn = fn; } }));
+  };
+  const calls = [];
+  k.card.hass = { states: { [reg.entity_id]: reg }, entities: { [reg.entity_id]: { platform: "kronoterm", translation_key: "system_regime" } }, callService: (...a) => calls.push(a) };
+  await k.flush();
+  btns.cool.fn(); await k.flush();
+  assert.deepEqual(calls, [["select", "select_option", { entity_id: reg.entity_id, option: "cool" }]]);
+  btns.off.fn(); await k.flush();
+  assert.equal(k.root.layers.length, 1);
+  assert.equal(calls.length, 1, "OFF non invia finché non si conferma");
+  assert.ok(k.dlg().innerHTML.includes("Mettere il regime su OFF?"));
+  k.arm(); k.btn(".yes").fire("click"); await k.flush();
+  assert.deepEqual(calls[1], ["select", "select_option", { entity_id: reg.entity_id, option: "off" }]);
+  assert.equal(k.root.layers.length, 0);
+  /* già su OFF: nessun pannello */
+  k.card.hass = { states: { [reg.entity_id]: { ...reg, state: "off" } }, entities: k.card._hass.entities, callService: (...a) => calls.push(a) };
+  btns.off.fn(); await k.flush();
+  assert.equal(k.root.layers.length, 0);
 });

@@ -2,10 +2,10 @@
 
 ## Stato attuale
 
-- **Aggiornato:** 2026-12-27, versione pubblicata 1.27.3 (installata sull'impianto dell'utente), branch `main`
-- **Fatto per ultimo:** 1.27.3 (conferma di spegnimento in un pannello dentro la scheda); galleria giorno/notte/solare nelle guide; commit `4cd2232` con AGENTS.md, memory.md, TODO.md
-- **In corso:** versione 1.27.4 pronta ma non committata né pubblicata, contiene: conferma anche per il regime OFF nelle scorciatoie; scelte della tavolozza della scheda Base non più perse quando cambia la configurazione (chiave fissa `kronoterm-base-card:v2`, ogni voce con il valore configurato a cui si riferisce); verifica del salvataggio di tutte le scelte (editor, tavolozza, sensore FV) ancora in corso
-- **Prossimo passo:** a verifica finita e dopo il via dell'utente, commit, tag `v1.27.4`, release con `kronoterm.zip`, poi avvisare Home-Assistant-SSH
+- **Aggiornato:** 2026-12-27, versione pubblicata 1.27.4, branch `main`
+- **Fatto per ultimo:** 1.27.4; galleria giorno/notte/solare nelle guide; commit `4cd2232` con AGENTS.md, memory.md, TODO.md
+- **In corso:** niente; la 1.27.4 è pubblicata (conferma per il regime OFF nelle scorciatoie, scelte della tavolozza Base stabili, campi di testo dell'editor salvati subito)
+- **Prossimo passo:** installazione della 1.27.4 sull'impianto dell'utente (Home-Assistant-SSH, dopo il suo ok), poi controllo di un amico che non vedeva la scheda Base e del sensore FV
 - **Da verificare o in attesa:**
   - foto dei colori reali della pompa: bianco e antracite nella scheda Base sono solo esempi;
   - pagina principale del cloud (`TopPage=5`, `Subpage=3`) negata dal 2026-12-23: ricontrollare ogni tanto;

@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-27 — v1.27.4
+
+### Changed
+- Shortcuts card: switching the regime (heating / OFF / cooling) to OFF now asks for confirmation in the same panel over the card as the pump button (**Metti su OFF** / **Annulla**). The other regimes apply at once.
+
+### Fixed
+- Base card: the choices made with the palette (look, colour, panels, own sensors) are no longer lost when the card configuration changes. Each option is kept on its own, and a value changed in the editor or in YAML wins only for that option. Choices saved by earlier versions are not carried over: make them once more after this update.
+- Base card editor: a value chosen in the editor always wins on that device, also when you go back to an earlier value or press the one already configured; before, an old palette choice could cover it.
+- Base card editor: title, custom colour and sensor text fields are applied while you type, so they are not lost when you save without leaving the field.
+
 ## 2026-12-27 — v1.27.3
 
 ### Changed

@@ -190,7 +190,7 @@ outdoor_temp_entity: sensor.termometro_esterno
 **Aussehen und Farbe wählen**
 
 - **Im Editor:** *Dashboard bearbeiten*, dann der Stift der Karte. Wählen Sie das Aussehen über die Miniaturen und die Farbe über die Punkte oder das Hexadezimalfeld. Darunter stehen der Verbrauchssensor (*Sensore consumi*), der Außentemperatursensor (*Sensore temperatura esterna*), der Schalter *Pannelli FV* und, bei eingeschalteten Modulen, der Erzeugungssensor (*Sensore produzione FV*). Das gilt für alle.
-- **Auf der Karte:** Der Palettenknopf oben rechts öffnet dieselbe Auswahl: Aussehen, Farbe, den Schalter *Pannelli FV* und drei Menüs mit den Sensoren von Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* und, bei eingeschalteten Modulen, *Sensore produzione FV*. *Predefinito Kronoterm* kehrt zum Kronoterm-Wert zurück, *Nessuno* entfernt den Erzeugungssensor. Die Wahl wird im Browser gespeichert und gilt **nur auf diesem Gerät**, wo sie Vorrang vor der Konfiguration hat. Sie entfällt, wenn Sie zu den konfigurierten Werten zurückkehren oder diese im Editor ändern. Mit `quick_switch: false` verschwindet der Knopf, und gespeicherte Auswahlen zählen nicht. Beim Bearbeiten des Dashboards zeigt die Karte immer die Konfiguration.
+- **Auf der Karte:** Der Palettenknopf oben rechts öffnet dieselbe Auswahl: Aussehen, Farbe, den Schalter *Pannelli FV* und drei Menüs mit den Sensoren von Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* und, bei eingeschalteten Modulen, *Sensore produzione FV*. *Predefinito Kronoterm* kehrt zum Kronoterm-Wert zurück, *Nessuno* entfernt den Erzeugungssensor. Die Wahl wird im Browser gespeichert und gilt **nur auf diesem Gerät**, wo sie Vorrang vor der Konfiguration hat. Sie entfällt, wenn Sie zum konfigurierten Wert zurückkehren. Die Auswahlen der Palette bleiben im Browser dieses Geräts erhalten, auch wenn Sie andere Optionen der Karte ändern; ein im Editor oder in YAML eingetragener Wert hat für diese Option Vorrang. Ein im Editor gewählter Wert entfernt auf diesem Gerät sofort die Palettenauswahl, die ihn überdeckte, auch wenn Sie die Bearbeitung danach abbrechen. Base-Karten auf demselben Gerät teilen sich diese Auswahlen bei Optionen, die mit demselben Wert konfiguriert sind. Mit `quick_switch: false` verschwindet der Knopf, und gespeicherte Auswahlen zählen nicht. Beim Bearbeiten des Dashboards zeigt die Karte immer die Konfiguration.
 
 > **Die Palette gilt nur auf diesem Gerät.** Die Karte kann nicht in die Konfiguration des Dashboards schreiben. Für dieselben Sensoren auf allen Geräten stellen Sie `power_entity`, `outdoor_temp_entity` und `pv_entity` im Editor der Karte oder in YAML ein.
 
@@ -304,7 +304,7 @@ Runde Tasten, blau wenn aktiv. Eine Taste erscheint **nur, wenn die passende Ent
 - Warmwasser-Zirkulation
 - Urlaubsmodus
 - Zusatz- und Reservequelle
-- Regime Heizen / OFF / Kühlen (wenn die Auswahl existiert)
+- Regime Heizen / OFF / Kühlen (wenn die Auswahl existiert) Der Wechsel auf OFF fragt mit demselben Bestätigungsfeld über der Karte nach (**Metti su OFF** / **Annulla**); die anderen Betriebsarten gelten sofort.
 
 ![Verknüpfungskarte](../images/shortcuts.png)
 

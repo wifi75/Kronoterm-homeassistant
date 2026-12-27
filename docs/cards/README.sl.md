@@ -190,7 +190,7 @@ outdoor_temp_entity: sensor.termometro_esterno
 **Kako izbrati videz in barvo**
 
 - **V urejevalniku:** *Uredi nadzorno ploščo*, nato svinčnik kartice. Videz izberite s sličicami, barvo pa s pikami ali v šestnajstiškem polju. Spodaj so senzor porabe (*Sensore consumi*), senzor zunanje temperature (*Sensore temperatura esterna*), stikalo *Pannelli FV* in, ko so paneli vklopljeni, senzor proizvodnje (*Sensore produzione FV*). Velja za vse.
-- **Na kartici:** gumb s paleto zgoraj desno odpre iste izbire: videz, barvo, stikalo *Pannelli FV* in tri menije s senzorji iz Home Assistanta: *Sensore consumi*, *Sensore temperatura esterna* in, ko so paneli vklopljeni, *Sensore produzione FV*. *Predefinito Kronoterm* vrne vrednost Kronoterm, *Nessuno* odstrani senzor proizvodnje. Izbira se shrani v brskalnik in velja **samo na tej napravi**, kjer ima prednost pred nastavitvijo. Odstranite jo tako, da se vrnete na nastavljene izbire ali jih spremenite v urejevalniku. Z `quick_switch: false` gumb izgine in shranjene izbire ne veljajo. Med urejanjem nadzorne plošče kartica vedno kaže nastavitev.
+- **Na kartici:** gumb s paleto zgoraj desno odpre iste izbire: videz, barvo, stikalo *Pannelli FV* in tri menije s senzorji iz Home Assistanta: *Sensore consumi*, *Sensore temperatura esterna* in, ko so paneli vklopljeni, *Sensore produzione FV*. *Predefinito Kronoterm* vrne vrednost Kronoterm, *Nessuno* odstrani senzor proizvodnje. Izbira se shrani v brskalnik in velja **samo na tej napravi**, kjer ima prednost pred nastavitvijo. Odstranite jo tako, da se vrnete na nastavljeno vrednost. Izbire iz palete ostanejo v brskalniku te naprave tudi, če spremenite druge možnosti kartice; vrednost, zapisana v urejevalniku ali v YAML, ima prednost za to možnost. Vrednost, izbrana v urejevalniku, na tej napravi takoj odstrani izbiro iz palete, ki jo je prekrivala, tudi če urejanje nato prekličete. Kartice Base na isti napravi si te izbire delijo pri možnostih, ki so nastavljene na isto vrednost. Z `quick_switch: false` gumb izgine in shranjene izbire ne veljajo. Med urejanjem nadzorne plošče kartica vedno kaže nastavitev.
 
 > **Paleta velja samo na tej napravi.** Kartica ne more pisati v nastavitve nadzorne plošče. Za iste senzorje na vseh napravah nastavite `power_entity`, `outdoor_temp_entity` in `pv_entity` v urejevalniku kartice ali v YAML.
 
@@ -304,7 +304,7 @@ Okrogli gumbi, modri, ko so aktivni. Gumb se pojavi **samo, če ustrezna entitet
 - Cirkulacija tople vode
 - Način dopusta
 - Dodatni in rezervni vir
-- Režim ogrevanje / OFF / hlajenje (če izbirnik obstaja)
+- Režim ogrevanje / OFF / hlajenje (če izbirnik obstaja) Preklop na OFF zahteva potrditev z istim oknom nad kartico (**Metti su OFF** / **Annulla**); drugi načini veljajo takoj.
 
 ![Kartica bližnjic](../images/shortcuts.png)
 
