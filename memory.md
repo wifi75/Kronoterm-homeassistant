@@ -2,10 +2,10 @@
 
 ## Stato attuale
 
-- **Aggiornato:** 2026-12-27, versione pubblicata 1.28.0, branch `main`
-- **Fatto per ultimo:** 1.28.0 (grafico consumi 24 ore nella scheda Base, tre aspetti)
-- **In corso:** 1.28.1 pronta ma non committata né pubblicata: scelte della tavolozza salvate sul server di Home Assistant (tasto Salva verificato, sincronizzazione tra dispositivi dello stesso utente, Copia configurazione); rilettura degli orari ogni 10 minuti e `update_entity` immediato; avviso nei log se la lettura degli orari fallisce; finestra "Modifica orari" non perde più il fuoco scrivendo l'ora
-- **Prossimo passo:** dopo il via dell'utente, commit, tag `v1.28.1`, release con `kronoterm.zip`, avviso a Home-Assistant-SSH; poi far provare Salva sul telefono
+- **Aggiornato:** 2026-12-27, versione pubblicata 1.28.1, branch `main`
+- **Fatto per ultimo:** 1.28.1 (scelte della tavolozza salvate sul server con tasto Salva verificato e sincronizzazione; orari riletti ogni 10 minuti; finestra orari)
+- **In corso:** niente; da far provare all'utente il tasto Salva sul telefono dopo l'aggiornamento alla 1.28.1
+- **Prossimo passo:** installazione della 1.28.1 (Home-Assistant-SSH, dopo l'ok dell'utente nella sua finestra); prima dal computer premere Salva, poi controllare il telefono
 - **Da verificare o in attesa:**
   - orari acqua calda: l'utente dice di avere impostato Normal 8-18 + Eco 18-19 sul portale, ma l'API del cloud restituisce ancora i vecchi orari (Comfort 12-18, Normal 20-23) in tutti i giorni: non è un difetto nostro; chiedere di ricontrollare il portale dopo un nuovo accesso e di non salvare da "Modifica orari" finché Home Assistant mostra orari vecchi;
   - un amico non vede la scheda Base (errore "Custom element doesn't exist"): serve riavvio e cache;
