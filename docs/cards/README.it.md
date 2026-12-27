@@ -242,7 +242,9 @@ type: custom:kronoterm-compressor-card
 Con la connessione Cloud la scheda mostra un grafico per giorno, oggi in alto, 6 giorni in tutto, da 0 a 24 h con una linea ogni ora.
 
 - L'altezza è la **frequenza in Hz** (medie di 5 minuti, unite da una curva; la scala arriva a 100 Hz, o più su se serve) e il colore cambia con l'altezza, secondo la fascia: fino a 40 Hz, 40-70 Hz, oltre 70 Hz. La linea piatta a 0 vuol dire compressore fermo, il tratteggio grigio che non ci sono dati. Passa il mouse o il dito sul grafico per leggere ora e valore.
-- Ogni **segno azzurro** è uno sbrinamento, sulla stessa scala delle ore: comincia all'ora di inizio ed è largo quanto è durato (un segno sottile se la fine non è nota).
+- Ogni **segno verde** è uno sbrinamento, sulla stessa scala delle ore: comincia all'ora di inizio ed è largo quanto è durato (un segno sottile se la fine non è nota).
+- I tratti di **acqua sanitaria** sono colorati di azzurro nella curva, letti dallo storico del sensore *Funzione operativa* sugli ultimi 6 giorni (il registratore di Home Assistant deve conservarlo: con meno storico si colorano solo i giorni disponibili). La legenda mostra "acqua sanitaria" solo se ci sono questi tratti.
+- Sotto **Ingresso** e **Uscita** una piccola nota dice che sono il *gas* del compressore, non acqua: il gas in uscita può arrivare a 100 °C e oltre.
 - Il numero a destra dice quanti sbrinamenti sono **iniziati** quel giorno; uno a cavallo della mezzanotte è disegnato in tutti e due i giorni e contato nel primo. In alto a destra c'è il conteggio delle ultime 24 ore.
 - La linea verticale nella riga di oggi è l'ora attuale.
 - **non ancora letto** e **–** vogliono dire che il giorno non è ancora stato letto: lo storico viene salvato e ripristinato all'avvio, quindi dopo un riavvio c'è subito. Solo alla prima installazione va letto dal cloud, in circa un minuto; se il cloud non risponde, la lettura riprende all'aggiornamento successivo.

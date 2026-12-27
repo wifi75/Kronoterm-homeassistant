@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.26.5";
+const CARD_VERSION = "1.26.6";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -247,9 +247,9 @@ const HEAD_STYLE = `
    Un valore null diventa "–": la colonna resta al suo posto. */
 function cardHead(o) {
   const lines = (o.lines || []).filter(Boolean).map((x) => `<small>${esc(x)}</small>`).join("");
-  const stats = (o.stats || []).filter(Boolean).map(([label, v, unit]) => {
+  const stats = (o.stats || []).filter((x) => x && x.length > 1).map(([label, v, unit, note]) => {
     const text = v === null ? "–" : typeof v === "number" ? String(Number(v.toFixed(1))).replace(".", ",") : v;
-    return `<div><small>${esc(label)}</small><b>${esc(text)}${v !== null && unit ? `<u>${esc(unit)}</u>` : ""}</b></div>`;
+    return `<div><small>${esc(label)}</small><b>${esc(text)}${v !== null && unit ? `<u>${esc(unit)}</u>` : ""}</b>${note ? `<span style="display:block;font-size:10px;line-height:1.3;opacity:.65;margin-top:2px">${esc(note)}</span>` : ""}</div>`;
   });
   return `<div class="kh${o.acc ? ` ${o.acc}` : ""}"><div class="kt"><span class="ki">${o.icon}</span><div class="kn"><h2>${esc(o.title)}</h2>${lines}</div></div>${stats.length ? `<div class="kv k${stats.length}">${stats.join("")}</div>` : ""}</div>`;
 }
@@ -1101,8 +1101,30 @@ const HOUR_AXIS = [0, 6, 12, 18, 24].map((h) => `<span style="left:${(h / 24) * 
 const hasFrequency = (st) => !!(st && st.state !== "unavailable" && st.attributes && Array.isArray(st.attributes.days));
 const hasDefrosts = (st) => !!(st && st.state !== "unavailable" && st.attributes && Array.isArray(st.attributes.episodes));
 
+/* Tratti in cui la pompa fa acqua sanitaria, dallo storico della funzione operativa: giorno -> [[da, a]] in minuti. */
+const DHW_STATES = ["dhw", "thermal_disinfection"];
+function dhwByDay(history, timeZone, until) {
+  const fmt = new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" });
+  const out = {};
+  const list = history || [];
+  for (let i = 0; i < list.length; i++) {
+    if (!DHW_STATES.includes(list[i].s)) continue;
+    let t = list[i].lu * 1000;
+    const end = i + 1 < list.length ? list[i + 1].lu * 1000 : until;
+    while (t < end) {
+      const day = fmt.format(new Date(t));
+      const from = nowMinutes(timeZone, new Date(t));
+      const next = t + (1440 - from) * 60000;
+      const to = end >= next ? 1440 : nowMinutes(timeZone, new Date(end));
+      if (to > from) (out[day] = out[day] || []).push([from, to]);
+      t = next;
+    }
+  }
+  return out;
+}
+
 /* Grafico di 6 giorni con gli sbrinamenti sopra, sulla stessa scala delle ore. Vuoto senza lo storico della frequenza. */
-function frequencySection(st, defrostSt, today, now, last24) {
+function frequencySection(st, defrostSt, today, now, last24, dhw) {
   if (!hasFrequency(st)) return "";
   const withDefrosts = hasDefrosts(defrostSt);
   const rows = frequencyRows(st.attributes, withDefrosts ? defrostSt.attributes : null, today);
@@ -1114,7 +1136,9 @@ function frequencySection(st, defrostSt, today, now, last24) {
     const full = i && r.hz ? r.hz.concat(Array(Math.max(0, HZ_SLOTS - r.hz.length)).fill(null)) : r.hz;
     const curve = r.max === null ? frequencyCurve(null, scale) : frequencyCurve(full, scale);
     gaps = gaps || curve.gaps.length > 0;
-    const paths = `${i ? "" : bandGradient(scale)}${curve.area ? `<path class="ar" fill="url(#fqg)" d="${curve.area}"/>` : ""}${curve.off ? `<path class="ln off" d="${curve.off}"/>` : ""}${curve.line ? `<path class="ln" d="${curve.line}"/>` : ""}`;
+    const water = (dhw && dhw[r.day]) || [];
+    const blue = water.length && curve.area ? `<clipPath id="fqc${i}">${water.map(([a, b]) => `<rect x="${a}" y="-4" width="${b - a}" height="${scale + 4}"/>`).join("")}</clipPath><g clip-path="url(#fqc${i})"><path class="wt" fill="url(#fqw)" d="${curve.area}"/></g>` : "";
+    const paths = `${i ? "" : bandGradient(scale) + `<defs><linearGradient id="fqw" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#7dd3fc"/><stop offset="1" stop-color="#0369a1"/></linearGradient></defs>`}${curve.area ? `<path class="ar" fill="url(#fqg)" d="${curve.area}"/>` : ""}${curve.off ? `<path class="ln off" d="${curve.off}"/>` : ""}${blue}${curve.line ? `<path class="ln" d="${curve.line}"/>` : ""}`;
     const holes = curve.gaps.map(([from, to]) => `<s class="gap" style="left:${pct(from)}%;width:${pct(to - from)}%"></s>`).join("");
     const marks = withDefrosts ? r.marks.map((x) => `<i style="left:${pct(x.from)}%;width:${pct(x.to - x.from)}%" title="Sbrinamento ${esc(x.text)}"></i>`).join("") : "";
     const load = r.max === null ? (r.hz ? "frequenza senza dati" : "frequenza non ancora letta") : r.max < HZ_RUNNING ? "compressore sempre fermo" : `massimo ${hzText(r.max)} Hz`;
@@ -1125,7 +1149,7 @@ function frequencySection(st, defrostSt, today, now, last24) {
   }).join("");
   const bands = HZ_BANDS.map(([band, , range]) => `<span><s class="${band}"></s>${range}</span>`).join("");
   const count = withDefrosts && last24 !== null && last24 !== undefined ? `<span class="n24">Sbrinamenti in 24 ore <b>${last24}</b></span>` : "";
-  return `<div class="box fq${withDefrosts ? " wd" : ""}"><div class="dh"><div><h4>Frequenza inverter</h4><span class="ro" data-text="Hz, medie di 5 minuti">Hz, medie di 5 minuti</span></div>${count}</div>${lines}<div class="fr ax"><span></span><span></span><div class="dx" aria-hidden="true">${HOUR_AXIS}</div></div><div class="lg">${bands}${withDefrosts ? `<span><s class="ice"></s>sbrinamento, a destra quanti</span>` : ""}${gaps ? `<span><s class="gap"></s>senza dati</span>` : ""}</div></div>`;
+  return `<div class="box fq${withDefrosts ? " wd" : ""}"><div class="dh"><div><h4>Frequenza inverter</h4><span class="ro" data-text="Hz, medie di 5 minuti">Hz, medie di 5 minuti</span></div>${count}</div>${lines}<div class="fr ax"><span></span><span></span><div class="dx" aria-hidden="true">${HOUR_AXIS}</div></div><div class="lg">${bands}${dhw && Object.keys(dhw).length ? `<span><s class="wat"></s>acqua sanitaria</span>` : ""}${withDefrosts ? `<span><s class="ice"></s>sbrinamenti</span>` : ""}${gaps ? `<span><s class="gap"></s>senza dati</span>` : ""}</div></div>`;
 }
 
 /* Ore di funzionamento per fascia: una barra lunga 24 ore per giorno, con ore totali e cicli. hours = valori delle ultime 24 ore. */
@@ -1143,14 +1167,14 @@ function bandSection(st, today, hours) {
     const v = hours && hours[band];
     return v === null || v === undefined ? "" : `<span><s class="${band}"></s>${name} <b>${hzText(v)} h</b></span>`;
   }).join("");
-  return `<div class="box"><div class="hr hh"><h4>Ore per frequenza</h4><span>in marcia</span><span>cicli</span></div>${rows}${sums ? `<div class="lg"><span>Ultime 24 ore:</span>${sums}</div>` : ""}</div>`;
+  return `<div class="box"><div class="hr hh"><h4>Ore per frequenza</h4><span>in marcia</span><span>cicli</span></div>${rows}${sums ? `<div class="lg r"><span>Ultime 24 ore:</span>${sums}</div>` : ""}</div>`;
 }
 
 const CMP_STYLE = `
 :host{display:block;container-type:inline-size}
 *{box-sizing:border-box}
-ha-card{--ink:var(--primary-text-color,#1f2937);--sub:var(--secondary-text-color,#5b6470);--line:color-mix(in srgb,var(--ink) 14%,transparent);--grid:color-mix(in srgb,var(--ink) 9%,transparent);--fill:color-mix(in srgb,var(--ink) 4%,transparent);--low:#fb923c;--medium:#d9480f;--high:#7c2d12;--curve:#7c2d12;--ice:#0369a1;--ok:#15803d;--warn:#b45309;color:var(--ink);padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif);font-variant-numeric:tabular-nums}
-ha-card.dark{--ink:var(--primary-text-color,#e5e7eb);--sub:var(--secondary-text-color,#9ca3af);--low:#9a4212;--medium:#f97316;--high:#fdba74;--curve:#fed7aa;--ice:#38bdf8;--ok:#22c55e;--warn:#fbbf24;background:var(--ha-card-background,#111418)}
+ha-card{--ink:var(--primary-text-color,#1f2937);--sub:var(--secondary-text-color,#5b6470);--line:color-mix(in srgb,var(--ink) 14%,transparent);--grid:color-mix(in srgb,var(--ink) 9%,transparent);--fill:color-mix(in srgb,var(--ink) 4%,transparent);--low:#fb923c;--medium:#d9480f;--high:#7c2d12;--curve:#7c2d12;--ice:#16a34a;--ok:#15803d;--warn:#b45309;color:var(--ink);padding:10px;display:flex;flex-direction:column;gap:8px;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif);font-variant-numeric:tabular-nums}
+ha-card.dark{--ink:var(--primary-text-color,#e5e7eb);--sub:var(--secondary-text-color,#9ca3af);--low:#9a4212;--medium:#f97316;--high:#fdba74;--curve:#fed7aa;--ice:#16a34a;--ok:#22c55e;--warn:#fbbf24;background:var(--ha-card-background,#111418)}
 h4{margin:0;font-size:13px;font-weight:600;color:var(--ink)}
 .box,.t{background:var(--fill);border:1px solid var(--line);border-radius:12px;padding:8px 10px}
 .al{display:flex;align-items:center;justify-content:center;gap:8px;padding:9px 12px;border-radius:12px;background:color-mix(in srgb,var(--warn) 13%,transparent);font-size:13px;font-weight:600}
@@ -1204,8 +1228,10 @@ h4{margin:0;font-size:13px;font-weight:600;color:var(--ink)}
 .pl u.xh{width:1px;opacity:.6}
 .pl u[hidden]{display:none}
 .low{stop-color:var(--low);background:var(--low)}.medium{stop-color:var(--medium);background:var(--medium)}.high{stop-color:var(--high);background:var(--high)}.ice{background:var(--ice)}
+.wat{background:linear-gradient(#0369a1,#7dd3fc)}.wt{fill-opacity:.95}
 .gap{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--ink) 26%,transparent) 0 1px,color-mix(in srgb,var(--ink) 6%,transparent) 1px 4px)}
-.lg{display:flex;flex-wrap:wrap;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--sub)}
+.lg{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 12px;margin-top:8px;font-size:11px;color:var(--sub)}
+.lg.r{justify-content:flex-end}
 .lg span{display:inline-flex;align-items:center;gap:5px}
 .lg b{color:var(--ink);font-weight:600}
 .lg s{width:10px;height:10px;border-radius:2px}
@@ -1242,6 +1268,25 @@ class KronotermCompressorCard extends BaseElement {
 
   set hass(h) { this._hass = h; if (this._config) this._render(); }
 }
+/* Storico della funzione operativa, al massimo una lettura ogni 5 minuti o al cambio di funzione. */
+KronotermCompressorCard.prototype._loadDhw = function (slot) {
+  const h = this._hass;
+  if (!h || !h.callWS || !h.entities || this._dhwBusy) return;
+  const id = Object.keys(h.entities).find((k) => h.entities[k].platform === "kronoterm" && h.entities[k].translation_key === "working_function");
+  if (!id || !h.states[id]) return;
+  const key = `${slot}|${h.states[id].state}`;
+  if (key === this._dhwKey) return;
+  this._dhwKey = key;
+  this._dhwBusy = true;
+  const zone = h.config && h.config.time_zone;
+  h.callWS({ type: "history/history_during_period", start_time: new Date(Date.now() - 6 * 86400000).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true })
+    .then((r) => {
+      this._dhw = dhwByDay(r && r[id], zone, Date.now());
+      this._dhwBusy = false;
+      this._render();
+    })
+    .catch(() => { this._dhwBusy = false; });
+};
 KronotermCompressorCard.prototype._find = KronotermScheduleCard.prototype._find;
 KronotermCompressorCard.prototype._findAny = KronotermScheduleCard.prototype._findAny;
 KronotermCompressorCard.prototype._num = KronotermScheduleCard.prototype._num;
@@ -1340,10 +1385,11 @@ KronotermCompressorCard.prototype._render = function () {
   /* Gli sbrinamenti stanno sul grafico; la loro sezione serve solo quando il grafico non c'è. */
   /* Le curve hanno migliaia di punti e hass cambia di continuo: le ricalcolo solo se cambia qualcosa che mostrano. */
   const now = nowMinutes(zone);
-  const seen = [hzSt, dfSt, today, now, last24, ...Object.values(hours)];
+  this._loadDhw(Math.floor(now / 5));
+  const seen = [hzSt, dfSt, today, now, last24, this._dhw, ...Object.values(hours)];
   if (!this._seen || seen.some((x, i) => x !== this._seen[i])) {
     this._seen = seen;
-    this._history = hasFrequency(hzSt) ? frequencySection(hzSt, dfSt, today, now, last24) + bandSection(hzSt, today, hours) : defrostSection(dfSt, today, last24);
+    this._history = hasFrequency(hzSt) ? frequencySection(hzSt, dfSt, today, now, last24, this._dhw) + bandSection(hzSt, today, hours) : defrostSection(dfSt, today, last24);
     this._rows = hasFrequency(hzSt) ? frequencyRows(hzSt.attributes, null, today) : null;
   }
   const history = this._history;
@@ -1355,8 +1401,8 @@ KronotermCompressorCard.prototype._render = function () {
   const head = cardHead(any ? {
     icon: COMPRESSOR, title: title || st.text, lines: [title && st.text, st.fn], acc: st.on ? "on" : "",
     stats: [
-      stat("Ingresso", f("temperature_compressor_inlet"), "°C"),
-      stat("Uscita", f("temperature_compressor_outlet"), "°C"),
+      [...(stat("Ingresso", f("temperature_compressor_inlet"), "°C") || []), "gas in entrata"],
+      [...(stat("Uscita", f("temperature_compressor_outlet"), "°C") || []), "gas, non acqua"],
       stat("Inverter", f(["inverter_frequency", "inverter_history"]), "Hz"),
     ],
   } : { icon: COMPRESSOR, title: title || "Compressore" });
@@ -1495,5 +1541,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-shor
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermSystemCard, KronotermCompressorCard };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, dhwByDay, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermSystemCard, KronotermCompressorCard };
 }

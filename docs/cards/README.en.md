@@ -242,7 +242,9 @@ type: custom:kronoterm-compressor-card
 With the Cloud connection the card shows one chart per day, today at the top, 6 days in all, from 0 to 24 h with a line every hour.
 
 - The height is the **frequency in Hz** (averages of 5 minutes, joined by a curve; the scale goes to 100 Hz, or higher if needed) and the color changes with the height, by band: up to 40 Hz, 40-70 Hz, over 70 Hz. A flat line at 0 means that the compressor was stopped, grey hatching that there is no data. Move the mouse or your finger over the chart to read time and value.
-- Each **blue mark** is a defrost, on the same time scale: it begins at the start time and is as wide as the defrost lasted (a thin mark if the end is not known).
+- Each **green mark** is a defrost, on the same time scale: it begins at the start time and is as wide as the defrost lasted (a thin mark if the end is not known).
+- Stretches of **domestic hot water** are tinted light blue in the curve, read from the history of the *Working function* sensor over the last 6 days (the Home Assistant recorder must keep it: with less history only the available days are tinted). The legend shows "acqua sanitaria" only when there are such stretches.
+- Under **Inlet** and **Outlet** a small note says they are the *gas* of the compressor, not water: the outlet gas can reach 100 °C and more.
 - The number on the right is how many defrosts **started** that day; one across midnight is drawn on both days and counted on the first. At the top right, the count of the last 24 hours.
 - The vertical line in today's row is the current time.
 - **non ancora letto** and **–** mean that the day has not been read yet: the history is saved and restored at startup, so after a restart it is there at once. Only a first install has to read it from the cloud, in about a minute; if the cloud does not answer, the reading goes on at the next update.

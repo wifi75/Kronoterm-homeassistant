@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-27 — v1.26.6
+
+### Changed
+- Compressor card: under Inlet and Outlet a small note says it is the gas of the compressor, not water (the outlet gas can pass 100 °C).
+- Compressor card, inverter frequency chart: stretches of domestic hot water are tinted light blue, read from the history of the *Working function* sensor over the last 6 days, with "acqua sanitaria" in the legend. With less history in the recorder, only the available days are tinted.
+- Chart legend: centered, and the defrost entry just says "sbrinamenti" (the count is on the right of each row). The legend under the hours per frequency is aligned to the right.
+- Defrost marks are green instead of blue, so they are not mixed up with the water.
+
 ## 2026-12-26 — v1.26.5
 
 ### Changed

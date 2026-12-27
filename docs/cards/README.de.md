@@ -242,7 +242,9 @@ type: custom:kronoterm-compressor-card
 Mit der Cloud-Verbindung zeigt die Karte ein Diagramm pro Tag, heute oben, insgesamt 6 Tage, von 0 bis 24 Uhr mit einer Linie pro Stunde.
 
 - Die Höhe ist die **Frequenz in Hz** (Mittelwerte über 5 Minuten, durch eine Kurve verbunden; die Skala reicht bis 100 Hz, bei Bedarf höher), die Farbe ändert sich mit der Höhe, je nach Bereich: bis 40 Hz, 40-70 Hz, über 70 Hz. Eine flache Linie bei 0 bedeutet, dass der Kompressor stand, graue Schraffur, dass Daten fehlen. Mit der Maus oder dem Finger über das Diagramm fahren, um Uhrzeit und Wert zu lesen.
-- Jede **blaue Markierung** ist eine Abtauung auf derselben Zeitskala: Sie beginnt zur Startzeit und ist so breit, wie die Abtauung gedauert hat (eine schmale Markierung, wenn das Ende nicht bekannt ist).
+- Jede **grüne Markierung** ist eine Abtauung auf derselben Zeitskala: Sie beginnt zur Startzeit und ist so breit, wie die Abtauung gedauert hat (eine schmale Markierung, wenn das Ende nicht bekannt ist).
+- Zeiten mit **Warmwasser** sind in der Kurve hellblau gefärbt, gelesen aus dem Verlauf des Sensors *Betriebsfunktion* der letzten 6 Tage (der Recorder von Home Assistant muss ihn behalten: bei weniger Verlauf werden nur die vorhandenen Tage gefärbt). Die Legende zeigt „acqua sanitaria“ nur, wenn es solche Zeiten gibt.
+- Unter **Eintritt** und **Austritt** steht eine kleine Notiz: Es ist das *Gas* des Verdichters, kein Wasser; das Gas am Austritt kann 100 °C und mehr erreichen.
 - Die Zahl rechts sagt, wie viele Abtauungen an diesem Tag **begonnen** haben; eine über Mitternacht wird an beiden Tagen gezeichnet und am ersten gezählt. Oben rechts steht die Anzahl der letzten 24 Stunden.
 - Die senkrechte Linie in der heutigen Zeile ist die aktuelle Uhrzeit.
 - **non ancora letto** und **–** bedeuten, dass der Tag noch nicht gelesen wurde: Der Verlauf wird gespeichert und beim Start wiederhergestellt, nach einem Neustart ist er also sofort da. Nur bei der ersten Installation muss er aus der Cloud gelesen werden, in etwa einer Minute; antwortet die Cloud nicht, geht es bei der nächsten Aktualisierung weiter.

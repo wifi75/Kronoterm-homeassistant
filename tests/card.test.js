@@ -196,9 +196,9 @@ const tilesOf = (html) => [...html.matchAll(/<div class="t"><h4>(.*?)<\/h4>/g)].
 
 /* Testata di una scheda: colore, icona, titolo, righe sotto il titolo e colonne [etichetta, valore con unità]. */
 function headOf(html) {
-  const m = html.match(/^<div class="kh ?(\w*)"><div class="kt"><span class="ki"><svg .*?<\/svg><\/span><div class="kn"><h2>(.*?)<\/h2>(.*?)<\/div><\/div>(?:<div class="kv k(\d)">(.*?<\/b><\/div>)<\/div>)?<\/div>/);
+  const m = html.match(/^<div class="kh ?(\w*)"><div class="kt"><span class="ki"><svg .*?<\/svg><\/span><div class="kn"><h2>(.*?)<\/h2>(.*?)<\/div><\/div>(?:<div class="kv k(\d)">(.*?<\/(?:b|span)><\/div>)<\/div>)?<\/div>/);
   assert.ok(m, "la scheda comincia con la testata: icona, poi titolo, poi valori");
-  const stats = [...(m[5] || "").matchAll(/<div><small>(.*?)<\/small><b>(.*?)<\/b><\/div>/g)].map((x) => [x[1], x[2].replace(/<u>(.*)<\/u>/, " $1")]);
+  const stats = [...(m[5] || "").matchAll(/<div><small>(.*?)<\/small><b>(.*?)<\/b>(?:<span[^>]*>.*?<\/span>)?<\/div>/g)].map((x) => [x[1], x[2].replace(/<u>(.*)<\/u>/, " $1")]);
   assert.equal(stats.length, Number(m[4] || 0));
   return { acc: m[1], title: m[2], lines: [...m[3].matchAll(/<small>(.*?)<\/small>/g)].map((x) => x[1]), stats };
 }
@@ -756,4 +756,51 @@ test("scheda comandi: senza il modo i pulsanti sono grigi e disabilitati, con un
   assert.deepEqual(modeButtons("floor", { temperature: 21, preset_mode: "AUTO" }, "unavailable"), plain(true));
   assert.deepEqual(modeButtons("floor", { temperature: 21, preset_mode: "none" }), plain(false));
   assert.match(cssOf(L.KronotermControlCard, { circuit: "floor" }), /\.seg3 button:disabled\{[^}]*color:#6b7280/);
+});
+
+test("acqua sanitaria sul grafico: tratti dallo storico della funzione, anche a cavallo della mezzanotte", () => {
+  const lu = (iso) => Date.parse(iso) / 1000;
+  const hist = [
+    { s: "heating", lu: lu("2026-12-25T22:00:00Z") },
+    { s: "dhw", lu: lu("2026-12-25T23:30:00Z") },
+    { s: "heating", lu: lu("2026-12-26T00:30:00Z") },
+    { s: "thermal_disinfection", lu: lu("2026-12-26T10:00:00Z") },
+  ];
+  const out = L.dhwByDay(hist, "UTC", Date.parse("2026-12-26T11:00:00Z"));
+  assert.deepEqual(out, { "2026-12-25": [[1410, 1440]], "2026-12-26": [[0, 30], [600, 660]] });
+  assert.deepEqual(L.dhwByDay(null, "UTC", 0), {});
+});
+
+test("grafico della frequenza: acqua sanitaria in azzurro con la voce in legenda, solo se c'e'", () => {
+  const dhw = { [TODAY]: [[360, 480]] };
+  const html = L.frequencySection(HZ, DF, TODAY, 720, 2, dhw);
+  assert.equal(count(html, 'class="wt"'), 1);
+  assert.match(html, /<s class="wat"><\/s>acqua sanitaria/);
+  const plain = L.frequencySection(HZ, DF, TODAY, 720, 2, {});
+  assert.doesNotMatch(plain, /acqua sanitaria|class="wt"/);
+});
+
+test("scheda compressore: sotto Ingresso e Uscita la nota dice che e' gas, non acqua", () => {
+  const html = render(L.KronotermCompressorCard, WITH_HISTORY);
+  assert.match(html, /Ingresso<\/small><b>.*?<\/b><span[^>]*>gas in entrata<\/span>/);
+  assert.match(html, /Uscita<\/small><b>.*?<\/b><span[^>]*>gas, non acqua<\/span>/);
+});
+
+test("scheda compressore: gli sbrinamenti sono verdi, distinti dall'azzurro dell'acqua", () => {
+  const css = cssOf(L.KronotermCompressorCard, {});
+  assert.match(css, /--ice:#16a34a/);
+  assert.doesNotMatch(css, /--ice:#0369a1|--ice:#38bdf8/);
+});
+
+test("legenda del grafico: centrata, con la sola voce sbrinamenti", () => {
+  const html = L.frequencySection(HZ, DF, TODAY, 720, 2, {});
+  assert.match(html, /<s class="ice"><\/s>sbrinamenti<\/span>/);
+  assert.doesNotMatch(html, /a destra quanti/);
+  assert.match(cssOf(L.KronotermCompressorCard, {}), /\.lg\{[^}]*justify-content:center/);
+});
+
+test("legenda delle ore per frequenza: allineata a destra, quella del grafico al centro", () => {
+  const html = L.bandSection(HZ, TODAY, { low: 0.2, medium: 2.5, high: 9.2 });
+  assert.match(html, /<div class="lg r"><span>Ultime 24 ore:/);
+  assert.match(cssOf(L.KronotermCompressorCard, {}), /\.lg\.r\{justify-content:flex-end\}/);
 });

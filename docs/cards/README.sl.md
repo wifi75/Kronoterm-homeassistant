@@ -242,7 +242,9 @@ type: custom:kronoterm-compressor-card
 Pri povezavi Cloud kartica pokaže en graf na dan, danes na vrhu, skupaj 6 dni, od 0 do 24 h s črto za vsako uro.
 
 - Višina je **frekvenca v Hz** (povprečja 5 minut, povezana s krivuljo; lestvica sega do 100 Hz, po potrebi višje), barva pa se spreminja z višino glede na pas: do 40 Hz, 40-70 Hz, nad 70 Hz. Ravna črta pri 0 pomeni, da je kompresor stal, siva šrafura, da ni podatkov. Z miško ali prstom se pomaknite po grafu, da preberete uro in vrednost.
-- Vsaka **modra oznaka** je eno odtaljevanje na isti časovni lestvici: začne se ob uri začetka in je široka toliko, kolikor je trajalo (tanka oznaka, če konec ni znan).
+- Vsaka **zelena oznaka** je eno odtaljevanje na isti časovni lestvici: začne se ob uri začetka in je široka toliko, kolikor je trajalo (tanka oznaka, če konec ni znan).
+- Obdobja **sanitarne vode** so v krivulji obarvana svetlo modro, prebrana iz zgodovine senzorja *Delovna funkcija* za zadnjih 6 dni (snemalnik Home Assistant jo mora hraniti: pri krajši zgodovini so obarvani samo razpoložljivi dnevi). Legenda prikaže »acqua sanitaria« samo, če taka obdobja obstajajo.
+- Pod **Vstop** in **Izstop** je majhna opomba: gre za *plin* kompresorja, ne za vodo; plin na izstopu lahko doseže 100 °C in več.
 - Število na desni pove, koliko odtaljevanj se je ta dan **začelo**; odtaljevanje čez polnoč je narisano v obeh dneh in šteto v prvem. Zgoraj desno je število v zadnjih 24 urah.
 - Navpična črta v današnji vrstici je trenutni čas.
 - **non ancora letto** in **–** pomenita, da dan še ni prebran: zgodovina se shrani in ob zagonu obnovi, zato je po ponovnem zagonu takoj na voljo. Samo ob prvi namestitvi jo je treba prebrati iz oblaka, v približno eni minuti; če se oblak ne odzove, se branje nadaljuje ob naslednji posodobitvi.
