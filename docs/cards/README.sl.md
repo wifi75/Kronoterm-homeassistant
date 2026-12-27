@@ -4,6 +4,21 @@
 
 Integracija vključuje **šest vrst kartic**, osem kartic na popolni nadzorni plošči. Zasnovane so po vzoru portala Kronoterm, zato vse najdete na znanih mestih. Ničesar ni treba prenesti ali dodati kot vir: kartice se namestijo skupaj z integracijo.
 
+## Šest kartic na kratko
+
+To so kartice, ki jih integracija doda v Home Assistant. Imena so v italijanščini, natanko taka, kot jih vidite v izbirniku kartic.
+
+| Predogled | Ime v izbirniku kartic | Vrsta YAML | Čemu je namenjena |
+| --- | --- | --- | --- |
+| <img src="../images/cards/thumb-base.png" alt="Predogled kartice Kronoterm - Base" width="180"> | **[Kronoterm - Base](#1-kartica-base-glavna-kartica)** | `custom:kronoterm-base-card` | Glavna kartica: ves sistem na animirani risbi, s temperaturami, frekvenco inverterja in porabo. |
+| <img src="../images/cards/thumb-system.png" alt="Predogled kartice Kronoterm - controllo del sistema" width="180"> | **[Kronoterm - controllo del sistema](#2-sistemska-kartica-kot-controllo-del-sistema-na-portalu)** | `custom:kronoterm-system-card` | Kaj črpalka trenutno dela, temperaturi dvižnega in povratnega voda, tlak ter stanje zalogovnika, talnega ogrevanja in tople vode. |
+| <img src="../images/cards/thumb-control-floor.png" alt="Predogled kartice Kronoterm - comandi circuito" width="180"> | **[Kronoterm - comandi circuito](#3-kartica-upravljanja-talno-ogrevanje-kot-stran-base-na-portalu)** | `custom:kronoterm-control-card`<br>zahteva `circuit: floor` ali `circuit: dhw` | Nastavljena temperatura, odmika Comfort in Eco ter način OFF / AUTO / ON enega kroga. Poglavje: [talno ogrevanje](#3-kartica-upravljanja-talno-ogrevanje-kot-stran-base-na-portalu), [topla voda](#4-kartica-upravljanja-topla-sanitarna-voda). |
+| <img src="../images/cards/thumb-shortcuts.png" alt="Predogled kartice Kronoterm - scorciatoie" width="180"> | **[Kronoterm - scorciatoie](#5-kartica-bližnjic-kot-scorciatoie-na-portalu)** | `custom:kronoterm-shortcuts-card` | Okrogli gumbi za vklop in izklop črpalke, antilegionelo, hitro segrevanje vode, cirkulacijo in vire toplote. |
+| <img src="../images/cards/thumb-schedule.png" alt="Predogled kartice Kronoterm - orari" width="180"> | **[Kronoterm - orari](#6-kartica-urnika-talno-ogrevanje)** | `custom:kronoterm-schedule-card`<br>zahteva `circuit: floor` ali `circuit: dhw` | Tedenski urnik enega kroga z vodenim urejanjem (samo Cloud). Poglavje: [talno ogrevanje](#6-kartica-urnika-talno-ogrevanje), [topla voda](#7-kartica-urnika-topla-sanitarna-voda). |
+| <img src="../images/cards/thumb-compressor.png" alt="Predogled kartice Kronoterm - compressore" width="180"> | **[Kronoterm - compressore](#8-kartica-kompresorja)** | `custom:kronoterm-compressor-card` | Obremenitev, poraba, cikli, frekvenca inverterja in odtaljevanja v zadnjih 6 dneh. |
+
+> **Vseh šest je del integracije:** ničesar drugega ni treba namestiti. Odprite *Uredi nadzorno ploščo → Dodaj kartico* in poiščite "Kronoterm". Po posodobitvi znova zaženite Home Assistant in stran v brskalniku osvežite s **Ctrl+Shift+R**; v mobilni aplikaciji ponastavite predpomnilnik vmesnika v nastavitvah aplikacije. Predogledi prikazujejo vzorčne podatke; pri kartici kompresorja je prikazan le zgornji del.
+
 ## Pred začetkom
 
 1. V HACS posodobite integracijo na najnovejšo različico.
@@ -98,10 +113,12 @@ style: mista
 | --- | --- | --- | --- |
 | `style` | `mista`, `fedele`, `schema` | `mista` | videz risbe |
 | `unit_color` | `grigio`, `bianco`, `antracite` ali `"#rrggbb"` | `grigio` | barva zunanje enote |
+| `solar_panels` | `true`, `false` | `false` | fotovoltaični paneli na strehi (samo `fedele` in `mista`) |
+| `pv_entity` | entiteta | brez | senzor proizvedene moči v W ali kW: paneli so animirani, dokler proizvajajo. Brez `solar_panels: true` nima učinka |
 | `quick_switch` | `true`, `false` | `true` | gumb s paleto zgoraj desno |
 | `title` | besedilo | brez | nadomesti stanje v naslovu; stanje se premakne pod naslov |
 | `status_entity` | entiteta | samodejno | senzor *Working function* |
-| `power_entity` | entiteta | samodejno | vaš senzor električne moči (števec ali vtičnica) |
+| `power_entity` | entiteta | samodejno | vaš senzor električne moči v W ali kW (števec, tokovne klešče ali vtičnica): nadomesti porabo Kronoterm |
 
 **Trije videzi**
 
@@ -118,10 +135,29 @@ unit_color: "#6f8a7a"
 quick_switch: false
 ```
 
+**Fotovoltaični paneli.** Z `solar_panels: true` so na strehi paneli, podnevi svetli in ponoči temni. V `schema` strehe ni, zato možnost tam ničesar ne spremeni. Če dodate `pv_entity`, čez panele potuje svetloba, dokler je proizvodnja nad 20 W, pri večji moči hitreje in močneje (lestvica je stalna, polna pri 5 kW). Pri manjši moči, brez številke ali z enoto, ki ni W ali kW, paneli mirujejo. Moč na kartici ni zapisana.
+
+![Kartica Base s fotovoltaičnimi paneli, videz "fedele"](../images/base-solar.png)
+
+```yaml
+# te vrstice dodajte kartici
+solar_panels: true
+pv_entity: sensor.fotovoltaico_potenza
+```
+
+**Vaš senzor porabe.** Z `power_entity` ploščica *Consumo* kaže vaš senzor namesto vrednosti Kronoterm; ob kazalcu se izpiše "da sensore proprio" (iz lastnega senzorja). Če senzor nima veljavne številke, se vrednost Kronoterm vrne sama.
+
+```yaml
+# to vrstico dodajte kartici
+power_entity: sensor.contatore_potenza
+```
+
 **Kako izbrati videz in barvo**
 
-- **V urejevalniku:** *Uredi nadzorno ploščo*, nato svinčnik kartice. Videz izberite s sličicami, barvo pa s pikami ali v šestnajstiškem polju. Velja za vse.
-- **Na kartici:** gumb s paleto zgoraj desno odpre iste izbire. Izbira se shrani v brskalnik in velja **samo na tej napravi**, kjer ima prednost pred nastavitvijo. Odstranite jo tako, da znova izberete nastavljeni videz in barvo ali ju spremenite v urejevalniku. Z `quick_switch: false` gumb izgine in shranjene izbire ne veljajo. Med urejanjem nadzorne plošče kartica vedno kaže nastavitev.
+- **V urejevalniku:** *Uredi nadzorno ploščo*, nato svinčnik kartice. Videz izberite s sličicami, barvo pa s pikami ali v šestnajstiškem polju. Spodaj so senzor porabe (*Sensore consumi*), stikalo *Pannelli FV* in, ko so paneli vklopljeni, senzor proizvodnje (*Sensore produzione FV*). Velja za vse.
+- **Na kartici:** gumb s paleto zgoraj desno odpre iste izbire: videz, barvo, stikalo *Pannelli FV* in dva menija s senzorji moči iz Home Assistanta, *Sensore consumi* in, ko so paneli vklopljeni, *Sensore produzione FV*. *Predefinito Kronoterm* vrne porabo Kronoterm, *Nessuno* odstrani senzor proizvodnje. Izbira se shrani v brskalnik in velja **samo na tej napravi**, kjer ima prednost pred nastavitvijo. Odstranite jo tako, da se vrnete na nastavljene izbire ali jih spremenite v urejevalniku. Z `quick_switch: false` gumb izgine in shranjene izbire ne veljajo. Med urejanjem nadzorne plošče kartica vedno kaže nastavitev.
+
+> **Paleta velja samo na tej napravi.** Kartica ne more pisati v nastavitve nadzorne plošče. Za iste senzorje na vseh napravah nastavite `power_entity` in `pv_entity` v urejevalniku kartice ali v YAML.
 
 **Kaj kaže posamezen element in kaj potrebuje**
 
@@ -140,7 +176,7 @@ Element brez svoje entitete ali številka brez vrednosti se ne prikaže: praznih
 | *mandata* (pod talnim ogrevanjem) | temperatura dvižnega voda: voda na vstopu v talni krog | `loop_1_inlet_temperature` |
 | Topla voda | enako za zalogovnik | climate ali senzor `dhw_temperature`, `dhw_current_setpoint` |
 | Inverter | frekvenca kompresorja v Hz | `inverter_frequency` |
-| Poraba (*Consumo*) | trenutna električna moč | `current_heating_cooling_power` ali oddana moč ÷ COP |
+| Poraba (*Consumo*) | trenutna električna moč | `current_heating_cooling_power` ali oddana moč ÷ COP; `power_entity` ima prednost |
 | *Gas in uscita* | plin na izstopu iz kompresorja, **ne voda** | `temperature_compressor_outlet` |
 
 **Animacije**
@@ -148,6 +184,7 @@ Element brez svoje entitete ali številka brez vrednosti se ne prikaže: praznih
 - **Topla voda:** zasvetijo cevi do zalogovnika in cevna kača. **Ogrevanje:** cevi do tal in tla. Vedno samo eno, ker črpalka naenkrat dela le eno stvar.
 - **Zrak in lamele** se premikajo, dokler kompresor deluje (`compressor_running`). Hitrost sledi frekvenci inverterja.
 - **Odtaljevanje:** v vseh videzih je enota prekrita z ivjem, s paro in kapljicami. To ni videz, ki bi ga izbrali: pojavi se sam.
+- **Fotovoltaični paneli:** čez njih potuje svetloba, dokler `pv_entity` kaže proizvodnjo.
 - **Nebo:** zora, dan, sončni zahod in noč sledijo `sun.sun` v časovnem pasu Home Assistanta; brez `sun.sun` je sončni vzhod ob 7:30, zahod pa ob 17:30. Vreme ni prikazano.
 - Če naprava zahteva manj gibanja, vse miruje.
 
@@ -315,7 +352,7 @@ type: custom:kronoterm-compressor-card
 
 - `title` - naslov kartice
 - `status_entity` - senzor *Trenutna funkcija* (če se trenutna funkcija ne prikaže)
-- `power_entity` - vaš senzor električne moči (merilnik ali pametna vtičnica): ima prednost pred izračunano porabo
+- `power_entity` - vaš senzor električne moči (merilnik ali pametna vtičnica): ima prednost pred porabo Kronoterm, ki se vrne, če vaš senzor nima veljavne številke v W ali kW
 
 **Frekvenca inverterja in odtaljevanja**
 

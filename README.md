@@ -6,6 +6,21 @@
 
 A maintained fork by **Tiziano Cassone** ([@wifi75](https://github.com/wifi75)) of the original [Favio25/Kronoterm-homeassistant](https://github.com/Favio25/Kronoterm-homeassistant) integration. It supports Kronoterm heat pumps through the **Cloud API**, **Modbus TCP**, and **Modbus RTU**, with automatic migration of legacy entities.
 
+## The six cards at a glance
+
+These are the cards the integration adds to Home Assistant. The names are in Italian, exactly as you see them in the card picker.
+
+| Preview | Name in the card picker | YAML type | What it is for |
+| --- | --- | --- | --- |
+| <img src="docs/images/cards/thumb-base.png" alt="Preview of the card Kronoterm - Base" width="180"> | **[Kronoterm - Base](docs/cards/README.en.md#1-base-card-main-card)** | `custom:kronoterm-base-card` | The main card: the whole system in one animated drawing, with temperatures, inverter frequency and consumption. |
+| <img src="docs/images/cards/thumb-system.png" alt="Preview of the card Kronoterm - controllo del sistema" width="180"> | **[Kronoterm - controllo del sistema](docs/cards/README.en.md#2-system-card-like-the-portal-controllo-del-sistema)** | `custom:kronoterm-system-card` | What the pump is doing now, flow, return and pressure, and the state of tank, floor heating and hot water. |
+| <img src="docs/images/cards/thumb-control-floor.png" alt="Preview of the card Kronoterm - comandi circuito" width="180"> | **[Kronoterm - comandi circuito](docs/cards/README.en.md#3-control-card-floor-heating-like-the-portal-base-page)** | `custom:kronoterm-control-card`<br>needs `circuit: floor` or `circuit: dhw` | Set temperature, Comfort and Eco offsets and OFF / AUTO / ON mode of one circuit. Chapter: [floor heating](docs/cards/README.en.md#3-control-card-floor-heating-like-the-portal-base-page), [hot water](docs/cards/README.en.md#4-control-card-hot-water). |
+| <img src="docs/images/cards/thumb-shortcuts.png" alt="Preview of the card Kronoterm - scorciatoie" width="180"> | **[Kronoterm - scorciatoie](docs/cards/README.en.md#5-shortcuts-card-like-the-portal-scorciatoie)** | `custom:kronoterm-shortcuts-card` | Round buttons for pump on/off, antilegionella, fast water heating, circulation and heat sources. |
+| <img src="docs/images/cards/thumb-schedule.png" alt="Preview of the card Kronoterm - orari" width="180"> | **[Kronoterm - orari](docs/cards/README.en.md#6-schedule-card-floor-heating)** | `custom:kronoterm-schedule-card`<br>needs `circuit: floor` or `circuit: dhw` | The weekly schedule of one circuit, with guided editing (Cloud only). Chapter: [floor heating](docs/cards/README.en.md#6-schedule-card-floor-heating), [hot water](docs/cards/README.en.md#7-schedule-card-hot-water). |
+| <img src="docs/images/cards/thumb-compressor.png" alt="Preview of the card Kronoterm - compressore" width="180"> | **[Kronoterm - compressore](docs/cards/README.en.md#8-compressor-card)** | `custom:kronoterm-compressor-card` | Load, consumption, cycles, inverter frequency and defrosts of the last 6 days. |
+
+> **All six come with the integration:** there is nothing else to install. To find them, open *Edit dashboard → Add card* and search "Kronoterm". After an update, restart Home Assistant and refresh the browser with **Ctrl+Shift+R**; in the mobile app, reset the frontend cache from the app settings. The previews use example data; the compressor one shows only the top part of the card.
+
 ## Enhanced fork fixes
 
 - Migrates historical entity identifiers in place, preserving dashboards, custom names, and recorder history while removing duplicate registry entries.
@@ -131,7 +146,9 @@ style: mista
 
 - `style`: `mista` (house in cross-section, default), `fedele` (house seen from above) or `schema` (diagram of the system).
 - `unit_color`: colour of the outdoor unit, `grigio` (default), `bianco`, `antracite` or a hexadecimal code in quotes, for example `"#6f8a7a"`. `bianco` and `antracite` are examples, not official colours of the manufacturer.
-- `quick_switch: false` hides the palette button, which changes look and colour only on the device in use.
+- `solar_panels: true` draws photovoltaic panels on the roof (`fedele` and `mista`). With `pv_entity`, a sensor of the power produced in W or kW, they are animated while they produce.
+- `power_entity`: your own electric power sensor (W or kW) in place of the Kronoterm consumption.
+- `quick_switch: false` hides the palette button, which changes look, colour, panels and sensors only on the device in use.
 
 Look and colour can also be chosen in the visual editor. What each element needs: [guide, chapter 1](docs/cards/README.en.md#1-base-card-main-card).
 

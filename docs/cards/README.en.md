@@ -4,6 +4,21 @@
 
 The integration ships **six card types**, eight cards on a complete dashboard. They look like the Kronoterm portal, so you find the same things in the same places. Nothing to download and no resource to add: they are installed together with the integration.
 
+## The six cards at a glance
+
+These are the cards the integration adds to Home Assistant. The names are in Italian, exactly as you see them in the card picker.
+
+| Preview | Name in the card picker | YAML type | What it is for |
+| --- | --- | --- | --- |
+| <img src="../images/cards/thumb-base.png" alt="Preview of the card Kronoterm - Base" width="180"> | **[Kronoterm - Base](#1-base-card-main-card)** | `custom:kronoterm-base-card` | The main card: the whole system in one animated drawing, with temperatures, inverter frequency and consumption. |
+| <img src="../images/cards/thumb-system.png" alt="Preview of the card Kronoterm - controllo del sistema" width="180"> | **[Kronoterm - controllo del sistema](#2-system-card-like-the-portal-controllo-del-sistema)** | `custom:kronoterm-system-card` | What the pump is doing now, flow, return and pressure, and the state of tank, floor heating and hot water. |
+| <img src="../images/cards/thumb-control-floor.png" alt="Preview of the card Kronoterm - comandi circuito" width="180"> | **[Kronoterm - comandi circuito](#3-control-card-floor-heating-like-the-portal-base-page)** | `custom:kronoterm-control-card`<br>needs `circuit: floor` or `circuit: dhw` | Set temperature, Comfort and Eco offsets and OFF / AUTO / ON mode of one circuit. Chapter: [floor heating](#3-control-card-floor-heating-like-the-portal-base-page), [hot water](#4-control-card-hot-water). |
+| <img src="../images/cards/thumb-shortcuts.png" alt="Preview of the card Kronoterm - scorciatoie" width="180"> | **[Kronoterm - scorciatoie](#5-shortcuts-card-like-the-portal-scorciatoie)** | `custom:kronoterm-shortcuts-card` | Round buttons for pump on/off, antilegionella, fast water heating, circulation and heat sources. |
+| <img src="../images/cards/thumb-schedule.png" alt="Preview of the card Kronoterm - orari" width="180"> | **[Kronoterm - orari](#6-schedule-card-floor-heating)** | `custom:kronoterm-schedule-card`<br>needs `circuit: floor` or `circuit: dhw` | The weekly schedule of one circuit, with guided editing (Cloud only). Chapter: [floor heating](#6-schedule-card-floor-heating), [hot water](#7-schedule-card-hot-water). |
+| <img src="../images/cards/thumb-compressor.png" alt="Preview of the card Kronoterm - compressore" width="180"> | **[Kronoterm - compressore](#8-compressor-card)** | `custom:kronoterm-compressor-card` | Load, consumption, cycles, inverter frequency and defrosts of the last 6 days. |
+
+> **All six come with the integration:** there is nothing else to install. To find them, open *Edit dashboard → Add card* and search "Kronoterm". After an update, restart Home Assistant and refresh the browser with **Ctrl+Shift+R**; in the mobile app, reset the frontend cache from the app settings. The previews use example data; the compressor one shows only the top part of the card.
+
 ## Before you start
 
 1. Update the integration to the latest version in HACS.
@@ -98,10 +113,12 @@ style: mista
 | --- | --- | --- | --- |
 | `style` | `mista`, `fedele`, `schema` | `mista` | look of the drawing |
 | `unit_color` | `grigio`, `bianco`, `antracite` or `"#rrggbb"` | `grigio` | colour of the outdoor unit |
+| `solar_panels` | `true`, `false` | `false` | photovoltaic panels drawn on the roof (`fedele` and `mista` only) |
+| `pv_entity` | entity | none | sensor of the power produced, in W or kW: the panels are animated while they produce. No effect without `solar_panels: true` |
 | `quick_switch` | `true`, `false` | `true` | palette button at the top right |
 | `title` | text | none | replaces the state as title; the state moves below |
 | `status_entity` | entity | automatic | *Working function* sensor |
-| `power_entity` | entity | automatic | your own electric power sensor (meter or smart plug) |
+| `power_entity` | entity | automatic | your own electric power sensor, in W or kW (meter, current clamp or smart plug): it replaces the Kronoterm consumption |
 
 **The three looks**
 
@@ -118,10 +135,29 @@ unit_color: "#6f8a7a"
 quick_switch: false
 ```
 
+**Photovoltaic panels.** With `solar_panels: true` the roof has panels, bright by day and dark at night. In `schema` there is no roof, so the option changes nothing there. With `pv_entity` too, light runs over the panels while production is above 20 W, faster and brighter with more power (the scale is fixed, full at 5 kW). With less power, without a number or with a unit other than W and kW, the panels stand still. The power is not written on the card.
+
+![Base card with photovoltaic panels, "fedele" look](../images/base-solar.png)
+
+```yaml
+# add these lines to the card
+solar_panels: true
+pv_entity: sensor.fotovoltaico_potenza
+```
+
+**Your own consumption sensor.** With `power_entity` the *Consumo* tile shows your sensor instead of the Kronoterm value; pointing at it shows "da sensore proprio" (from your own sensor). If the sensor has no valid number, the Kronoterm value comes back by itself.
+
+```yaml
+# add this line to the card
+power_entity: sensor.contatore_potenza
+```
+
 **How to choose look and colour**
 
-- **In the editor:** *Edit dashboard*, then the pencil of the card. Choose the look from the thumbnails and the colour from the dots or with the hexadecimal field. It applies to everybody.
-- **From the card:** the palette button at the top right opens the same choices. The choice is saved in the browser and applies **only on that device**, where it wins over the configuration. Choosing the configured look and colour again removes it, and so does changing them in the editor. With `quick_switch: false` the button disappears and saved choices are ignored. While you edit the dashboard the card always shows the configuration.
+- **In the editor:** *Edit dashboard*, then the pencil of the card. Choose the look from the thumbnails and the colour from the dots or with the hexadecimal field. Below are the consumption sensor (*Sensore consumi*), the *Pannelli FV* switch and, with the panels on, the production sensor (*Sensore produzione FV*). It applies to everybody.
+- **From the card:** the palette button at the top right opens the same choices: look, colour, the *Pannelli FV* switch and two menus with the power sensors of Home Assistant, *Sensore consumi* and, with the panels on, *Sensore produzione FV*. *Predefinito Kronoterm* goes back to the Kronoterm consumption, *Nessuno* removes the production sensor. The choice is saved in the browser and applies **only on that device**, where it wins over the configuration. Going back to the configured choices removes it, and so does changing them in the editor. With `quick_switch: false` the button disappears and saved choices are ignored. While you edit the dashboard the card always shows the configuration.
+
+> **The palette is valid only on that device.** The card cannot write to the dashboard configuration. To have the same sensors on all devices, set `power_entity` and `pv_entity` in the editor of the card or in YAML.
 
 **What each element shows and what it needs**
 
@@ -140,7 +176,7 @@ An element without its entity, or a number without a value, is not shown: no emp
 | *mandata* (under the floor heating) | flow temperature: the water entering the floor circuit | `loop_1_inlet_temperature` (*Loop 1 Inlet Temperature*) |
 | Hot water | the same, for the tank | climate or sensor `dhw_temperature`, `dhw_current_setpoint` |
 | Inverter | frequency of the compressor in Hz | `inverter_frequency` |
-| Consumption (*Consumo*) | electric power now | `current_heating_cooling_power`, or heat output ÷ COP |
+| Consumption (*Consumo*) | electric power now | `current_heating_cooling_power`, or heat output ÷ COP; `power_entity` comes first |
 | *Gas in uscita* | gas leaving the compressor, **not water** | `temperature_compressor_outlet` |
 
 **Animations**
@@ -148,6 +184,7 @@ An element without its entity, or a number without a value, is not shown: no emp
 - **Hot water:** the pipes to the tank and the coil light up. **Heating:** the pipes to the floor and the floor itself. Only one at a time, because the pump does one thing at a time.
 - **Air and louvres** move while the compressor runs (`compressor_running`). The speed follows the inverter frequency.
 - **Defrost:** in every look the unit is covered with frost, with vapour and drops. It is not a look to choose: it appears by itself.
+- **Photovoltaic panels:** light runs over them while `pv_entity` says they are producing.
 - **Sky:** dawn, day, sunset and night follow `sun.sun`, in the time zone of Home Assistant; without `sun.sun` dawn is at 7:30 and sunset at 17:30. The weather is not shown.
 - If your device asks for reduced motion, everything stands still.
 
@@ -315,7 +352,7 @@ type: custom:kronoterm-compressor-card
 
 - `title` - card title
 - `status_entity` - *Working function* sensor (if the current function does not show)
-- `power_entity` - your own electric power sensor (meter or smart plug): takes precedence over the calculated consumption
+- `power_entity` - your own electric power sensor (meter or smart plug): takes precedence over the Kronoterm consumption, which comes back if your sensor has no valid number in W or kW
 
 **Inverter frequency and defrosts**
 

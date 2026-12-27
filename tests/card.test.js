@@ -665,7 +665,7 @@ test("scheda compressore: fermo e stato non disponibile senza il verde, avviso s
   const na = headOf(render(L.KronotermCompressorCard, gone));
   assert.deepEqual([na.acc, na.title], ["", "Compressore: stato non disponibile"]);
   assert.deepEqual(na.stats.map(([, v]) => v), ["–", "–", "–"]);
-  assert.match(render(L.KronotermCompressorCard, { ...COMPRESSOR_DENIED, "binary_sensor.compressor_high_load_alert": "on" }), /<\/b><\/div><\/div><\/div><div class="al"><svg /);
+  assert.match(render(L.KronotermCompressorCard, { ...COMPRESSOR_DENIED, "binary_sensor.compressor_high_load_alert": "on" }), /<\/b><span[^>]*>&nbsp;<\/span><\/div><\/div><\/div><div class="al"><svg /);
   assert.equal(headOf(render(L.KronotermCompressorCard, {})).title, "Compressore");
   checkHeadCss(cssOf(L.KronotermCompressorCard, {}));
 });
@@ -990,9 +990,9 @@ test("scheda Base: la scelta salvata nel browser vince sulla configurazione, sol
     Object.assign(card, { _config: {} });
     card._choose({ look: "fedele" });
     card._choose({ color: "bianco" });
-    assert.deepEqual(JSON.parse(data["kronoterm-base-card:mista:grigio"]), { look: "fedele", color: "bianco" });
+    assert.deepEqual(JSON.parse(data["kronoterm-base-card:mista:grigio"]), { look: "fedele", color: "bianco", solar: false, power: "", pv: "" });
     card._preview = true;
-    assert.deepEqual(card._look(), { look: "mista", color: "grigio" });
+    assert.deepEqual(card._look(), { look: "mista", color: "grigio", solar: false, power: "", pv: "" });
     card._preview = false;
     card._choose({ look: "mista", color: "grigio" });
     assert.deepEqual(data, {});
@@ -1019,8 +1019,8 @@ function editor(config) {
   Object.defineProperty(ed, "shadowRoot", { value: root });
   ed.dispatchEvent = (e) => out.push(e);
   ed.setConfig(Object.freeze(config));
-  const click = (dataset, tg) => on.click({ target: { closest: (sel) => (sel === ".tg" ? (tg ? {} : null) : dataset ? { dataset } : null) } });
-  const change = (cls, value) => on.change({ target: { type: "text", value, classList: { contains: (c) => c === cls } } });
+  const click = (dataset, tg) => on.click({ target: { closest: (sel) => (sel === ".tg" ? (tg ? { dataset: { key: tg } } : null) : dataset ? { dataset } : null) } });
+  const change = (cls, value) => on.change({ target: { type: "text", value, dataset: cls.includes("_") ? { key: cls } : {}, classList: { contains: (c) => c === cls } } });
   return { ed, out, click, change, html: () => root.innerHTML, last: () => out[out.length - 1].detail.config };
 }
 
@@ -1039,9 +1039,9 @@ test("editor della scheda Base: ogni scelta emette config-changed e conserva le 
   e.click({ col: "grigio" });
   e.click({ col: "custom" });
   assert.equal(e.last().unit_color, "#335577");
-  e.click(null, true);
+  e.click(null, "quick_switch");
   assert.equal(e.last().quick_switch, false);
-  e.click(null, true);
+  e.click(null, "quick_switch");
   assert.ok(!("quick_switch" in e.last()));
   e.change("name", "  Casa ");
   assert.equal(e.last().title, "Casa");
@@ -1050,4 +1050,233 @@ test("editor della scheda Base: ogni scelta emette config-changed e conserva le 
   assert.equal(count(e.html(), 'role="radiogroup"'), 2);
   assert.equal(count(e.html(), 'role="radio"'), 7);
   assert.match(e.html(), /role="switch"/);
+});
+
+/* ---------- scheda Base: pannelli fotovoltaici, profondità dell'unità, testata del compressore ---------- */
+
+const PV = "sensor.fotovoltaico_potenza";
+const METER = "sensor.contatore_potenza";
+const solarOf = (html) => { const s = stageOf(html); return [s["data-solar"], s["data-pv"], (s.style.match(/--pvp:([^;]+)/) || [])[1]]; };
+const pvAt = (state, unit, config) => solarOf(base({ [PV]: [state, unit === undefined ? {} : { unit_of_measurement: unit }] }, { solar_panels: true, pv_entity: PV, ...config }));
+
+test("pannelli FV: spenti se non richiesti, disegnati solo negli aspetti con la casa", () => {
+  const css = cssOf(L.KronotermBaseCard, {});
+  assert.match(css, /\.pv,\.pvg,\.pvb,\.pvs,\.pvk\{display:none\}/);
+  assert.match(css, /\[data-solar=on\] \.pv,\[data-pv=on\] :is\(\.pvg,\.pvb,\.pvs,\.pvk\)\{display:inline\}/);
+  for (const [style, drawn] of [["mista", 1], ["fedele", 1], ["schema", 0]]) {
+    assert.deepEqual(solarOf(base({}, { style })), ["off", "off", undefined]);
+    const html = base({}, { style, solar_panels: true });
+    assert.deepEqual(solarOf(html), [drawn ? "on" : "off", "off", undefined]);
+    assert.equal(count(html, 'class="pv"'), drawn);
+    assert.doesNotMatch(html, /NaN|undefined|N\/A/);
+  }
+  for (const bad of ["true", "on", 1, null, {}]) assert.equal(solarOf(base({}, { solar_panels: bad }))[0], "off");
+});
+
+test("pannelli FV: la scelta del browser vince sulla configurazione, tranne con quick_switch false", () => {
+  const data = store({ "kronoterm-base-card:mista:grigio": '{"look":"mista","color":"grigio","solar":true}' });
+  try {
+    const on = (config) => solarOf(base({}, config))[0];
+    assert.equal(on({}), "on");
+    assert.equal(on({ quick_switch: false }), "off");
+    data["kronoterm-base-card:mista:grigio:fv"] = '{"solar":false}';
+    assert.equal(on({ solar_panels: true }), "off");
+    assert.equal(on({ solar_panels: true, quick_switch: false }), "on");
+    /* scelte salvate prima di questa opzione, o rovinate: vale la configurazione */
+    data["kronoterm-base-card:mista:grigio:fv"] = '{"look":"fedele","solar":"no"}';
+    assert.equal(on({ solar_panels: true }), "on");
+    data["kronoterm-base-card:mista:grigio"] = '{"look":"fedele","color":"bianco"}';
+    assert.equal(on({}), "off");
+  } finally { delete global.localStorage; }
+});
+
+test("pannelli FV: l'interruttore nella tavolozza accende e spegne, e salva", () => {
+  const data = store({});
+  try {
+    const card = Object.create(L.KronotermBaseCard.prototype);
+    card._config = {};
+    const press = () => card._pick({ target: { closest: (sel) => (sel === ".tg" ? {} : null) } });
+    press();
+    assert.deepEqual(card._look(), { look: "mista", color: "grigio", solar: true, power: "", pv: "" });
+    assert.deepEqual(JSON.parse(data["kronoterm-base-card:mista:grigio"]), { look: "mista", color: "grigio", solar: true, power: "", pv: "" });
+    press();
+    assert.deepEqual(data, {});
+    /* il contenuto della tavolozza */
+    const el = () => ({ dataset: {}, style: { setProperty() {} }, classList: { toggle() {} }, attrs: {}, setAttribute(k, v) { this.attrs[k] = v; }, focus() {} });
+    const tg = el();
+    const pvRow = {};
+    card._hass = { states: { [METER]: { state: "1", attributes: { device_class: "power", friendly_name: "Contatore <casa>" } }, "sensor.energia": { state: "1", attributes: { device_class: "energy" } }, "number.limite": { state: "1", attributes: { device_class: "power" } } } };
+    card._render = () => {};
+    card._pal = el();
+    card._pop = { ...el(), hidden: true, querySelector: (sel) => (sel === ".tg" ? tg : sel === "[data-sensor=pv]" ? { parentNode: pvRow } : el()), querySelectorAll: () => [] };
+    card._toggle(true);
+    assert.match(card._pop.innerHTML, /<button type="button" class="tg" role="switch" aria-label="Pannelli FV">/);
+    assert.equal(tg.attrs["aria-checked"], "false");
+    assert.equal(pvRow.hidden, true);
+    const menus = [...card._pop.innerHTML.matchAll(/<label class="sen">([^<]+)<select data-sensor="(\w+)">(.*?)<\/select>/g)].map((m) => [m[1], m[2], [...m[3].matchAll(/<option value="([^"]*)"( selected)?>([^<]*)</g)].map((o) => [o[1], !!o[2], o[3]])]);
+    const meter = [METER, false, `Contatore &lt;casa&gt; (${METER})`];
+    assert.deepEqual(menus, [["Sensore consumi", "power", [["", true, "Predefinito Kronoterm"], meter]], ["Sensore produzione FV", "pv", [["", true, "Nessuno"], meter]]]);
+    assert.ok(card._pop.innerHTML.includes("Valido solo su questo dispositivo. Per averlo su tutti i dispositivi impostalo nell'editor della scheda (power_entity / pv_entity)"));
+    press();
+    assert.equal(tg.attrs["aria-checked"], "true");
+    assert.equal(pvRow.hidden, false);
+    assert.equal(card._pop.dataset.solar, "on");
+  } finally { delete global.localStorage; }
+});
+
+test("pannelli FV: si animano sopra la soglia, in W o kW, con intensità su scala fissa", () => {
+  assert.deepEqual(pvAt("2500", "W"), ["on", "on", "0.5"]);
+  assert.deepEqual(pvAt("2.5", "kW"), ["on", "on", "0.5"]);
+  assert.deepEqual(pvAt("21", "W"), ["on", "on", "0"]);
+  assert.deepEqual(pvAt("0.021", "kW"), ["on", "on", "0"]);
+  assert.deepEqual(pvAt("90000", "W"), ["on", "on", "1"]);
+  assert.deepEqual(pvAt("2500", "W", { style: "fedele" }), ["on", "on", "0.5"]);
+});
+
+test("pannelli FV: fermi e senza errori con poca potenza, stati non validi, unità sconosciute o sensore assente", () => {
+  const still = ["on", "off", undefined];
+  for (const v of ["20", "0", "-300", "unavailable", "unknown", "", " ", "abc", "Infinity"]) assert.deepEqual(pvAt(v, "W"), still, v);
+  assert.deepEqual(pvAt("0.02", "kW"), still);
+  for (const unit of ["Wh", "kWh", "MW", "VA", "", undefined]) assert.deepEqual(pvAt("2500", unit), still, String(unit));
+  for (const pv_entity of [undefined, null, "", 5, "sensor.non_esiste"]) assert.deepEqual(solarOf(base({}, { solar_panels: true, pv_entity })), still);
+  /* senza pannelli, o senza tetto, il sensore non conta */
+  assert.deepEqual(pvAt("2500", "W", { solar_panels: false }), ["off", "off", undefined]);
+  assert.deepEqual(pvAt("2500", "W", { style: "schema" }), ["off", "off", undefined]);
+  /* il valore non è mai mostrato */
+  const html = base({ [PV]: ["2468", { unit_of_measurement: "W" }] }, { solar_panels: true, pv_entity: PV });
+  assert.doesNotMatch(html, /2468|2,47|N\/A/);
+});
+
+test("pannelli FV: con prefers-reduced-motion la luce non scorre", () => {
+  const css = cssOf(L.KronotermBaseCard, {});
+  assert.match(css, /\.pvs\{[^}]*animation:pvs /);
+  const reduced = css.slice(css.indexOf("@media (prefers-reduced-motion:reduce)"));
+  assert.match(reduced, /^[^\n]*\*\{animation:none!important\}[^\n]*\[data-pv=on\] :is\(\.pvs,\.pvk\)\{display:none\}/);
+});
+
+test("editor della scheda Base: pannelli FV e sensore di produzione, con campo di testo se manca il selettore", () => {
+  const e = editor({ type: "custom:kronoterm-base-card", power_entity: "sensor.x" });
+  assert.match(e.html(), /role="switch" data-key="solar_panels" aria-label="Pannelli FV"/);
+  e.click(null, "solar_panels");
+  assert.equal(e.out[0].type, "config-changed");
+  assert.deepEqual(e.last(), { type: "custom:kronoterm-base-card", power_entity: "sensor.x", solar_panels: true });
+  e.change("pv_entity", ` ${PV} `);
+  assert.equal(e.last().pv_entity, PV);
+  e.change("pv_entity", "");
+  assert.ok(!("pv_entity" in e.last()));
+  e.click(null, "solar_panels");
+  assert.ok(!("solar_panels" in e.last()));
+  e.change("power_entity", METER);
+  assert.equal(e.last().power_entity, METER);
+  e.change("power_entity", " ");
+  assert.ok(!("power_entity" in e.last()));
+});
+
+test("editor della scheda Base: con ha-entity-picker solo sensori di potenza, e ogni scelta emette config-changed", () => {
+  const pickers = [];
+  global.customElements = { get: (k) => (k === "ha-entity-picker" ? class {} : undefined) };
+  global.document = { createElement: (tag) => { assert.equal(tag, "ha-entity-picker"); const p = { on: {}, addEventListener: (type, fn) => { p.on[type] = fn; } }; pickers.push(p); return p; } };
+  try {
+    const el = () => ({ dataset: {}, style: { setProperty() {} }, setAttribute() {}, querySelector: el, querySelectorAll: () => [], addEventListener() {}, replaceChildren() {} });
+    const ed = Object.create(L.KronotermBaseCardEditor.prototype);
+    const out = [];
+    Object.defineProperty(ed, "shadowRoot", { value: el() });
+    ed.dispatchEvent = (x) => out.push(x.detail.config);
+    ed.setConfig({ solar_panels: true, pv_entity: PV });
+    const hass = {};
+    ed.hass = hass;
+    const [meter, picker] = pickers;
+    assert.equal(pickers.length, 2);
+    for (const p of pickers) assert.deepEqual([p.hass === hass, p.includeDomains, p.includeDeviceClasses], [true, ["sensor"], ["power"]]);
+    assert.deepEqual([meter.value, picker.value], ["", PV]);
+    const pick = (value, p = picker) => p.on["value-changed"]({ stopPropagation() {}, detail: { value } });
+    pick(PV);
+    assert.equal(out.length, 0);
+    pick("sensor.altro_potenza");
+    assert.deepEqual(out.pop(), { solar_panels: true, pv_entity: "sensor.altro_potenza" });
+    pick("");
+    assert.deepEqual(out.pop(), { solar_panels: true });
+    pick(METER, meter);
+    assert.deepEqual(out.pop(), { solar_panels: true, power_entity: METER });
+  } finally { delete global.customElements; delete global.document; }
+});
+
+test("unità esterna: fianco ridotto di almeno il 20 %, frontale invariato", () => {
+  /* larghezza del fianco sul frontale di 100: era 25 */
+  for (const style of ["mista", "schema"]) {
+    const [, x] = base({}, { style }).match(/<polygon points="(-[\d.]+),[^"]*" fill="url\(#m-uB\)"/);
+    assert.ok(-x > 0 && -x <= 25 * 0.8, `${style} ${x}`);
+  }
+  /* in assonometria: profondità 47, larghezza 54 (k 0,54) */
+  const html = base({}, { style: "fedele" });
+  const side = html.match(/<polygon points="0,0 ([\d.]+),0 [^"]*" fill="url\(#m-uB\)"/)[1];
+  assert.ok(side * 0.54 <= 47 * 0.8, side);
+  for (const style of ["mista", "schema", "fedele"]) assert.match(base({}, { style }), /<rect width="100" height="115" style="fill:/);
+});
+
+test("testata: se una colonna ha la nota, le altre tengono la riga vuota", () => {
+  const spans = (stats) => [...L.cardHead({ icon: "", title: "x", stats }).matchAll(/<\/b>(?:<span( aria-hidden="true")?[^>]*>([^<]*)<\/span>)?<\/div>/g)].map((m) => [m[2], !!m[1]]);
+  assert.deepEqual(spans([["A", 1, "°C", "nota"], ["B", 2, "Hz"]]), [["nota", false], ["&nbsp;", true]]);
+  assert.deepEqual(spans([["A", 1, "°C"], ["B", 2, "Hz"]]), [[undefined, false], [undefined, false]]);
+  const html = render(L.KronotermCompressorCard, WITH_HISTORY);
+  assert.match(html, /Inverter<\/small><b>[^/]*<u>Hz<\/u><\/b><span aria-hidden="true"/);
+});
+
+/* ---------- sensori propri: consumo e produzione ---------- */
+
+const powerOf = (html) => { const m = html.match(/<div style="[^"]*"([^>]*)>(?:<svg (?:(?!<\/svg>).)*<\/svg><p>)?<small>(?:<svg (?:(?!<\/svg>).)*<\/svg>)?Consumo<\/small><b>([^<]+)<u>([^<]+)</); return m && [`${m[2]} ${m[3]}`, m[1].includes('title="da sensore proprio"') && m[1].includes('aria-label="Consumo, da sensore proprio"')]; };
+const meterAt = (state, unit, config) => powerOf(base({ [METER]: [state, unit === undefined ? {} : { unit_of_measurement: unit }] }, { power_entity: METER, ...config }));
+
+test("consumo: il sensore proprio sostituisce quello Kronoterm in ogni aspetto, in W o kW", () => {
+  assert.deepEqual(powerOf(base({}, {})), ["1,60 kW", false]);
+  for (const style of ["mista", "fedele", "schema"]) {
+    assert.deepEqual(meterAt("2400", "W", { style }), ["2,40 kW", true], style);
+    assert.deepEqual(meterAt("0.45", "kW", { style }), ["450 W", true], style);
+  }
+  assert.deepEqual(meterAt("0", "W"), ["0 W", true]);
+  assert.deepEqual(meterAt("300"), ["300 W", true]);
+});
+
+test("consumo: senza un valore valido torna quello Kronoterm, senza N/A", () => {
+  for (const v of ["unavailable", "unknown", "", "abc", "12 W"]) assert.deepEqual(meterAt(v, "W"), ["1,60 kW", false], v);
+  for (const unit of ["Wh", "kWh", "A"]) assert.deepEqual(meterAt("2400", unit), ["1,60 kW", false], unit);
+  for (const power_entity of ["", null, 5, "sensor.non_esiste"]) assert.deepEqual(powerOf(base({}, { power_entity })), ["1,60 kW", false]);
+  /* nessun consumo da nessuna parte: il numero non c'è */
+  const none = render(L.KronotermBaseCard, { ...without("sensor.current_heating_cooling_power"), [METER]: "unavailable" }, { power_entity: METER });
+  assert.equal(powerOf(none), null);
+  assert.doesNotMatch(none, /N\/A|NaN|undefined/);
+});
+
+test("scheda compressore: stessa logica per power_entity, con ripiego sul sensore della pompa", () => {
+  const cons = (state, unit) => render(L.KronotermCompressorCard, { ...BASE_HOME, [METER]: [state, { unit_of_measurement: unit }] }, { power_entity: METER }).match(/Consumo istantaneo<\/h4><div class="v">([^<]+)<small>([^<]+)</).slice(1).join(" ");
+  assert.equal(cons("2.4", "kW"), "2,40 kW");
+  assert.equal(cons("500", "W"), "500 W");
+  assert.equal(cons("unavailable", "W"), "1,60 kW");
+});
+
+test("sensori propri: la scelta del browser vince sulla configurazione, e Predefinito torna a Kronoterm", () => {
+  const key = `kronoterm-base-card:mista:grigio:c=${METER}`;
+  const data = store({ "kronoterm-base-card:mista:grigio": JSON.stringify({ power: METER, pv: PV, solar: true }) });
+  const over = { [METER]: ["500", { unit_of_measurement: "W" }], "sensor.altro": ["700", { unit_of_measurement: "W" }], [PV]: ["2.5", { unit_of_measurement: "kW" }] };
+  try {
+    assert.deepEqual(powerOf(base(over, {})), ["500 W", true]);
+    assert.deepEqual(solarOf(base(over, {})), ["on", "on", "0.5"]);
+    assert.deepEqual(powerOf(base(over, { quick_switch: false })), ["1,60 kW", false]);
+    assert.deepEqual(solarOf(base(over, { quick_switch: false })), ["off", "off", undefined]);
+    assert.deepEqual(powerOf(base(over, { power_entity: METER })), ["500 W", true]);
+    data[key] = '{"power":"sensor.altro"}';
+    assert.deepEqual(powerOf(base(over, { power_entity: METER })), ["700 W", true]);
+    assert.deepEqual(powerOf(base(over, { power_entity: METER, quick_switch: false })), ["500 W", true]);
+    data[key] = '{"power":""}';
+    assert.deepEqual(powerOf(base(over, { power_entity: METER })), ["1,60 kW", false]);
+    /* voce rovinata: vale la configurazione */
+    data[key] = '{"power":"<b>","pv":7}';
+    assert.deepEqual(powerOf(base(over, { power_entity: METER })), ["500 W", true]);
+  } finally { delete global.localStorage; }
+});
+
+test("menu dei sensori: quello in uso resta nell'elenco anche se Home Assistant non lo ha", () => {
+  const html = L.powerOptions({}, "Nessuno", "sensor.vecchio");
+  assert.equal(html, '<option value="">Nessuno</option><option value="sensor.vecchio" selected>sensor.vecchio (non disponibile)</option>');
+  assert.equal(L.powerOptions(undefined, "Nessuno", ""), '<option value="" selected>Nessuno</option>');
 });

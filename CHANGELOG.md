@@ -1,5 +1,24 @@
 # Changelog
 
+## 2026-12-27 — v1.27.1
+
+### Added
+- Base card: photovoltaic panels on the roof with `solar_panels: true` (off by default), in the looks `fedele` and `mista`. In `schema` there is no roof and nothing changes.
+- Base card: with `pv_entity` (sensor of the power produced, in W or kW) light runs over the panels while production is above 20 W, faster and brighter with more power. Without a valid value the panels stand still. No effect without `solar_panels: true`.
+- Base card: `power_entity` can be chosen in the visual editor, and *Consumo* says on hover that the value comes from your own sensor.
+- The palette button of the Base card also has the panels switch and two menus, for the consumption sensor and the production sensor. They are valid only on that device; for all devices use the editor or YAML.
+
+### Changed
+- Base card: the outdoor unit is drawn less deep, by 28% in `mista` and `schema` and by 26% in `fedele`. The front is unchanged.
+- Base and compressor cards: `power_entity` counts only with a valid number in W or kW (without a unit it is read as W). Otherwise the card goes back to the Kronoterm consumption instead of showing N/A.
+
+### Fixed
+- Compressor card: in the header *Inverter* is at the same height as *Ingresso* and *Uscita*.
+
+### Documentation
+- README and card guides (English, Italian, German, Slovenian): new table near the top with all six cards, each with a preview, its name in the card picker, its YAML type and what it is for.
+- Refreshed screenshots of the system, control, shortcuts, schedule and compressor cards and of the schedule editing window, with the current design and example data.
+
 ## 2026-12-27 — v1.27.0
 
 ### Added

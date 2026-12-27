@@ -65,6 +65,24 @@ def test_links_and_images_exist(page):
             assert anchor in _anchors(target.read_text("utf-8")), link
 
 
+@pytest.mark.parametrize("page", [*GUIDES, ROOT / "README.md"], ids=lambda p: p.name)
+def test_table_lists_every_registered_card(page):
+    """Ogni scheda registrata ha la sua riga: anteprima, nome esatto e tipo, nell'ordine dei capitoli."""
+    source = CARD.read_text("utf-8")
+    registered = re.findall(r'window\.customCards\.\w+\(\{\s*type: "([^"]+)",\s*name: "([^"]+)"', source)
+    assert len(registered) == source.count("window.customCards.push(") + source.count("window.customCards.unshift(") == 6
+    rows = re.findall(
+        r'^\| <img src="[^"]*/images/cards/thumb-[\w-]+\.png"[^>]*> \| \*\*\[([^\]]+)\]\([^)]*#[^)]+\)\*\* \| `custom:([\w-]+)`(.*)$',
+        page.read_text("utf-8"),
+        re.M,
+    )
+    assert sorted((card, name) for name, card, _ in rows) == sorted(registered)
+    assert [card for _, card, _ in rows] == list(dict.fromkeys(f"kronoterm-{name}-card" for name, _ in ORDER))
+    for _, card, rest in rows:
+        needs_circuit = card in ("kronoterm-control-card", "kronoterm-schedule-card")
+        assert ("`circuit: floor`" in rest and "`circuit: dhw`" in rest) == needs_circuit
+
+
 class _Loader(yaml.SafeLoader):
     pass
 

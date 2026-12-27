@@ -4,6 +4,21 @@
 
 L'integrazione include **sei tipi di scheda**, otto schede in una dashboard completa. Sono fatte come il portale Kronoterm, così trovi le stesse cose negli stessi posti. Non devi scaricare niente né aggiungere risorse: si installano insieme all'integrazione.
 
+## Le sei schede a colpo d'occhio
+
+Queste sono le schede che l'integrazione aggiunge a Home Assistant, con il nome esatto che trovi in *Aggiungi scheda*.
+
+| Anteprima | Nome nell'elenco delle schede | Tipo YAML | A cosa serve |
+| --- | --- | --- | --- |
+| <img src="../images/cards/thumb-base.png" alt="Anteprima della scheda Kronoterm - Base" width="180"> | **[Kronoterm - Base](#1-scheda-base-scheda-principale)** | `custom:kronoterm-base-card` | La scheda principale: tutto l'impianto in un disegno animato, con temperature, frequenza dell'inverter e consumo. |
+| <img src="../images/cards/thumb-system.png" alt="Anteprima della scheda Kronoterm - controllo del sistema" width="180"> | **[Kronoterm - controllo del sistema](#2-scheda-sistema-come-controllo-del-sistema-del-portale)** | `custom:kronoterm-system-card` | Cosa sta facendo la pompa adesso, mandata, ritorno e pressione, e lo stato di serbatoio, pavimento e acqua calda. |
+| <img src="../images/cards/thumb-control-floor.png" alt="Anteprima della scheda Kronoterm - comandi circuito" width="180"> | **[Kronoterm - comandi circuito](#3-scheda-comandi-riscaldamento-a-pavimento-come-la-pagina-base-del-portale)** | `custom:kronoterm-control-card`<br>richiede `circuit: floor` o `circuit: dhw` | Temperatura impostata, scostamenti Comfort ed Eco e modo OFF / AUTO / ON di un circuito. Capitolo: [pavimento](#3-scheda-comandi-riscaldamento-a-pavimento-come-la-pagina-base-del-portale), [acqua calda](#4-scheda-comandi-acqua-calda-sanitaria). |
+| <img src="../images/cards/thumb-shortcuts.png" alt="Anteprima della scheda Kronoterm - scorciatoie" width="180"> | **[Kronoterm - scorciatoie](#5-scheda-scorciatoie-come-scorciatoie-del-portale)** | `custom:kronoterm-shortcuts-card` | Pulsanti rotondi per accendere o spegnere la pompa, antilegionella, riscaldamento rapido dell'acqua, circolazione e fonti di calore. |
+| <img src="../images/cards/thumb-schedule.png" alt="Anteprima della scheda Kronoterm - orari" width="180"> | **[Kronoterm - orari](#6-scheda-orari-riscaldamento-a-pavimento)** | `custom:kronoterm-schedule-card`<br>richiede `circuit: floor` o `circuit: dhw` | L'orario settimanale di un circuito, con modifica guidata (solo Cloud). Capitolo: [pavimento](#6-scheda-orari-riscaldamento-a-pavimento), [acqua calda](#7-scheda-orari-acqua-calda-sanitaria). |
+| <img src="../images/cards/thumb-compressor.png" alt="Anteprima della scheda Kronoterm - compressore" width="180"> | **[Kronoterm - compressore](#8-scheda-compressore)** | `custom:kronoterm-compressor-card` | Carico, consumo, cicli, frequenza dell'inverter e sbrinamenti degli ultimi 6 giorni. |
+
+> **Tutte e sei arrivano con l'integrazione:** non c'è altro da installare. Per trovarle apri *Modifica dashboard → Aggiungi scheda* e cerca "Kronoterm". Dopo un aggiornamento riavvia Home Assistant e ricarica la pagina del browser con **Ctrl+Maiusc+R** (Ctrl+Shift+R); nell'app per telefono, azzera la cache del frontend dalle impostazioni dell'app. Le anteprime usano dati di esempio; quella del compressore mostra solo la parte alta della scheda.
+
 ## Prima di iniziare
 
 1. Aggiorna l'integrazione all'ultima versione da HACS.
@@ -98,10 +113,12 @@ style: mista
 | --- | --- | --- | --- |
 | `style` | `mista`, `fedele`, `schema` | `mista` | aspetto del disegno |
 | `unit_color` | `grigio`, `bianco`, `antracite` oppure `"#rrggbb"` | `grigio` | colore dell'unità esterna |
+| `solar_panels` | `true`, `false` | `false` | pannelli fotovoltaici disegnati sul tetto (solo `fedele` e `mista`) |
+| `pv_entity` | entità | nessuna | sensore della potenza prodotta, in W o kW: i pannelli si animano mentre producono. Senza `solar_panels: true` non ha effetto |
 | `quick_switch` | `true`, `false` | `true` | pulsante tavolozza in alto a destra |
 | `title` | testo | nessuno | prende il posto dello stato, che passa sotto |
 | `status_entity` | entità | automatica | sensore *Funzione della pompa adesso* |
-| `power_entity` | entità | automatica | un tuo sensore di potenza elettrica (contatore o presa) |
+| `power_entity` | entità | automatica | un tuo sensore di potenza elettrica, in W o kW (contatore, pinza amperometrica o presa): prende il posto del consumo Kronoterm |
 
 **I tre aspetti**
 
@@ -118,10 +135,29 @@ unit_color: "#6f8a7a"
 quick_switch: false
 ```
 
+**Pannelli fotovoltaici.** Con `solar_panels: true` sul tetto ci sono i pannelli, luminosi di giorno e scuri di notte. In `schema` non c'è un tetto, quindi l'opzione lì non cambia niente. Se aggiungi `pv_entity`, una luce scorre sui pannelli quando la produzione supera 20 W, più veloce e più intensa con più potenza (la scala è fissa, piena a 5 kW). Con meno potenza, senza un numero o con un'unità diversa da W e kW i pannelli stanno fermi. La potenza non è scritta sulla scheda.
+
+![Scheda Base con i pannelli fotovoltaici, aspetto "fedele"](../images/base-solar.png)
+
+```yaml
+# aggiungi queste righe alla scheda
+solar_panels: true
+pv_entity: sensor.fotovoltaico_potenza
+```
+
+**Un tuo sensore dei consumi.** Con `power_entity` il riquadro *Consumo* mostra il tuo sensore al posto del valore Kronoterm; passandoci sopra si legge "da sensore proprio". Se il sensore non ha un numero valido, torna da solo il valore Kronoterm.
+
+```yaml
+# aggiungi questa riga alla scheda
+power_entity: sensor.contatore_potenza
+```
+
 **Come scegliere aspetto e colore**
 
-- **Dall'editor:** *Modifica dashboard*, poi la matita della scheda. Scegli l'aspetto dalle miniature e il colore dai pallini o con il campo esadecimale. Vale per tutti.
-- **Dalla scheda:** il pulsante tavolozza in alto a destra apre le stesse scelte. La scelta è salvata nel browser e vale **solo su quel dispositivo**, dove vince sulla configurazione. Si toglie scegliendo di nuovo l'aspetto e il colore configurati, oppure cambiandoli nell'editor. Con `quick_switch: false` il pulsante sparisce e le scelte salvate non contano. Mentre modifichi la dashboard la scheda mostra sempre la configurazione.
+- **Dall'editor:** *Modifica dashboard*, poi la matita della scheda. Scegli l'aspetto dalle miniature e il colore dai pallini o con il campo esadecimale. Sotto ci sono il sensore dei consumi, l'interruttore *Pannelli FV* e, con i pannelli accesi, il sensore di produzione. Vale per tutti.
+- **Dalla scheda:** il pulsante tavolozza in alto a destra apre le stesse scelte: aspetto, colore, interruttore *Pannelli FV* e due menu con i sensori di potenza di Home Assistant, *Sensore consumi* e, con i pannelli accesi, *Sensore produzione FV*. *Predefinito Kronoterm* torna al consumo Kronoterm, *Nessuno* toglie il sensore di produzione. La scelta è salvata nel browser e vale **solo su quel dispositivo**, dove vince sulla configurazione. Si toglie tornando alle scelte configurate, oppure cambiandole nell'editor. Con `quick_switch: false` il pulsante sparisce e le scelte salvate non contano. Mentre modifichi la dashboard la scheda mostra sempre la configurazione.
+
+> **La tavolozza vale solo su quel dispositivo.** La scheda non può scrivere nella configurazione della dashboard. Per avere gli stessi sensori su tutti i dispositivi imposta `power_entity` e `pv_entity` nell'editor della scheda o nello YAML.
 
 **Cosa mostra ogni elemento e cosa gli serve**
 
@@ -140,7 +176,7 @@ Un elemento senza la sua entità, o un numero senza valore, non si vede: nessun 
 | *mandata* (sotto il pavimento) | temperatura dell'acqua in ingresso al circuito del pavimento | `loop_1_inlet_temperature` (*Circuito 1 · Temperatura ingresso*) |
 | Acqua calda | lo stesso, per il bollitore | climate o sensore `dhw_temperature`, `dhw_current_setpoint` |
 | Inverter | frequenza del compressore in Hz | `inverter_frequency` |
-| Consumo | potenza elettrica adesso | `current_heating_cooling_power`, oppure potenza resa ÷ COP |
+| Consumo | potenza elettrica adesso | `current_heating_cooling_power`, oppure potenza resa ÷ COP; `power_entity` ha la precedenza |
 | Gas in uscita | gas che esce dal compressore, **non acqua** | `temperature_compressor_outlet` |
 
 **Animazioni**
@@ -148,6 +184,7 @@ Un elemento senza la sua entità, o un numero senza valore, non si vede: nessun 
 - **Acqua calda:** si accendono i tubi verso il bollitore e la serpentina. **Riscaldamento:** i tubi verso il pavimento e il pavimento. Uno solo alla volta, perché la pompa fa una cosa alla volta.
 - **Aria e lamelle** si muovono quando il compressore gira (`compressor_running`). La velocità segue la frequenza dell'inverter.
 - **Sbrinamento:** in tutti gli aspetti l'unità si copre di brina, con vapore e gocce. Non è un aspetto da scegliere: compare da solo.
+- **Pannelli fotovoltaici:** una luce li attraversa quando `pv_entity` dice che stanno producendo.
 - **Cielo:** alba, giorno, tramonto e notte seguono `sun.sun`, nel fuso orario di Home Assistant; senza `sun.sun` l'alba è alle 7:30 e il tramonto alle 17:30. Il meteo non è mostrato.
 - Se il dispositivo chiede di ridurre le animazioni, tutto resta fermo.
 
@@ -315,7 +352,7 @@ type: custom:kronoterm-compressor-card
 
 - `title` - titolo della scheda
 - `status_entity` - sensore *Funzione della pompa adesso* (se la funzione in corso non compare)
-- `power_entity` - tuo sensore di potenza elettrica (contatore o presa misuratrice): ha la precedenza sul consumo calcolato
+- `power_entity` - tuo sensore di potenza elettrica (contatore o presa misuratrice): ha la precedenza sul consumo Kronoterm, che torna se il tuo sensore non ha un numero valido in W o kW
 
 **Frequenza dell'inverter e sbrinamenti**
 

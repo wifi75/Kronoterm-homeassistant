@@ -4,6 +4,21 @@
 
 Die Integration enthält **sechs Kartentypen**, acht Karten auf einem vollständigen Dashboard. Sie sind dem Kronoterm-Portal nachempfunden, sodass Sie alles an den gewohnten Stellen finden. Es muss nichts heruntergeladen und keine Ressource hinzugefügt werden: Die Karten werden zusammen mit der Integration installiert.
 
+## Die sechs Karten auf einen Blick
+
+Diese Karten fügt die Integration zu Home Assistant hinzu. Die Namen sind italienisch, genau so, wie sie in der Kartenauswahl stehen.
+
+| Vorschau | Name in der Kartenauswahl | YAML-Typ | Wofür sie da ist |
+| --- | --- | --- | --- |
+| <img src="../images/cards/thumb-base.png" alt="Vorschau der Karte Kronoterm - Base" width="180"> | **[Kronoterm - Base](#1-base-karte-hauptkarte)** | `custom:kronoterm-base-card` | Die Hauptkarte: die ganze Anlage in einer animierten Zeichnung, mit Temperaturen, Inverterfrequenz und Verbrauch. |
+| <img src="../images/cards/thumb-system.png" alt="Vorschau der Karte Kronoterm - controllo del sistema" width="180"> | **[Kronoterm - controllo del sistema](#2-systemkarte-wie-controllo-del-sistema-im-portal)** | `custom:kronoterm-system-card` | Was die Pumpe gerade tut, Vorlauf, Rücklauf und Druck sowie der Zustand von Speicher, Fußbodenheizung und Warmwasser. |
+| <img src="../images/cards/thumb-control-floor.png" alt="Vorschau der Karte Kronoterm - comandi circuito" width="180"> | **[Kronoterm - comandi circuito](#3-bedienkarte-fußbodenheizung-wie-die-seite-base-des-portals)** | `custom:kronoterm-control-card`<br>erfordert `circuit: floor` oder `circuit: dhw` | Solltemperatur, Comfort- und Eco-Offsets und Modus OFF / AUTO / ON eines Kreises. Kapitel: [Fußbodenheizung](#3-bedienkarte-fußbodenheizung-wie-die-seite-base-des-portals), [Warmwasser](#4-bedienkarte-warmwasser). |
+| <img src="../images/cards/thumb-shortcuts.png" alt="Vorschau der Karte Kronoterm - scorciatoie" width="180"> | **[Kronoterm - scorciatoie](#5-verknüpfungskarte-wie-scorciatoie-im-portal)** | `custom:kronoterm-shortcuts-card` | Runde Tasten für Pumpe ein/aus, Antilegionellen-Funktion, schnelle Wassererwärmung, Zirkulation und Wärmequellen. |
+| <img src="../images/cards/thumb-schedule.png" alt="Vorschau der Karte Kronoterm - orari" width="180"> | **[Kronoterm - orari](#6-zeitplan-karte-fußbodenheizung)** | `custom:kronoterm-schedule-card`<br>erfordert `circuit: floor` oder `circuit: dhw` | Der Wochenzeitplan eines Kreises, mit geführter Bearbeitung (nur Cloud). Kapitel: [Fußbodenheizung](#6-zeitplan-karte-fußbodenheizung), [Warmwasser](#7-zeitplan-karte-warmwasser). |
+| <img src="../images/cards/thumb-compressor.png" alt="Vorschau der Karte Kronoterm - compressore" width="180"> | **[Kronoterm - compressore](#8-kompressorkarte)** | `custom:kronoterm-compressor-card` | Last, Verbrauch, Zyklen, Inverterfrequenz und Abtauungen der letzten 6 Tage. |
+
+> **Alle sechs sind in der Integration enthalten:** Es muss nichts weiter installiert werden. Öffnen Sie *Dashboard bearbeiten → Karte hinzufügen* und suchen Sie nach "Kronoterm". Starten Sie nach einem Update Home Assistant neu und laden Sie die Browserseite mit **Strg+Umschalt+R** neu; in der mobilen App setzen Sie den Frontend-Cache in den App-Einstellungen zurück. Die Vorschaubilder zeigen Beispieldaten; das Bild der Kompressorkarte zeigt nur den oberen Teil.
+
 ## Vorbereitung
 
 1. Aktualisieren Sie die Integration in HACS auf die neueste Version.
@@ -98,10 +113,12 @@ style: mista
 | --- | --- | --- | --- |
 | `style` | `mista`, `fedele`, `schema` | `mista` | Aussehen der Zeichnung |
 | `unit_color` | `grigio`, `bianco`, `antracite` oder `"#rrggbb"` | `grigio` | Farbe der Außeneinheit |
+| `solar_panels` | `true`, `false` | `false` | Photovoltaikmodule auf dem Dach (nur `fedele` und `mista`) |
+| `pv_entity` | Entität | keine | Sensor der erzeugten Leistung in W oder kW: Die Module sind animiert, solange sie Strom erzeugen. Ohne `solar_panels: true` keine Wirkung |
 | `quick_switch` | `true`, `false` | `true` | Palettenknopf oben rechts |
 | `title` | Text | keiner | ersetzt den Zustand als Titel; der Zustand rückt darunter |
 | `status_entity` | Entität | automatisch | Sensor *Working function* |
-| `power_entity` | Entität | automatisch | eigener Sensor für die elektrische Leistung (Zähler oder Steckdose) |
+| `power_entity` | Entität | automatisch | eigener Sensor für die elektrische Leistung in W oder kW (Zähler, Stromzange oder Steckdose): ersetzt den Kronoterm-Verbrauch |
 
 **Die drei Aussehen**
 
@@ -118,10 +135,29 @@ unit_color: "#6f8a7a"
 quick_switch: false
 ```
 
+**Photovoltaikmodule.** Mit `solar_panels: true` liegen Module auf dem Dach, hell am Tag und dunkel in der Nacht. In `schema` gibt es kein Dach, dort ändert die Option nichts. Mit `pv_entity` läuft außerdem ein Licht über die Module, solange die Erzeugung über 20 W liegt, bei mehr Leistung schneller und heller (die Skala ist fest, voll bei 5 kW). Bei weniger Leistung, ohne Zahl oder mit einer anderen Einheit als W und kW stehen die Module still. Die Leistung steht nicht auf der Karte.
+
+![Base-Karte mit Photovoltaikmodulen, Aussehen "fedele"](../images/base-solar.png)
+
+```yaml
+# diese Zeilen zur Karte hinzufügen
+solar_panels: true
+pv_entity: sensor.fotovoltaico_potenza
+```
+
+**Eigener Verbrauchssensor.** Mit `power_entity` zeigt die Kachel *Consumo* Ihren Sensor statt des Kronoterm-Werts; beim Zeigen darauf erscheint "da sensore proprio" (vom eigenen Sensor). Hat der Sensor keine gültige Zahl, kommt der Kronoterm-Wert von selbst zurück.
+
+```yaml
+# diese Zeile zur Karte hinzufügen
+power_entity: sensor.contatore_potenza
+```
+
 **Aussehen und Farbe wählen**
 
-- **Im Editor:** *Dashboard bearbeiten*, dann der Stift der Karte. Wählen Sie das Aussehen über die Miniaturen und die Farbe über die Punkte oder das Hexadezimalfeld. Das gilt für alle.
-- **Auf der Karte:** Der Palettenknopf oben rechts öffnet dieselbe Auswahl. Die Wahl wird im Browser gespeichert und gilt **nur auf diesem Gerät**, wo sie Vorrang vor der Konfiguration hat. Sie entfällt, wenn Sie wieder das konfigurierte Aussehen und die konfigurierte Farbe wählen oder beides im Editor ändern. Mit `quick_switch: false` verschwindet der Knopf, und gespeicherte Auswahlen zählen nicht. Beim Bearbeiten des Dashboards zeigt die Karte immer die Konfiguration.
+- **Im Editor:** *Dashboard bearbeiten*, dann der Stift der Karte. Wählen Sie das Aussehen über die Miniaturen und die Farbe über die Punkte oder das Hexadezimalfeld. Darunter stehen der Verbrauchssensor (*Sensore consumi*), der Schalter *Pannelli FV* und, bei eingeschalteten Modulen, der Erzeugungssensor (*Sensore produzione FV*). Das gilt für alle.
+- **Auf der Karte:** Der Palettenknopf oben rechts öffnet dieselbe Auswahl: Aussehen, Farbe, den Schalter *Pannelli FV* und zwei Menüs mit den Leistungssensoren von Home Assistant, *Sensore consumi* und, bei eingeschalteten Modulen, *Sensore produzione FV*. *Predefinito Kronoterm* kehrt zum Kronoterm-Verbrauch zurück, *Nessuno* entfernt den Erzeugungssensor. Die Wahl wird im Browser gespeichert und gilt **nur auf diesem Gerät**, wo sie Vorrang vor der Konfiguration hat. Sie entfällt, wenn Sie zu den konfigurierten Werten zurückkehren oder diese im Editor ändern. Mit `quick_switch: false` verschwindet der Knopf, und gespeicherte Auswahlen zählen nicht. Beim Bearbeiten des Dashboards zeigt die Karte immer die Konfiguration.
+
+> **Die Palette gilt nur auf diesem Gerät.** Die Karte kann nicht in die Konfiguration des Dashboards schreiben. Für dieselben Sensoren auf allen Geräten stellen Sie `power_entity` und `pv_entity` im Editor der Karte oder in YAML ein.
 
 **Was jedes Element zeigt und was es braucht**
 
@@ -140,7 +176,7 @@ Ein Element ohne seine Entität oder eine Zahl ohne Wert wird nicht angezeigt: k
 | *mandata* (unter der Fußbodenheizung) | Vorlauftemperatur: das Wasser am Eintritt des Bodenkreises | `loop_1_inlet_temperature` |
 | Warmwasser | dasselbe für den Speicher | Climate oder Sensor `dhw_temperature`, `dhw_current_setpoint` |
 | Inverter | Frequenz des Kompressors in Hz | `inverter_frequency` |
-| Verbrauch (*Consumo*) | elektrische Leistung jetzt | `current_heating_cooling_power` oder Heizleistung ÷ COP |
+| Verbrauch (*Consumo*) | elektrische Leistung jetzt | `current_heating_cooling_power` oder Heizleistung ÷ COP; `power_entity` hat Vorrang |
 | *Gas in uscita* | Gas am Austritt des Kompressors, **kein Wasser** | `temperature_compressor_outlet` |
 
 **Animationen**
@@ -148,6 +184,7 @@ Ein Element ohne seine Entität oder eine Zahl ohne Wert wird nicht angezeigt: k
 - **Warmwasser:** Die Rohre zum Speicher und die Rohrschlange leuchten. **Heizung:** die Rohre zum Boden und der Boden selbst. Immer nur eines, weil die Pumpe nur eine Sache auf einmal tut.
 - **Luft und Lamellen** bewegen sich, solange der Kompressor läuft (`compressor_running`). Die Geschwindigkeit folgt der Inverterfrequenz.
 - **Abtauung:** In jedem Aussehen ist die Einheit mit Reif bedeckt, mit Dampf und Tropfen. Das ist kein wählbares Aussehen: Es erscheint von selbst.
+- **Photovoltaikmodule:** Ein Licht läuft darüber, solange `pv_entity` eine Erzeugung meldet.
 - **Himmel:** Morgendämmerung, Tag, Sonnenuntergang und Nacht folgen `sun.sun` in der Zeitzone von Home Assistant; ohne `sun.sun` ist Sonnenaufgang um 7:30 und Sonnenuntergang um 17:30 Uhr. Das Wetter wird nicht gezeigt.
 - Wenn Ihr Gerät weniger Bewegung verlangt, steht alles still.
 
@@ -315,7 +352,7 @@ type: custom:kronoterm-compressor-card
 
 - `title` - Titel der Karte
 - `status_entity` - Sensor *Aktuelle Funktion* (falls die laufende Funktion nicht erscheint)
-- `power_entity` - Ihr eigener Leistungssensor (Zähler oder Messsteckdose): hat Vorrang vor dem berechneten Verbrauch
+- `power_entity` - Ihr eigener Leistungssensor (Zähler oder Messsteckdose): hat Vorrang vor dem Kronoterm-Verbrauch, der zurückkommt, wenn Ihr Sensor keine gültige Zahl in W oder kW hat
 
 **Inverterfrequenz und Abtauungen**
 
