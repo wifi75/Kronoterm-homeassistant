@@ -1,6 +1,6 @@
 # Kronoterm cards for Home Assistant
 
-**English** · [Italiano](README.it.md) · [Deutsch](README.de.md) · [Slovenščina](README.sl.md)
+**English** · [Italiano](README.it.md) · [Deutsch](README.de.md) · [Slovenščina](README.sl.md) · [Français](README.fr.md) · [Español](README.es.md)
 
 The integration ships **six card types**, eight cards on a complete dashboard. They look like the Kronoterm portal, so you find the same things in the same places. Nothing to download and no resource to add: they are installed together with the integration.
 

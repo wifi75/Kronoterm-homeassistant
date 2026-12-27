@@ -1,5 +1,13 @@
 # Changelog
 
+## 2026-12-27 — v1.28.2
+
+### Changed
+- Base card, `fedele` look: the outdoor unit is drawn 15% smaller, together with its shadow, air stream, steam and drips. The pipes and the *Inverter* line still reach it.
+
+### Documentation
+- Card guides in French and Spanish; the language bar of both READMEs and of every guide now links all six languages.
+
 ## 2026-12-27 — v1.28.1
 
 ### Added

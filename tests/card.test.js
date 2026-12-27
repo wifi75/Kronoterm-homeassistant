@@ -1824,10 +1824,13 @@ test("unità esterna: fianco ridotto di almeno il 20 %, frontale invariato", () 
     const [, x] = base({}, { style }).match(/<polygon points="(-[\d.]+),[^"]*" fill="url\(#m-uB\)"/);
     assert.ok(-x > 0 && -x <= 25 * 0.8, `${style} ${x}`);
   }
-  /* in assonometria: profondità 47, larghezza 54 (k 0,54) */
+  /* in assonometria l'unità è all'85 % di 35 (profondità) x 54 (larghezza) x 62 (altezza): scala del frontale 0,54 x 0,85 */
   const html = base({}, { style: "fedele" });
+  const k = 0.54 * 0.85;
   const side = html.match(/<polygon points="0,0 ([\d.]+),0 [^"]*" fill="url\(#m-uB\)"/)[1];
-  assert.ok(side * 0.54 <= 47 * 0.8, side);
+  assert.ok(Math.abs(side * k - 35 * 0.85) < 0.1, side);
+  const [, kx, ky, kz] = html.match(/<g transform="matrix\(([\d.]+) -([\d.]+) 0 ([\d.]+) [^"]*"><rect width="100" height="115"/).map(Number);
+  [[kx, 0.888 * k], [ky, 0.46 * k], [kz, k]].forEach(([v, want]) => assert.ok(Math.abs(v - want) < 0.001, `${v} ${want}`));
   for (const style of ["mista", "schema", "fedele"]) assert.match(base({}, { style }), /<rect width="100" height="115" style="fill:/);
 });
 

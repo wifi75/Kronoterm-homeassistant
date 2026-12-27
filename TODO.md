@@ -9,6 +9,7 @@
 - [ ] Cloud: i registri 2362 e 2364 (energie) sono probabilmente scambiati; da verificare.
 - [ ] README: le entità climate con Modbus risultano 6 in "Features" e 4 nella tabella di confronto; decidere il numero giusto.
 - [ ] Guide in tedesco e sloveno: farle rileggere a un madrelingua.
+- [ ] Guide in francese e spagnolo: farle rileggere a un madrelingua.
 - [ ] Scheda Base: sostituire i colori d'esempio (bianco, antracite) con quelli reali della pompa.
 - [ ] Immagine `docs/images/base-solar.png` non più usata: rimuoverla se nessun collegamento esterno la richiede.
 - [ ] Modbus: provare il collegamento reale quando l'adattatore è montato (letture 2327, 2329, 2371).

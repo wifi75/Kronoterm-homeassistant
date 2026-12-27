@@ -7,7 +7,8 @@ import pytest
 import yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-GUIDES = [ROOT / f"docs/cards/README.{language}.md" for language in ("en", "it", "de", "sl")]
+LANGUAGES = ("en", "it", "de", "sl", "fr", "es")
+GUIDES = [ROOT / f"docs/cards/README.{language}.md" for language in LANGUAGES]
 READMES = [ROOT / "README.md", ROOT / "README.it.md"]
 BLUEPRINT = ROOT / "blueprints/automation/kronoterm/compressor_alerts.yaml"
 CARD = ROOT / "custom_components/kronoterm/frontend/kronoterm-schedule-card.js"
@@ -108,7 +109,16 @@ def test_readmes_start_with_the_language_bar():
     for page, other in zip(READMES, reversed(READMES), strict=True):
         bar = page.read_text("utf-8").split("\n")[2]
         links = re.findall(r"\]\(([^)]+)\)", bar)
-        assert links == [other.name, "docs/cards/README.de.md", "docs/cards/README.sl.md"]
+        assert links == [other.name, *(f"docs/cards/README.{language}.md" for language in LANGUAGES[2:])]
+
+
+@pytest.mark.parametrize("guide", GUIDES, ids=lambda p: p.name)
+def test_guides_start_with_the_language_bar(guide):
+    """Ogni guida porta a tutte le altre, nello stesso ordine; la propria lingua è in grassetto, senza collegamento."""
+    entries = guide.read_text("utf-8").split("\n")[2].split(" · ")
+    assert len(entries) == len(GUIDES)
+    for entry, other in zip(entries, GUIDES, strict=True):
+        assert re.fullmatch(r"\*\*\w+\*\*" if other == guide else rf"\[\w+\]\({re.escape(other.name)}\)", entry), entry
 
 
 def test_readmes_have_the_same_structure():

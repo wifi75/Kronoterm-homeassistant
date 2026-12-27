@@ -1,6 +1,6 @@
 # Kronoterm-Karten für Home Assistant
 
-[English](README.en.md) · [Italiano](README.it.md) · **Deutsch** · [Slovenščina](README.sl.md)
+[English](README.en.md) · [Italiano](README.it.md) · **Deutsch** · [Slovenščina](README.sl.md) · [Français](README.fr.md) · [Español](README.es.md)
 
 Die Integration enthält **sechs Kartentypen**, acht Karten auf einem vollständigen Dashboard. Sie sind dem Kronoterm-Portal nachempfunden, sodass Sie alles an den gewohnten Stellen finden. Es muss nichts heruntergeladen und keine Ressource hinzugefügt werden: Die Karten werden zusammen mit der Integration installiert.
 

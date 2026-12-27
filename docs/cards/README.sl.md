@@ -1,6 +1,6 @@
 # Kartice Kronoterm za Home Assistant
 
-[English](README.en.md) · [Italiano](README.it.md) · [Deutsch](README.de.md) · **Slovenščina**
+[English](README.en.md) · [Italiano](README.it.md) · [Deutsch](README.de.md) · **Slovenščina** · [Français](README.fr.md) · [Español](README.es.md)
 
 Integracija vključuje **šest vrst kartic**, osem kartic na popolni nadzorni plošči. Zasnovane so po vzoru portala Kronoterm, zato vse najdete na znanih mestih. Ničesar ni treba prenesti ali dodati kot vir: kartice se namestijo skupaj z integracijo.
 

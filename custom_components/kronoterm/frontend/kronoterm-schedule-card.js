@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.28.1";
+const CARD_VERSION = "1.28.2";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -1985,9 +1985,12 @@ const BASE_ART = (() => {
     /* tubi a terra */
     s += pipe(seg(P(158, 62, 4), P(121, 62, 4)), "sup", "p-dhw p-heat p-ext", 5.5) + pipe(seg(P(121, 74, 4), P(158, 74, 4)), "ret", "p-dhw p-heat p-ext", 5.5);
     /* unità esterna */
-    const x0 = 158, x1 = x0 + DEPTH_ISO, y0 = 26, y1 = 80, uh = 62, k = 0.54;
-    s += `<polygon points="${pts(P(x0 - 3, y1 + 5), P(x1 + 5, y1 + 5), P(x1 + 12, y0), P(x0, y0))}" fill="#000" opacity=".55" filter="url(#b4)"/>`;
-    s += G(`translate(${P(x0 + 6, (y0 + y1) / 2 + 12, uh).map(n).join(" ")}) scale(.75)`, vapor(86, 0.9));
+    /* UNIT: grandezza dell'unità. Restano fermi il lato verso casa (x0), dove arrivano i tubi, e la mezzeria (yc);
+       il resto si dà in misure a grandezza 1: U per le lunghezze, Y per le posizioni lungo la larghezza. */
+    const UNIT = 0.85, yc = 53, U = (v) => v * UNIT, Y = (v) => yc + U(v - yc);
+    const x0 = 158, x1 = x0 + U(DEPTH_ISO), y0 = Y(26), y1 = Y(80), uh = U(62), k = U(0.54);
+    s += `<polygon points="${pts(P(x0 - U(3), y1 + U(5)), P(x1 + U(5), y1 + U(5)), P(x1 + U(12), y0), P(x0, y0))}" fill="#000" opacity=".55" filter="url(#b4)"/>`;
+    s += G(`translate(${P(x0 + U(6), Y(65), uh).map(n).join(" ")}) scale(${n4(U(0.75))})`, vapor(86, 0.9));
     const top = pts(P(x0, y0, uh), P(x1, y0, uh), P(x1, y1, uh), P(x0, y1, uh));
     s += `<polygon points="${top}" fill="url(#uT)"/><polygon points="${top}" fill="#fff" opacity=".2"/><polygon class="s-ice" points="${top}" fill="#eef9ff" opacity=".55"/>`;
     const l = P(x0, y1, uh), r = P(x1, y1, uh), w = (x1 - x0) / k;
@@ -1995,14 +1998,14 @@ const BASE_ART = (() => {
     s += G(`matrix(${n4(c * k)} -${n4(sn * k)} 0 ${n4(k)} ${n(r[0])} ${n(r[1])})`, front(22));
     s += `<polyline points="${pts(l, r, P(x1, y0, uh))}" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width=".8"/>`;
     const air = [[70, 42], [58, 30], [46, 44], [35, 27]].map(([y, h]) => {
-      const q = [P(x1, y, h), P(x1 + 16, y, h + 3), P(x1 + 30, y, h - 6), P(x1 + 46, y, h - 10)].map((v) => v.map(n).join(" "));
+      const q = [[0, h], [16, h + 3], [30, h - 6], [46, h - 10]].map(([dx, z]) => P(x1 + U(dx), Y(y), U(z))).map((v) => v.map(n).join(" "));
       return `M${q[0]}C${q.slice(1).join(" ")}`;
     });
-    const from = P(x1, 53, 36), to = P(x1 + 46, 53, 36), foot = P(x1, 53, 0);
-    s += stream(air, from[0] - 20, from[1] - 10, to[0] + 14, to[1] + 7) + drip([foot[0] - 20, foot[0] - 4, foot[0] + 14], foot[1] - 2);
+    const from = P(x1, yc, U(36)), to = P(x1 + U(46), yc, U(36)), foot = P(x1, yc, 0);
+    s += stream(air, from[0] - U(20), from[1] - U(10), to[0] + U(14), to[1] + U(7)) + drip([-20, -4, 14].map((v) => foot[0] + U(v)), foot[1] - U(2));
     /* linee di richiamo verso i numeri */
     const lead = (name, x, y, d, col) => `<g class="lead l-${name}"><path d="M${n(x)} ${n(y)}${d}" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/><circle cx="${n(x)}" cy="${n(y)}" r="6" fill="${col}" opacity=".25"/><circle cx="${n(x)}" cy="${n(y)}" r="2.6" fill="${col}"/></g>`;
-    const t = P(120, 75, 40), v = P(26, 150, 2), u = P(x1, 50, 4);
+    const t = P(120, 75, 40), v = P(26, 150, 2), u = P(x1, Y(50), U(4));
     s += lead("dhw", t[0] + 12, t[1], "V249H404", "#5aa9ff") + lead("floor", v[0], v[1], "V412", "#ff8a3c") + lead("hz", u[0], u[1], "V412", "#4ade80");
     return `${s}<rect y="470" width="420" height="30" fill="url(#vig)"/>`;
   };

@@ -1,6 +1,6 @@
 # Kronoterm Enhanced for Home Assistant
 
-English · **[Italiano](README.it.md)** · [Deutsch (Kartenanleitung)](docs/cards/README.de.md) · [Slovenščina (vodnik po karticah)](docs/cards/README.sl.md)
+English · **[Italiano](README.it.md)** · [Deutsch (Kartenanleitung)](docs/cards/README.de.md) · [Slovenščina (vodnik po karticah)](docs/cards/README.sl.md) · [Français (guide des cartes)](docs/cards/README.fr.md) · [Español (guía de las tarjetas)](docs/cards/README.es.md)
 
 > **Documentazione completa in italiano: [README.it.md](README.it.md)**
 
@@ -103,7 +103,7 @@ The thresholds are constants at the top of `custom_components/kronoterm/regs.py`
 
 The weekly schedules you see in the Kronoterm portal (page **Orari**) are available in Home Assistant for **floor heating** and **domestic hot water**. They work with the **Cloud API** only: Modbus has no registers for time slots.
 
-> **Full guide to all the cards, with screenshots, YAML and options:** [English](docs/cards/README.en.md) · [Italiano](docs/cards/README.it.md) · [Deutsch](docs/cards/README.de.md) · [Slovenščina](docs/cards/README.sl.md)
+> **Full guide to all the cards, with screenshots, YAML and options:** [English](docs/cards/README.en.md) · [Italiano](docs/cards/README.it.md) · [Deutsch](docs/cards/README.de.md) · [Slovenščina](docs/cards/README.sl.md) · [Français](docs/cards/README.fr.md) · [Español](docs/cards/README.es.md)
 
 What you get:
 

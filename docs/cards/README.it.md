@@ -1,6 +1,6 @@
 # Schede Kronoterm per Home Assistant
 
-[English](README.en.md) · **Italiano** · [Deutsch](README.de.md) · [Slovenščina](README.sl.md)
+[English](README.en.md) · **Italiano** · [Deutsch](README.de.md) · [Slovenščina](README.sl.md) · [Français](README.fr.md) · [Español](README.es.md)
 
 L'integrazione include **sei tipi di scheda**, otto schede in una dashboard completa. Sono fatte come il portale Kronoterm, così trovi le stesse cose negli stessi posti. Non devi scaricare niente né aggiungere risorse: si installano insieme all'integrazione.
 

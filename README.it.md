@@ -1,6 +1,6 @@
 # Kronoterm Enhanced per Home Assistant
 
-[English](README.md) · **Italiano** · [Deutsch (Kartenanleitung)](docs/cards/README.de.md) · [Slovenščina (vodnik po karticah)](docs/cards/README.sl.md)
+[English](README.md) · **Italiano** · [Deutsch (Kartenanleitung)](docs/cards/README.de.md) · [Slovenščina (vodnik po karticah)](docs/cards/README.sl.md) · [Français (guide des cartes)](docs/cards/README.fr.md) · [Español (guía de las tarjetas)](docs/cards/README.es.md)
 
 > **Questa è la documentazione completa in italiano.** Per le schede della dashboard c'è anche la [guida alle schede](docs/cards/README.it.md).
 
@@ -103,7 +103,7 @@ Le soglie sono costanti all'inizio di `custom_components/kronoterm/regs.py`. Una
 
 Gli orari settimanali che vedi nel portale Kronoterm (pagina **Orari**) sono disponibili in Home Assistant per il **riscaldamento a pavimento** e l'**acqua calda sanitaria**. Funzionano solo con la **Cloud API**: il Modbus non ha registri per le fasce orarie.
 
-> **Guida completa a tutte le schede, con immagini, YAML e opzioni:** [English](docs/cards/README.en.md) · [Italiano](docs/cards/README.it.md) · [Deutsch](docs/cards/README.de.md) · [Slovenščina](docs/cards/README.sl.md)
+> **Guida completa a tutte le schede, con immagini, YAML e opzioni:** [English](docs/cards/README.en.md) · [Italiano](docs/cards/README.it.md) · [Deutsch](docs/cards/README.de.md) · [Slovenščina](docs/cards/README.sl.md) · [Français](docs/cards/README.fr.md) · [Español](docs/cards/README.es.md)
 
 Cosa ottieni:
 
