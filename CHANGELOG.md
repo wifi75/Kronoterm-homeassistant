@@ -1,5 +1,12 @@
 # Changelog
 
+## 2026-12-27 — v1.28.0
+
+### Added
+- Base card: chart of the consumption of the last 24 hours under the numbers, in all three looks, from the history that Home Assistant keeps for the sensor used by *Consumo* (your own `power_entity` or the Kronoterm one, W or kW). It is on by default; `consumption_chart: false` removes it. Without enough history it is not shown.
+- Base card: `chart_style` chooses the style of the chart: `curva` (coloured curve with the peaks, average and estimated kWh), `barre` (15-minute bars in three colours with the average) or `striscia` (estimated kWh, the three highest peaks, colour strip and curve). It can be set in YAML, in the visual editor or, only for the device in use, in the palette, which also switches the chart on and off.
+- Base card: pointer, finger or arrow keys on the chart show time and power; screen readers hear the peaks, the average and the estimated energy.
+
 ## 2026-12-27 — v1.27.4
 
 ### Changed

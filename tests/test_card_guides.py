@@ -80,7 +80,7 @@ def test_images_are_light(page):
 @pytest.mark.parametrize("guide", GUIDES, ids=lambda p: p.name)
 def test_base_chapter_shows_the_gallery_and_the_sensors(guide):
     chapter = re.search(r"^## 1\. .*?(?=^## 2\. )", guide.read_text("utf-8"), re.M | re.S)[0]
-    for option in ("solar_panels", "pv_entity", "outdoor_temp_entity", "power_entity"):
+    for option in ("solar_panels", "pv_entity", "outdoor_temp_entity", "power_entity", "consumption_chart", "chart_style"):
         assert f"`{option}`" in chapter, option
     shown = set(re.findall(r'src="\.\./images/base/([^"]+)"', chapter))
     assert shown == {image.name for image in (ROOT / "docs/images/base").iterdir()}

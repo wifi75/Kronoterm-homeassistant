@@ -16,7 +16,7 @@ Queste sono le schede che l'integrazione aggiunge a Home Assistant, con il nome 
 
 | Anteprima | Nome nell'elenco delle schede | Tipo YAML | A cosa serve |
 | --- | --- | --- | --- |
-| <img src="docs/images/cards/thumb-base.png" alt="Anteprima della scheda Kronoterm - Base" width="180"> | **[Kronoterm - Base](docs/cards/README.it.md#1-scheda-base-scheda-principale)** | `custom:kronoterm-base-card` | La scheda principale: tutto l'impianto in un disegno animato, con temperature, frequenza dell'inverter e consumo. |
+| <img src="docs/images/cards/thumb-base.png" alt="Anteprima della scheda Kronoterm - Base" width="180"> | **[Kronoterm - Base](docs/cards/README.it.md#1-scheda-base-scheda-principale)** | `custom:kronoterm-base-card` | La scheda principale: tutto l'impianto in un disegno animato, con temperature, frequenza dell'inverter, consumo e grafico delle ultime 24 ore. |
 | <img src="docs/images/cards/thumb-system.png" alt="Anteprima della scheda Kronoterm - controllo del sistema" width="180"> | **[Kronoterm - controllo del sistema](docs/cards/README.it.md#2-scheda-sistema-come-controllo-del-sistema-del-portale)** | `custom:kronoterm-system-card` | Cosa sta facendo la pompa adesso, mandata, ritorno e pressione, e lo stato di serbatoio, pavimento e acqua calda. |
 | <img src="docs/images/cards/thumb-control-floor.png" alt="Anteprima della scheda Kronoterm - comandi circuito" width="180"> | **[Kronoterm - comandi circuito](docs/cards/README.it.md#3-scheda-comandi-riscaldamento-a-pavimento-come-la-pagina-base-del-portale)** | `custom:kronoterm-control-card`<br>richiede `circuit: floor` o `circuit: dhw` | Temperatura impostata, scostamenti Comfort ed Eco e modo OFF / AUTO / ON di un circuito. Capitolo: [pavimento](docs/cards/README.it.md#3-scheda-comandi-riscaldamento-a-pavimento-come-la-pagina-base-del-portale), [acqua calda](docs/cards/README.it.md#4-scheda-comandi-acqua-calda-sanitaria). |
 | <img src="docs/images/cards/thumb-shortcuts.png" alt="Anteprima della scheda Kronoterm - scorciatoie" width="180"> | **[Kronoterm - scorciatoie](docs/cards/README.it.md#5-scheda-scorciatoie-come-scorciatoie-del-portale)** | `custom:kronoterm-shortcuts-card` | Pulsanti rotondi per accendere o spegnere la pompa, antilegionella, riscaldamento rapido dell'acqua, circolazione e fonti di calore. |
@@ -153,7 +153,8 @@ style: mista
 - `solar_panels: true` disegna i pannelli fotovoltaici sul tetto (`fedele` e `mista`). Con `pv_entity`, un sensore della potenza prodotta in W o kW, si animano mentre producono.
 - `power_entity`: un tuo sensore di potenza elettrica (W o kW) al posto del consumo Kronoterm.
 - `outdoor_temp_entity`: un tuo sensore di temperatura esterna (°C o °F) al posto di quello Kronoterm.
-- `quick_switch: false` nasconde il pulsante tavolozza, che cambia aspetto, colore, pannelli e sensori solo sul dispositivo in uso.
+- `chart_style`: stile del grafico dei consumi delle ultime 24 ore, `curva` (predefinito), `barre` o `striscia`. `consumption_chart: false` toglie il grafico. Serve lo storico del sensore dei consumi in Home Assistant.
+- `quick_switch: false` nasconde il pulsante tavolozza, che cambia aspetto, colore, pannelli, grafico e sensori solo sul dispositivo in uso.
 
 Il cielo segue l'ora del giorno, e i pannelli solari mostrano quanto producono. Tutti gli aspetti e le scene sono nella guida:
 

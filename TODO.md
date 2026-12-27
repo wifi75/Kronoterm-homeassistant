@@ -1,5 +1,7 @@
 # Lavori aperti
 
+- [ ] Grafico consumi: colori relativi al massimo del giorno; valutare una soglia minima in watt perché con consumi minimi non esca tutto rosso.
+- [ ] Grafico consumi: provarlo su un Home Assistant reale e con un sensore molto frequente.
 - [ ] Un amico non vede la scheda Base ("Custom element doesn't exist"): attendere versione installata e riavvio; sensore FV aggiunto ma non salvato: da capire con nome e unità del sensore.
 - [ ] `climate.py`: avvisi di Home Assistant per la versione 2027.11 (`target_temperature`, `temperature_unit`, `current_temperature`).
 - [ ] Scheda comandi a 320 px: il riquadro degli scostamenti sfiora il bordo destro.

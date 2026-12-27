@@ -10,7 +10,7 @@ These are the cards the integration adds to Home Assistant. The names are in Ita
 
 | Preview | Name in the card picker | YAML type | What it is for |
 | --- | --- | --- | --- |
-| <img src="../images/cards/thumb-base.png" alt="Preview of the card Kronoterm - Base" width="180"> | **[Kronoterm - Base](#1-base-card-main-card)** | `custom:kronoterm-base-card` | The main card: the whole system in one animated drawing, with temperatures, inverter frequency and consumption. |
+| <img src="../images/cards/thumb-base.png" alt="Preview of the card Kronoterm - Base" width="180"> | **[Kronoterm - Base](#1-base-card-main-card)** | `custom:kronoterm-base-card` | The main card: the whole system in one animated drawing, with temperatures, inverter frequency, consumption and a chart of the last 24 hours. |
 | <img src="../images/cards/thumb-system.png" alt="Preview of the card Kronoterm - controllo del sistema" width="180"> | **[Kronoterm - controllo del sistema](#2-system-card-like-the-portal-controllo-del-sistema)** | `custom:kronoterm-system-card` | What the pump is doing now, flow, return and pressure, and the state of tank, floor heating and hot water. |
 | <img src="../images/cards/thumb-control-floor.png" alt="Preview of the card Kronoterm - comandi circuito" width="180"> | **[Kronoterm - comandi circuito](#3-control-card-floor-heating-like-the-portal-base-page)** | `custom:kronoterm-control-card`<br>needs `circuit: floor` or `circuit: dhw` | Set temperature, Comfort and Eco offsets and OFF / AUTO / ON mode of one circuit. Chapter: [floor heating](#3-control-card-floor-heating-like-the-portal-base-page), [hot water](#4-control-card-hot-water). |
 | <img src="../images/cards/thumb-shortcuts.png" alt="Preview of the card Kronoterm - scorciatoie" width="180"> | **[Kronoterm - scorciatoie](#5-shortcuts-card-like-the-portal-scorciatoie)** | `custom:kronoterm-shortcuts-card` | Round buttons for pump on/off, antilegionella, fast water heating, circulation and heat sources. |
@@ -120,6 +120,8 @@ style: mista
 | `status_entity` | entity | automatic | *Working function* sensor |
 | `power_entity` | entity | automatic | your own electric power sensor, in W or kW (meter, current clamp or smart plug): it replaces the Kronoterm consumption |
 | `outdoor_temp_entity` | entity | automatic | your own outdoor temperature sensor, in °C or °F (shown in °C): it replaces the Kronoterm value |
+| `consumption_chart` | `true`, `false` | `true` | chart of the consumption of the last 24 hours, under the numbers |
+| `chart_style` | `curva`, `barre`, `striscia` | `curva` | style of that chart |
 
 **The three looks**
 
@@ -187,10 +189,36 @@ power_entity: sensor.contatore_potenza
 outdoor_temp_entity: sensor.termometro_esterno
 ```
 
+**Consumption of the last 24 hours**
+
+Under the numbers, in all three looks, a chart shows how much the pump has consumed in the last 24 hours and when the peaks were. `chart_style` chooses one of three styles:
+
+- `curva` - a curve from cold to warm colours, with power and time of the highest peak, the time of the other peaks, the average and the estimated energy;
+- `barre` - one bar every 15 minutes, green, amber, and red above 70% of the maximum, with the average as a dashed line;
+- `striscia` - the estimated energy and the three highest peaks with time and power, a colour strip of the 24 hours and a small curve below.
+
+| `curva` | `barre` | `striscia` |
+| --- | --- | --- |
+| <img src="../images/base/base-consumi-curva.png" alt="Base card, chart 'curva': coloured curve with the peak of 2.4 kW at 07:40" width="250"> | <img src="../images/base/base-consumi-barre.png" alt="Base card, chart 'barre': green, amber and red bars with the average line" width="250"> | <img src="../images/base/base-consumi-striscia.png" alt="Base card, chart 'striscia': 19 kWh, three numbered peaks, colour strip and curve" width="250"> |
+
+```yaml
+# add this line to the card
+chart_style: barre
+```
+
+With `consumption_chart: false` the chart is not shown.
+
+- **Data:** the history that Home Assistant keeps for the sensor used by *Consumo* (`power_entity` if you set it, otherwise the Kronoterm one), in W or kW. It is read again about every 5 minutes. Each point is the highest value of 5 minutes (15 in the bars and in the strip).
+- **Energy (kWh)** is an estimate worked out from the power, not a meter reading.
+- **Peaks:** up to three, at least 45 minutes apart and above 60% of the maximum. If two labels would overlap, one is left out.
+- **Reading a value:** move the pointer or a finger over the chart, or select it with Tab and use the arrow keys (Page Up and Page Down move by one hour, Esc closes).
+- **No history:** if the sensor is excluded from the recorder, has fewer than 6 values in 24 hours or has another unit, the chart is not there. With less than 20 hours of data it says "dati parziali" (partial data).
+- **From the palette** you can switch the chart on or off and change its style; like the other palette choices, this is valid only on that device.
+
 **How to choose look and colour**
 
 - **In the editor:** *Edit dashboard*, then the pencil of the card. Choose the look from the thumbnails and the colour from the dots or with the hexadecimal field. Below are the consumption sensor (*Sensore consumi*), the outdoor temperature sensor (*Sensore temperatura esterna*), the *Pannelli FV* switch and, with the panels on, the production sensor (*Sensore produzione FV*). It applies to everybody.
-- **From the card:** the palette button at the top right opens the same choices: look, colour, the *Pannelli FV* switch and three menus with the sensors of Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* and, with the panels on, *Sensore produzione FV*. *Predefinito Kronoterm* goes back to the Kronoterm value, *Nessuno* removes the production sensor. The choice is saved in the browser and applies **only on that device**, where it wins over the configuration. Going back to the configured value removes it. Palette choices stay in the browser of that device and survive changes to the other options of the card; a value written in the editor or in YAML wins for that option. A value chosen in the editor immediately removes, on that device, the palette choice that was covering it, even if you then cancel the edit. Base cards on the same device share these choices for the options configured with the same value. With `quick_switch: false` the button disappears and saved choices are ignored. While you edit the dashboard the card always shows the configuration.
+- **From the card:** the palette button at the top right opens the same choices: look, colour, the *Pannelli FV* switch, the *Consumi 24 ore* switch with the three chart styles, and three menus with the sensors of Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* and, with the panels on, *Sensore produzione FV*. *Predefinito Kronoterm* goes back to the Kronoterm value, *Nessuno* removes the production sensor. The choice is saved in the browser and applies **only on that device**, where it wins over the configuration. Going back to the configured value removes it. Palette choices stay in the browser of that device and survive changes to the other options of the card; a value written in the editor or in YAML wins for that option. A value chosen in the editor immediately removes, on that device, the palette choice that was covering it, even if you then cancel the edit. Base cards on the same device share these choices for the options configured with the same value. With `quick_switch: false` the button disappears and saved choices are ignored. While you edit the dashboard the card always shows the configuration.
 
 > **The palette is valid only on that device.** The card cannot write to the dashboard configuration. To have the same sensors on all devices, set `power_entity`, `outdoor_temp_entity` and `pv_entity` in the editor of the card or in YAML.
 
@@ -223,7 +251,7 @@ An element without its entity, or a number without a value, is not shown: no emp
 - **Defrost:** in every look the unit is covered with frost, with vapour and drops. It is not a look to choose: it appears by itself.
 - **Photovoltaic panels:** sun rays, reflection and a flow of sparks towards the house while `pv_entity` says they are producing, livelier with more power.
 - **Sky:** dawn, day, sunset and night, see *Day and night* above.
-- If your device asks for reduced motion, everything stands still; the photovoltaic label with the power stays.
+- If your device asks for reduced motion, everything stands still; the photovoltaic label with the power stays, and the chart appears without the drawing effect.
 
 The defrost scene:
 

@@ -10,7 +10,7 @@ To so kartice, ki jih integracija doda v Home Assistant. Imena so v italijanšč
 
 | Predogled | Ime v izbirniku kartic | Vrsta YAML | Čemu je namenjena |
 | --- | --- | --- | --- |
-| <img src="../images/cards/thumb-base.png" alt="Predogled kartice Kronoterm - Base" width="180"> | **[Kronoterm - Base](#1-kartica-base-glavna-kartica)** | `custom:kronoterm-base-card` | Glavna kartica: ves sistem na animirani risbi, s temperaturami, frekvenco inverterja in porabo. |
+| <img src="../images/cards/thumb-base.png" alt="Predogled kartice Kronoterm - Base" width="180"> | **[Kronoterm - Base](#1-kartica-base-glavna-kartica)** | `custom:kronoterm-base-card` | Glavna kartica: ves sistem na animirani risbi, s temperaturami, frekvenco inverterja, porabo in grafom zadnjih 24 ur. |
 | <img src="../images/cards/thumb-system.png" alt="Predogled kartice Kronoterm - controllo del sistema" width="180"> | **[Kronoterm - controllo del sistema](#2-sistemska-kartica-kot-controllo-del-sistema-na-portalu)** | `custom:kronoterm-system-card` | Kaj črpalka trenutno dela, temperaturi dvižnega in povratnega voda, tlak ter stanje zalogovnika, talnega ogrevanja in tople vode. |
 | <img src="../images/cards/thumb-control-floor.png" alt="Predogled kartice Kronoterm - comandi circuito" width="180"> | **[Kronoterm - comandi circuito](#3-kartica-upravljanja-talno-ogrevanje-kot-stran-base-na-portalu)** | `custom:kronoterm-control-card`<br>zahteva `circuit: floor` ali `circuit: dhw` | Nastavljena temperatura, odmika Comfort in Eco ter način OFF / AUTO / ON enega kroga. Poglavje: [talno ogrevanje](#3-kartica-upravljanja-talno-ogrevanje-kot-stran-base-na-portalu), [topla voda](#4-kartica-upravljanja-topla-sanitarna-voda). |
 | <img src="../images/cards/thumb-shortcuts.png" alt="Predogled kartice Kronoterm - scorciatoie" width="180"> | **[Kronoterm - scorciatoie](#5-kartica-bližnjic-kot-scorciatoie-na-portalu)** | `custom:kronoterm-shortcuts-card` | Okrogli gumbi za vklop in izklop črpalke, antilegionelo, hitro segrevanje vode, cirkulacijo in vire toplote. |
@@ -120,6 +120,8 @@ style: mista
 | `status_entity` | entiteta | samodejno | senzor *Working function* |
 | `power_entity` | entiteta | samodejno | vaš senzor električne moči v W ali kW (števec, tokovne klešče ali vtičnica): nadomesti porabo Kronoterm |
 | `outdoor_temp_entity` | entiteta | samodejno | vaš senzor zunanje temperature v °C ali °F (prikazano v °C): nadomesti vrednost Kronoterm |
+| `consumption_chart` | `true`, `false` | `true` | graf porabe zadnjih 24 ur, pod številkami |
+| `chart_style` | `curva`, `barre`, `striscia` | `curva` | slog tega grafa |
 
 **Trije videzi**
 
@@ -187,10 +189,36 @@ power_entity: sensor.contatore_potenza
 outdoor_temp_entity: sensor.termometro_esterno
 ```
 
+**Poraba zadnjih 24 ur**
+
+Pod številkami graf v vseh treh videzih kaže, koliko je črpalka porabila v zadnjih 24 urah in kdaj so bile konice. `chart_style` izbere enega od treh slogov:
+
+- `curva` - krivulja od hladnih do toplih barv, z močjo in uro najvišje konice, uro drugih konic, povprečjem in ocenjeno energijo;
+- `barre` - en stolpec na 15 minut, zelen, rumen in nad 70 % največje vrednosti rdeč, s povprečjem kot črtkano črto;
+- `striscia` - ocenjena energija in tri najvišje konice z uro in močjo, barvni trak 24 ur in pod njim majhna krivulja.
+
+| `curva` | `barre` | `striscia` |
+| --- | --- | --- |
+| <img src="../images/base/base-consumi-curva.png" alt="Kartica Base, graf 'curva': barvna krivulja s konico 2,4 kW ob 07:40" width="250"> | <img src="../images/base/base-consumi-barre.png" alt="Kartica Base, graf 'barre': zeleni, rumeni in rdeči stolpci s črto povprečja" width="250"> | <img src="../images/base/base-consumi-striscia.png" alt="Kartica Base, graf 'striscia': 19 kWh, tri oštevilčene konice, barvni trak in krivulja" width="250"> |
+
+```yaml
+# dodajte to vrstico kartici
+chart_style: barre
+```
+
+Z `consumption_chart: false` graf ni prikazan.
+
+- **Podatki:** zgodovina, ki jo Home Assistant hrani za senzor ploščice *Consumo* (`power_entity`, če ga nastavite, sicer senzor Kronoterm), v W ali kW. Znova se prebere približno vsakih 5 minut. Vsaka točka je najvišja vrednost v 5 minutah (15 pri stolpcih in traku).
+- **Energija (kWh)** je ocena, izračunana iz moči, ne odčitek števca.
+- **Konice:** največ tri, vsaj 45 minut narazen in nad 60 % največje vrednosti. Če bi se dva napisa prekrivala, eden ni prikazan.
+- **Branje vrednosti:** premaknite kazalec ali prst po grafu ali pa ga izberite s tipko Tab in uporabite puščice (Page Up in Page Down premakneta za eno uro, Esc zapre).
+- **Brez zgodovine:** če je senzor izključen iz recorderja, ima v 24 urah manj kot 6 vrednosti ali drugo enoto, grafa ni. Z manj kot 20 urami podatkov se izpiše "dati parziali" (nepopolni podatki).
+- **V paleti** lahko graf vklopite ali izklopite in spremenite njegov slog; tako kot druge izbire iz palete to velja samo na tej napravi.
+
 **Kako izbrati videz in barvo**
 
 - **V urejevalniku:** *Uredi nadzorno ploščo*, nato svinčnik kartice. Videz izberite s sličicami, barvo pa s pikami ali v šestnajstiškem polju. Spodaj so senzor porabe (*Sensore consumi*), senzor zunanje temperature (*Sensore temperatura esterna*), stikalo *Pannelli FV* in, ko so paneli vklopljeni, senzor proizvodnje (*Sensore produzione FV*). Velja za vse.
-- **Na kartici:** gumb s paleto zgoraj desno odpre iste izbire: videz, barvo, stikalo *Pannelli FV* in tri menije s senzorji iz Home Assistanta: *Sensore consumi*, *Sensore temperatura esterna* in, ko so paneli vklopljeni, *Sensore produzione FV*. *Predefinito Kronoterm* vrne vrednost Kronoterm, *Nessuno* odstrani senzor proizvodnje. Izbira se shrani v brskalnik in velja **samo na tej napravi**, kjer ima prednost pred nastavitvijo. Odstranite jo tako, da se vrnete na nastavljeno vrednost. Izbire iz palete ostanejo v brskalniku te naprave tudi, če spremenite druge možnosti kartice; vrednost, zapisana v urejevalniku ali v YAML, ima prednost za to možnost. Vrednost, izbrana v urejevalniku, na tej napravi takoj odstrani izbiro iz palete, ki jo je prekrivala, tudi če urejanje nato prekličete. Kartice Base na isti napravi si te izbire delijo pri možnostih, ki so nastavljene na isto vrednost. Z `quick_switch: false` gumb izgine in shranjene izbire ne veljajo. Med urejanjem nadzorne plošče kartica vedno kaže nastavitev.
+- **Na kartici:** gumb s paleto zgoraj desno odpre iste izbire: videz, barvo, stikalo *Pannelli FV*, stikalo *Consumi 24 ore* s tremi slogi grafa in tri menije s senzorji iz Home Assistanta: *Sensore consumi*, *Sensore temperatura esterna* in, ko so paneli vklopljeni, *Sensore produzione FV*. *Predefinito Kronoterm* vrne vrednost Kronoterm, *Nessuno* odstrani senzor proizvodnje. Izbira se shrani v brskalnik in velja **samo na tej napravi**, kjer ima prednost pred nastavitvijo. Odstranite jo tako, da se vrnete na nastavljeno vrednost. Izbire iz palete ostanejo v brskalniku te naprave tudi, če spremenite druge možnosti kartice; vrednost, zapisana v urejevalniku ali v YAML, ima prednost za to možnost. Vrednost, izbrana v urejevalniku, na tej napravi takoj odstrani izbiro iz palete, ki jo je prekrivala, tudi če urejanje nato prekličete. Kartice Base na isti napravi si te izbire delijo pri možnostih, ki so nastavljene na isto vrednost. Z `quick_switch: false` gumb izgine in shranjene izbire ne veljajo. Med urejanjem nadzorne plošče kartica vedno kaže nastavitev.
 
 > **Paleta velja samo na tej napravi.** Kartica ne more pisati v nastavitve nadzorne plošče. Za iste senzorje na vseh napravah nastavite `power_entity`, `outdoor_temp_entity` in `pv_entity` v urejevalniku kartice ali v YAML.
 
@@ -223,7 +251,7 @@ Element brez svoje entitete ali številka brez vrednosti se ne prikaže: praznih
 - **Odtaljevanje:** v vseh videzih je enota prekrita z ivjem, s paro in kapljicami. To ni videz, ki bi ga izbrali: pojavi se sam.
 - **Fotovoltaični paneli:** sončni žarki, odsev in tok iskric proti hiši, dokler `pv_entity` kaže proizvodnjo, pri večji moči živahneje.
 - **Nebo:** zora, dan, sončni zahod in noč, glejte *Dan in noč* zgoraj.
-- Če naprava zahteva manj gibanja, vse miruje; oznaka fotovoltaike z močjo ostane.
+- Če naprava zahteva manj gibanja, vse miruje; oznaka fotovoltaike z močjo ostane, graf pa se pojavi brez učinka izrisovanja.
 
 Kartica med odtaljevanjem:
 

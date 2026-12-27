@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.27.4";
+const CARD_VERSION = "1.28.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -2032,6 +2032,301 @@ const BASE_ART = (() => {
   return { icon, scene };
 })();
 
+/* ---------- consumi delle ultime 24 ore, nella scheda Base ---------- */
+
+const CHART_STYLES = [["curva", "Curva"], ["barre", "Barre"], ["striscia", "Striscia"]];
+const USE_SLOTS = 288; // intervalli di 5 minuti
+const USE_STEP = 300000;
+const USE_POINTS = 6; // con meno valori validi il grafico non c'è
+const USE_FULL = 20; // ore: sotto, i dati sono parziali
+const USE_REFRESH = 300000;
+const USE_RETRY = 60000; // dopo un errore
+const USE_STALE = 1800000; // un grafico più vecchio non si mostra: "ora" sarebbe sbagliato
+
+/* Storico ({ s: stato, lu: secondi }) -> 24 ore a passi di 5 minuti, in W. k: quanti W vale l'unità del sensore.
+   Ogni stato vale fino al successivo; quelli senza un numero sono un buco. slots: massimo, media e ora del massimo, null senza dati.
+   L'energia è la somma di potenza per tempo, solo dove ci sono dati. null con troppo pochi valori. */
+function useData(history, k, to) {
+  const from = to - USE_SLOTS * USE_STEP;
+  const list = (Array.isArray(history) ? history : [])
+    .map((x) => ({ t: Math.max(from, Number(x && x.lu) * 1000), v: x && String(x.s).trim() !== "" ? Number(x.s) : NaN }))
+    .filter((x) => x.t < to)
+    .sort((a, b) => a.t - b.t);
+  if (list.filter((x) => Number.isFinite(x.v)).length < USE_POINTS) return null;
+  const sums = Array.from({ length: USE_SLOTS }, () => ({ max: -1, at: 0, area: 0, time: 0 }));
+  list.forEach((x, i) => {
+    if (!Number.isFinite(x.v)) return;
+    const w = Math.max(0, x.v * k);
+    const end = i + 1 < list.length ? list[i + 1].t : to;
+    for (let t = x.t; t < end;) {
+      const n = Math.floor((t - from) / USE_STEP);
+      const stop = Math.min(end, from + (n + 1) * USE_STEP);
+      const s = sums[n];
+      if (w > s.max) { s.max = w; s.at = t; }
+      s.area += w * (stop - t);
+      s.time += stop - t;
+      t = stop;
+    }
+  });
+  const time = sums.reduce((a, s) => a + s.time, 0);
+  const area = sums.reduce((a, s) => a + s.area, 0);
+  if (!time) return null;
+  const slots = sums.map((s) => (s.time ? { max: s.max, at: s.at, mean: s.area / s.time } : null));
+  return { from, to, slots, max: Math.max(...slots.map((s) => (s ? s.max : 0))), avg: area / time, kwh: area / 3.6e9, hours: time / 3.6e6 };
+}
+
+/* I tre picchi più alti: massimi locali sopra il 60 % del massimo, distanti almeno 45 minuti e separati da un calo vero
+   (almeno il 15 %), così le oscillazioni sul fianco di un picco non contano. i: posizione in slots. */
+function usePeaks(data) {
+  const v = data.slots.map((s) => (s ? s.max : 0));
+  const out = [];
+  v.map((w, i) => ({ i, w, at: data.slots[i] && data.slots[i].at }))
+    .filter(({ i, w }) => w > 0 && w >= data.max * 0.6 && (i === 0 || w > v[i - 1]) && (i === v.length - 1 || w >= v[i + 1]))
+    .sort((a, b) => b.w - a.w || a.i - b.i)
+    .forEach((p) => {
+      const apart = (q) => Math.abs(p.at - q.at) >= 45 * 60000 && Math.min(...v.slice(Math.min(p.i, q.i), Math.max(p.i, q.i) + 1)) <= p.w * 0.85;
+      if (out.length < 3 && out.every(apart)) out.push(p);
+    });
+  return out;
+}
+
+/* Valori della scala: 1, 2, 2,5 o 5 per una potenza di dieci, al massimo `most` sotto il valore più alto. */
+function useTicks(max, most) {
+  if (!(max > 0)) return [];
+  const ten = 10 ** Math.floor(Math.log10(max) - 1);
+  const step = [1, 2, 2.5, 5, 10, 20, 25, 50, 100].map((x) => x * ten).find((x) => max / x <= most);
+  return Array.from({ length: Math.floor(max / step + 1e-9) }, (_, i) => (i + 1) * step);
+}
+
+/* Prima posizione (x al centro, y della riga) in cui il testo sta nel grafico e non tocca gli altri; null se non ce n'è. */
+function placeLabel(text, size, taken, spots, [left, right]) {
+  const half = (text.length * size * 0.52) / 2;
+  for (const [cx, y] of spots) {
+    const x = Math.max(left + half, Math.min(right - half, cx));
+    const box = [x - half - 2, y - size, x + half + 2, y + 3];
+    if (taken.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+    taken.push(box);
+    return { x, y };
+  }
+  return null;
+}
+
+/* Colore dal freddo al caldo, k da 0 a 1. */
+const USE_RAMP = [[0, [31, 111, 139]], [0.25, [43, 184, 166]], [0.5, [255, 196, 77]], [0.72, [255, 138, 60]], [1, [255, 77, 64]]];
+function useColor(k) {
+  const x = Math.max(0, Math.min(1, k));
+  const i = Math.max(1, USE_RAMP.findIndex(([a]) => x <= a));
+  const [[a, c], [b, d]] = [USE_RAMP[i - 1], USE_RAMP[i]];
+  return `#${c.map((v, n) => Math.round(v + ((d[n] - v) * (x - a)) / (b - a)).toString(16).padStart(2, "0")).join("")}`;
+}
+
+/* Curva monotona sui valori, interrotta dove mancano: tratti { d, from, to }. */
+function useCurve(values, X, Y) {
+  const n = (v) => v.toFixed(1);
+  const out = [];
+  for (let i = 0; i < values.length; i++) {
+    if (values[i] === null) continue;
+    const start = i;
+    while (i < values.length && values[i] !== null) i++;
+    const part = values.slice(start, i).map((v, k) => [X(start + k + 0.5), Y(v)]);
+    const p = [[X(start), part[0][1]], ...part, [X(i), part[part.length - 1][1]]];
+    const slope = p.slice(1).map((q, k) => (q[1] - p[k][1]) / (q[0] - p[k][0]));
+    const tan = p.map((_, k) => { const [l, r] = [slope[k - 1], slope[k]]; return l * r > 0 ? (2 * l * r) / (l + r) : 0; });
+    let d = `M${n(p[0][0])} ${n(p[0][1])}`;
+    slope.forEach((_, k) => {
+      const [[x0, y0], [x1, y1]] = [p[k], p[k + 1]];
+      const h = (x1 - x0) / 3;
+      d += `C${n(x0 + h)} ${n(y0 + tan[k] * h)} ${n(x1 - h)} ${n(y1 - tan[k + 1] * h)} ${n(x1)} ${n(y1)}`;
+    });
+    out.push({ d, from: p[0][0], to: X(i) });
+  }
+  return out;
+}
+
+/* Posizione nel grafico (0, 1, ...) sotto una coordinata x, nelle unità del disegno. */
+function useSlotAt(x, { x0, x1, bins }) {
+  return Math.max(0, Math.min(bins.length - 1, Math.floor(((x - x0) / (x1 - x0)) * bins.length)));
+}
+
+/* Potenza con l'unità del grafico; i valori minuscoli restano in W per non diventare "0 kW". */
+function useValue(w, kw) {
+  return kw && w >= 95 ? { n: String(Number((w / 1000).toFixed(1))).replace(".", ","), u: "kW" } : { n: String(Math.round(w)), u: "W" };
+}
+
+/* Sezione completa in uno dei tre stili, larga W pixel. view: quello che serve al cursore. */
+function useSection(data, style, W, timeZone, draw) {
+  const clock = (t) => fmt(nowMinutes(timeZone, new Date(t)));
+  const kw = data.max >= 1000;
+  const text = (w) => { const x = useValue(w, kw); return `${x.n} ${x.u}`; };
+  const strong = (s) => `<strong>${s}</strong>`;
+  const n = (v) => v.toFixed(1);
+  const kwh = data.kwh >= 9.95 ? String(Math.round(data.kwh)) : String(Number(data.kwh.toFixed(1))).replace(".", ",");
+  const hours = Math.max(1, Math.round(data.hours));
+  const span = hours === 1 ? "1 ora" : `${hours} ore`;
+  const partial = data.hours < USE_FULL;
+  const peaks = usePeaks(data).map((p) => ({ ...p, hm: clock(p.at) }));
+  const top = data.max || 1;
+  const [x0, x1] = [36, W - 16];
+  const { y0, high, svgH, most } = { curva: { y0: 142, high: 115, svgH: 164, most: 4 }, barre: { y0: 136, high: 110, svgH: 158, most: 4 }, striscia: { y0: 112, high: 48, svgH: 134, most: 2.9 } }[style];
+  const X = (i) => x0 + (i / USE_SLOTS) * (x1 - x0);
+  const Y = (w) => y0 - (w / top) * high;
+  const yTop = Y(top);
+  const values = data.slots.map((s) => (s ? s.max : null));
+  /* Barre e striscia: 15 minuti, il valore più alto dei tre intervalli. */
+  const quarters = Array.from({ length: USE_SLOTS / 3 }, (_, i) => data.slots.slice(i * 3, i * 3 + 3).reduce((a, s) => (s && (!a || s.max > a.max) ? s : a), null));
+  const bins = style === "barre" ? quarters : data.slots;
+
+  /* Righe della potenza, righe delle ore ogni 6 ore locali, "ora" a destra. */
+  let o = useTicks(kw ? data.max / 1000 : data.max, most).map((v) => { const y = Y(kw ? v * 1000 : v); return `<path class="c-gh" d="M${x0} ${n(y)}H${x1}"/><text x="${x0 - 7}" y="${n(y + 4)}" text-anchor="end">${String(Number(v.toFixed(2))).replace(".", ",")}</text>`; }).join("");
+  o += `<text x="${x0 - 7}" y="${y0 + 4}" text-anchor="end">${kw ? "kW" : "W"}</text>`;
+  for (let t = Math.ceil(data.from / 900000) * 900000; t < data.to; t += 900000) {
+    const min = nowMinutes(timeZone, new Date(t));
+    if (min % 360) continue;
+    const x = X((t - data.from) / USE_STEP);
+    o += `<path class="c-gv" d="M${n(x)} ${n(yTop)}V${y0}"/>`;
+    if (x1 - x >= 38) o += `<text class="c-h" x="${n(x)}" y="${y0 + 18}" text-anchor="middle">${fmt(min)}</text>`;
+  }
+  o += `<text class="c-h c-now" x="${x1}" y="${y0 + 18}" text-anchor="end">ora</text>`;
+
+  const at = (p) => X(p.i + 0.5);
+  const label = (cls, p, s) => `<text class="${cls}" x="${n(p.x)}" y="${n(p.y)}" text-anchor="middle">${s}</text>`;
+  const [first, ...others] = peaks;
+  let right = "";
+  let above = "";
+  let legend = "";
+  if (style === "curva") {
+    const stops = USE_RAMP.map(([k]) => `<stop offset="${k}" stop-color="${useColor(k)}"/>`).join("");
+    o += `<defs><linearGradient id="csl" gradientUnits="userSpaceOnUse" x1="0" x2="0" y1="${y0}" y2="${n(yTop)}">${stops}</linearGradient><linearGradient id="csf" x1="0" x2="0" y1="0" y2="1"><stop stop-color="#fff" stop-opacity=".72"/><stop offset="1" stop-color="#fff" stop-opacity=".16"/></linearGradient><mask id="csm"><rect width="${W}" height="${y0}" fill="url(#csf)"/></mask></defs>`;
+    for (const c of useCurve(values, X, Y)) o += `<path d="${c.d}V${y0}H${n(c.from)}z" fill="url(#csl)" mask="url(#csm)"/><path class="c-ln" d="${c.d}" stroke="url(#csl)"/>`;
+    const taken = peaks.map((p, i) => { const r = i ? 4 : 9; return [at(p) - r, Y(p.w) - r, at(p) + r, Y(p.w) + r]; });
+    const last = values[values.length - 1];
+    if (last !== null && !peaks.some((p) => x1 - at(p) < 12)) {
+      o += `<circle class="c-end" cx="${x1}" cy="${n(Y(last))}" r="3.5"/>`;
+      taken.push([x1 - 4, Y(last) - 4, x1 + 4, Y(last) + 4]);
+    }
+    if (first) {
+      const [x, y, say] = [at(first), Y(first.w), `picco ${text(first.w)} alle ${first.hm}`];
+      o += `<path d="M${n(x)} ${n(y + 7)}V${y0}" stroke="#fff" stroke-opacity=".35" stroke-dasharray="2 3"/><circle cx="${n(x)}" cy="${n(y)}" r="9" fill="#ff4d40" opacity=".3"/><circle cx="${n(x)}" cy="${n(y)}" r="4.5" fill="#fff" stroke="#ff4d40" stroke-width="2.5"/>`;
+      const p = placeLabel(say, 13, taken, [[x, y - 14]], [14, x1]);
+      if (p) o += label("c-big", p, say);
+    }
+    for (const q of others) {
+      const [x, y] = [at(q), Y(q.w)];
+      o += `<circle class="c-dot" cx="${n(x)}" cy="${n(y)}" r="3"/>`;
+      const p = placeLabel(q.hm, 11, taken, [[x, y - 9], [x + 23, y + 1], [x - 23, y + 1], [x + 23, y + 14], [x - 23, y + 14]], [x0 + 2, x1]);
+      if (p) o += label("c-t", p, q.hm);
+    }
+    right = `media ${strong(text(data.avg))} · stima ${strong(`${kwh} kWh`)}`;
+  } else if (style === "barre") {
+    const colors = ["#35c98b", "#ffb938", "#ff5a4a"];
+    const w = (x1 - x0) / quarters.length;
+    quarters.forEach((s, i) => {
+      if (!s) return;
+      const level = s.max > 0.7 * top ? 2 : s.max > 0.35 * top ? 1 : 0;
+      const x = x0 + i * w;
+      if (level === 2) o += `<rect class="c-hi" x="${x.toFixed(2)}" y="${n(yTop)}" width="${(w + 0.05).toFixed(2)}" height="${high}"/>`;
+      const r = Math.min(1.4, y0 - Y(s.max));
+      if (r > 0) o += `<path class="c-b" d="M${(x + 0.45).toFixed(2)} ${y0}V${n(Y(s.max) + r)}q0-${n(r)} 1-${n(r)}h${Math.max(0, w - 2.9).toFixed(2)}q1 0 1 ${n(r)}V${y0}z" fill="${colors[level]}" opacity="${level === 2 ? 1 : 0.82}"/>`;
+    });
+    /* La scritta della media sta dove le barre sono più basse; sotto la linea se sopra ci sono le ore dei picchi. */
+    const said = `media ${text(data.avg)}`;
+    const wide = Math.ceil((said.length * 5.8) / w);
+    const height = (i) => Math.max(...quarters.slice(i, i + wide).map((s) => (s ? s.max : 0)));
+    const spots = Array.from({ length: Math.max(1, quarters.length - wide) }, (_, i) => i);
+    const best = spots.reduce((a, i) => (height(i) < height(a) ? i : a), 0);
+    const y = Y(data.avg);
+    o += `<path class="c-base" d="M${x0} ${y0}H${x1}"/><path class="c-avg" d="M${x0} ${n(y)}H${x1}"/>${label("c-t c-m", { x: x0 + (best + wide / 2) * w, y: y - yTop < 18 ? y + 15 : y - 7 }, said)}`;
+    const taken = [];
+    peaks.forEach((p, i) => {
+      const spot = placeLabel(p.hm, i ? 11 : 13, taken, [0, 6, -6, 12, -12, 18, -18].map((dx) => [at(p) + dx, yTop - 6]), [x0, x1]);
+      if (spot) o += label(i ? "c-t c-pk" : "c-big", spot, p.hm);
+    });
+    if (first) right = `picco ${strong(text(first.w))} alle ${strong(first.hm)}`;
+    legend = `<div class="c-lg">${["basso", "medio", "picco, oltre il 70% del massimo"].map((s, i) => `<span><i style="background:${colors[i]}"></i>${s}</span>`).join("")}</div>`;
+  } else {
+    const known = values.filter((v) => v !== null);
+    const low = Math.min(top * 0.1, ...known);
+    const w = (x1 - x0) / quarters.length;
+    o += `<defs><clipPath id="csc"><rect x="${x0}" y="24" width="${x1 - x0}" height="30" rx="7"/></clipPath></defs><g clip-path="url(#csc)">${quarters.map((s, i) => `<rect class="c-q" x="${(x0 + i * w).toFixed(2)}" y="24" width="${(w + 0.3).toFixed(2)}" height="30" fill="${s ? useColor((s.max - low) / (top - low)) : "#26303a"}"/>`).join("")}</g>`;
+    for (const c of useCurve(values, X, Y)) o += `<path d="${c.d}V${y0}H${n(c.from)}z" fill="#cbd5df" opacity=".12"/><path class="c-ln c-s" d="${c.d}"/>`;
+    o += `<path class="c-base" d="M${x0} ${y0}H${x1}"/>`;
+    /* Bollini numerati: se due picchi sono vicini si allargano, la linea torna sul suo picco. */
+    const badges = peaks.map((p, rank) => ({ ...p, rank, x: at(p), b: at(p) })).sort((a, b) => a.x - b.x);
+    badges.forEach((p, i) => { p.b = Math.max(p.b, i ? badges[i - 1].b + 19 : x0 + 8.5); });
+    for (let i = badges.length - 1; i >= 0; i--) badges[i].b = Math.min(badges[i].b, i < badges.length - 1 ? badges[i + 1].b - 19 : x1 - 8.5);
+    for (const p of badges) o += `<path d="M${n(p.b)} 18L${n(p.x)} 24V${n(Y(p.w))}" fill="none" stroke="#fff" stroke-opacity=".75"/><circle cx="${n(p.x)}" cy="${n(Y(p.w))}" r="2.5" fill="#fff"/><circle class="c-n" cx="${n(p.b)}" cy="10" r="8.5" fill="${useColor(p.w / top)}"/><text class="c-num" x="${n(p.b)}" y="14" text-anchor="middle">${p.rank + 1}</text>`;
+    above = `<div class="c-md"><div><b>${kwh}<u>kWh</u></b><small>stima ${span}</small></div>${peaks.map((p, i) => { const x = useValue(p.w, kw); return `<div><small><i style="background:${useColor(p.w / top)}">${i + 1}</i>${p.hm}</small><b>${x.n}<u>${x.u}</u></b></div>`; }).join("")}</div>`;
+    right = ["", "il picco più alto", "i 2 picchi più alti", "i 3 picchi più alti"][peaks.length];
+  }
+  o += `<g class="c-x" style="display:none"><path d="M0 ${n(style === "striscia" ? 24 : yTop)}V${y0}"/><circle r="3.5"/></g>`;
+
+  /* Le stesse informazioni in parole: picchi nell'etichetta, media, stima e andamento nel testo nascosto. */
+  const more = others.map((p) => `${text(p.w)} alle ${p.hm}`).join(" e ");
+  const aria = `Grafico dei consumi delle ultime 24 ore${first ? `: picco ${text(first.w)} alle ${first.hm}` : ""}${more ? `, poi ${more}` : ""}. Con le frecce si leggono i valori.`;
+  const quarter = USE_SLOTS / 4;
+  const parts = [0, 1, 2, 3].map((i) => {
+    const list = data.slots.slice(i * quarter, (i + 1) * quarter).filter(Boolean);
+    return `dalle ${clock(data.from + i * quarter * USE_STEP)} ${list.length ? text(list.reduce((a, s) => a + s.mean, 0) / list.length) : "nessun dato"}`;
+  });
+  const said = `Media ${text(data.avg)}, energia stimata ${kwh} kWh${partial ? `, dati parziali: ${span} su 24` : ""}. Media ogni 6 ore: ${parts.join(", ")}.`;
+  const html = `<section class="cs${draw ? " c-draw" : ""}" data-chart-style="${style}"><header><h3>${BASE_ART.icon("bolt")}Consumi ultime 24 ore</h3>${right ? `<span>${right}</span>` : ""}</header>${above}<div class="c-w"><div class="c-g" tabindex="0" role="img" aria-label="${esc(aria)}"><svg viewBox="0 0 ${W} ${svgH}" aria-hidden="true">${o}</svg></div><div class="c-tip" aria-hidden="true" hidden></div></div>${legend}${partial ? `<div class="c-par">dati parziali: ${span} su 24</div>` : ""}<p class="sr">${esc(said)}</p><span class="sr c-say" role="status"></span></section>`;
+  return { html, view: { x0, x1, W, bins: bins.map((s) => (s ? { w: s.max, y: Y(s.max), hm: clock(s.at) } : null)), start: first ? (style === "barre" ? Math.floor(first.i / 3) : first.i) : bins.length - 1 } };
+}
+
+const USE_STYLE = `
+.cs{border-top:1px solid var(--hair);padding:13px 0 12px}
+.cs header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 12px;padding:0 16px 8px;font-size:12px;line-height:16px;color:#cbd5df;white-space:nowrap}
+.cs h3{margin:0;display:flex;align-items:center;gap:5px;font-size:11px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
+.cs h3 .i{width:16px;height:16px;margin-left:-2px;color:#ffd166}
+.cs strong{font-weight:500;color:#f2f5f8}
+.c-w{position:relative}
+.c-g{outline:0;touch-action:pan-y;cursor:crosshair}
+.c-g:focus-visible{outline:2px solid #fff;outline-offset:-2px;border-radius:10px}
+.c-g svg{width:100%;height:auto;overflow:visible}
+.c-g text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round;font-size:11px;fill:#a7b2be}
+.c-g .c-t{fill:#dde5ed}.c-g .c-now{fill:#f2f5f8}
+.c-g .c-big{font-size:13px;font-weight:500;fill:#f2f5f8}
+.c-g .c-num{fill:#10161c;stroke:none;font-weight:700}
+.c-gh{stroke:rgba(255,255,255,.1)}.c-gv{stroke:rgba(255,255,255,.06)}.c-base{stroke:rgba(255,255,255,.24)}
+.c-ln{fill:none;stroke-width:2;stroke-linejoin:round}.c-s{stroke:#cbd5df;stroke-width:1.5}
+.c-dot{fill:#10161c;stroke:#dde5ed;stroke-width:1.5}.c-end{fill:#f2f5f8}
+.c-hi{fill:#ff5a4a;opacity:.13}
+.c-avg{stroke:#f2f5f8;stroke-width:1.3;stroke-dasharray:4 3}
+.c-x{pointer-events:none}.c-x path{stroke:#fff;stroke-opacity:.8}.c-x circle{fill:#fff;stroke:#10161c;stroke-width:1.5}
+.c-tip{position:absolute;z-index:1;top:-6px;transform:translateX(-50%);padding:4px 9px;border-radius:8px;background:#26323d;box-shadow:0 0 0 1px rgba(255,255,255,.2),0 4px 12px rgba(0,0,0,.5);font-size:12px;font-weight:500;line-height:16px;white-space:nowrap;font-variant-numeric:tabular-nums;pointer-events:none}
+.c-tip[hidden]{display:none}
+/* il valore sotto il puntatore prende il posto delle scritte in alto */
+.c-on :is(.c-big,.c-pk){visibility:hidden}
+.c-lg{display:flex;flex-wrap:wrap;justify-content:center;gap:4px 16px;padding:9px 12px 0;font-size:11px;color:var(--mut)}
+.c-lg i{display:inline-block;width:9px;height:9px;border-radius:2px;margin-right:5px;vertical-align:-1px}
+.c-par{padding:6px 16px 0;font-size:11px;color:var(--mut);text-align:center}
+.c-md{display:grid;grid-template-columns:1.25fr repeat(3,minmax(0,1fr));align-items:end;padding:2px 14px 10px}
+.c-md>div{padding-left:12px;border-left:1px solid var(--hair)}
+.c-md>div:first-child{padding-left:2px;border:0}
+.c-md b{display:block;font-size:20px}.c-md div:first-child b{font-size:30px}
+.c-md small{display:flex;align-items:center;gap:6px;margin-bottom:7px;font-size:12px;color:var(--mut);white-space:nowrap}
+.c-md div:first-child small{margin:7px 0 0}
+.c-md i{display:grid;place-items:center;width:17px;height:17px;border-radius:50%;font-style:normal;font-size:11px;font-weight:700;color:#10161c}
+.c-draw .c-g svg{animation:csin .6s ease-out}
+@keyframes csin{from{clip-path:inset(0 100% 0 0)}to{clip-path:inset(0)}}
+@container (max-width:387px){
+.c-md{grid-template-columns:repeat(3,minmax(0,1fr));row-gap:10px}
+.c-md>div:first-child{grid-column:1/-1;display:flex;align-items:baseline;gap:8px}
+.c-md div:first-child small{margin:0}
+.c-md>div:nth-child(2){padding-left:2px;border:0}
+}
+`;
+
+/* Miniature dei tre stili per la tavolozza e l'editor. */
+const USE_THUMBS = {
+  curva: '<path d="M6 38C14 37 16 34 20 33S24 18 27 18 31 32 36 33 46 36 50 34 54 8 58 8 62 28 67 31 74 34 78 34V42H6z" fill="#2bb8a6" opacity=".3"/><path d="M6 38C14 37 16 34 20 33S24 18 27 18 31 32 36 33 46 36 50 34 54 8 58 8 62 28 67 31 74 34 78 34" fill="none" stroke="#ffc44d" stroke-width="2"/><circle cx="58" cy="8" r="3" fill="#fff" stroke="#ff4d40" stroke-width="2"/>',
+  barre: [12, 14, 20, 26, 18, 12, 10, 14, 24, 34, 30, 16].map((h, i) => `<rect x="${7 + i * 6}" y="${42 - h}" width="4" height="${h}" rx="1" fill="${h > 24 ? "#ff5a4a" : h > 13 ? "#ffb938" : "#35c98b"}"/>`).join(""),
+  striscia: `${["#23899a", "#2bb8a6", "#ffc44d", "#ff8a3c", "#2bb8a6", "#1f6f8b", "#23899a", "#ffc44d", "#ff4d40", "#ffc44d", "#2bb8a6", "#23899a"].map((c, i) => `<rect x="${6 + i * 6}" y="9" width="6.2" height="13" fill="${c}"/>`).join("")}<path d="M6 39C16 38 22 31 27 31S36 38 42 38 52 27 57 27 66 37 78 38" fill="none" stroke="#cbd5df" stroke-width="1.5"/>`,
+};
+function pickCharts() {
+  return `<div class="looks charts" role="radiogroup" aria-label="Stile del grafico dei consumi">${CHART_STYLES.map(([k, label]) => `<button type="button" role="radio" data-chart="${k}"><span class="th"><svg viewBox="0 0 84 48" preserveAspectRatio="xMidYMid meet" aria-hidden="true">${USE_THUMBS[k]}</svg></span><em>${label}</em></button>`).join("")}</div>`;
+}
+
 /* ---------- scheda principale "Base" ---------- */
 
 const BASE_LOOKS = [["fedele", "Fedele"], ["schema", "Schema impianto"], ["mista", "Mista"]];
@@ -2048,10 +2343,17 @@ function unitColor(value) {
   return /^#[0-9a-f]{6}$/.test(v) ? v : null;
 }
 
-/* Aspetto, colore, pannelli e sensori scritti nella configurazione, con i valori predefiniti ("" = nessun sensore proprio). */
+/* Stile del grafico dei consumi, null se non esiste. */
+const chartStyle = (v) => (CHART_STYLES.some(([k]) => k === v) ? v : null);
+
+/* Aspetto, colore, pannelli, sensori e grafico scritti nella configurazione, con i valori predefiniti ("" = nessun sensore proprio). */
 function baseConfigured(config) {
   const id = (v) => (typeof v === "string" ? v.trim() : "");
-  return { look: config.style || "mista", color: unitColor(config.unit_color) || "grigio", solar: config.solar_panels === true, power: id(config.power_entity), out: id(config.outdoor_temp_entity), pv: id(config.pv_entity) };
+  return {
+    look: config.style || "mista", color: unitColor(config.unit_color) || "grigio", solar: config.solar_panels === true,
+    power: id(config.power_entity), out: id(config.outdoor_temp_entity), pv: id(config.pv_entity),
+    chart: config.consumption_chart !== false, chartStyle: chartStyle(config.chart_style) || "curva",
+  };
 }
 
 /* Le scelte fatte con la tavolozza valgono per questo browser e stanno in una sola voce, che non dipende dalla configurazione.
@@ -2077,6 +2379,8 @@ const BASE_VALID = {
   power: sensorChoice,
   out: sensorChoice,
   pv: sensorChoice,
+  chart: (v) => (typeof v === "boolean" ? v : null),
+  chartStyle,
 };
 const baseEntries = (x) => (Array.isArray(x) ? x : [x]).filter((e) => e && typeof e === "object" && "c" in e);
 function baseChoice(conf) {
@@ -2262,6 +2566,8 @@ const PICK_STYLE = `
 .looks [aria-checked=true] .th{box-shadow:0 0 0 2.5px var(--pa)}
 .looks [aria-checked=true] em,.cols [aria-checked=true] em{color:var(--p1);font-weight:500}
 .looks [aria-checked=true] .th::after{content:"";position:absolute;right:6px;top:6px;width:18px;height:18px;border-radius:50%;background:var(--pa) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/13px no-repeat}
+.charts .th{aspect-ratio:2/1}
+.charts[hidden]{display:none}
 .dot{width:32px;height:32px;border-radius:50%;background:linear-gradient(90deg,var(--unit-body) 50%,var(--unit-front) 50%);box-shadow:0 0 0 1px var(--pl)}
 .cols [aria-checked=true] .dot{box-shadow:0 0 0 3px var(--pb),0 0 0 5px var(--pa)}
 .looks button:focus-visible,.cols button:focus-visible{outline:2px solid var(--p1);outline-offset:4px}
@@ -2350,7 +2656,7 @@ u{text-decoration:none;font-size:.46em;font-weight:400;color:var(--mut);margin-l
 .node p{margin:0}
 .node small{display:block;font-size:11px;color:var(--mut);margin-bottom:3px;white-space:nowrap}
 .node b{font-size:21px;display:block}
-.warn{padding:12px 16px;border-top:1px solid var(--hair);font-size:13px;color:var(--mut);text-align:center}
+${USE_STYLE}.warn{padding:12px 16px;border-top:1px solid var(--hair);font-size:13px;color:var(--mut);text-align:center}
 .pop{--p1:#f2f5f8;--p2:#aab5c0;--pl:rgba(255,255,255,.2);--pa:#4f9df0;--pb:#1b242d;color-scheme:dark;max-height:calc(100% - 84px);overflow-y:auto;position:absolute;z-index:5;top:72px;left:14px;right:14px;padding:10px 14px 14px;border-radius:14px;background:var(--pb);color:var(--p1);box-shadow:0 0 0 1px rgba(255,255,255,.12),0 16px 40px rgba(0,0,0,.6)}
 .pop.light{--p1:#1b2127;--p2:#56616c;--pl:rgba(0,0,0,.22);--pa:#0b74c9;--pb:#fff;color-scheme:light}
 .pop[hidden]{display:none}
@@ -2365,6 +2671,7 @@ u{text-decoration:none;font-size:.46em;font-weight:400;color:var(--mut);margin-l
 .own input{width:48px;height:40px;padding:3px;border:1px solid var(--pl);border-radius:10px;background:none;cursor:pointer}
 .pvt{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px;padding-top:12px;border-top:1px solid var(--pl);font-size:14px}
 .pvt small{display:block;margin-top:2px;font-size:12px;line-height:1.3;color:var(--p2)}
+.pop .charts{margin-top:12px}
 .sen{display:block;margin-top:12px;font-size:12px;color:var(--p2)}
 .sen[hidden]{display:none}
 .sen select{display:block;width:100%;height:40px;margin-top:5px;padding:0 10px;border:1px solid var(--pl);border-radius:10px;background:var(--pb);color:var(--p1);font:inherit;font-size:14px;text-overflow:ellipsis}
@@ -2398,18 +2705,20 @@ function pickColors() {
   return `<div class="cols" role="radiogroup" aria-label="Colore dell'unità esterna">${[...BASE_COLORS, ["custom", "Personalizzato"]].map(([k, label]) => `<button type="button" role="radio" data-col="${k}"><i class="dot" data-color="${k}"></i><em>${label}</em></button>`).join("")}</div>`;
 }
 /* root ha il colore scelto (lo usano le miniature) e quello personalizzato (lo usa il suo pallino). */
-function pickSync(root, { look, color, solar }, custom) {
+function pickSync(root, { look, color, solar, chart, chartStyle: skin }, custom) {
   const name = color.startsWith("#") ? "custom" : color;
   root.dataset.color = name;
   root.dataset.solar = solar ? "on" : "off";
   root.style.setProperty("--unit-custom", custom);
-  for (const [attr, value] of [["look", look], ["col", name]]) {
+  for (const [attr, value] of [["look", look], ["col", name], ["chart", skin]]) {
     root.querySelectorAll(`[data-${attr}]`).forEach((b) => {
       const on = b.dataset[attr] === value;
       b.setAttribute("aria-checked", String(on));
       b.tabIndex = on ? 0 : -1;
     });
   }
+  root.querySelector("[data-key=consumption_chart]").setAttribute("aria-checked", String(chart));
+  root.querySelector(".charts").hidden = !chart;
 }
 /* Frecce, Inizio e Fine come in ogni gruppo di scelta. */
 function pickKey(e) {
@@ -2438,12 +2747,14 @@ class KronotermBaseCard extends BaseElement {
   setConfig(config) {
     const c = config || {};
     if (c.style && !BASE_LOOKS.some(([k]) => k === c.style)) throw new Error("'style' deve essere mista, fedele oppure schema.");
+    if (c.chart_style && !chartStyle(c.chart_style)) throw new Error("'chart_style' deve essere curva, barre oppure striscia.");
     this._config = c;
     this._choice = null;
     this._shown = null;
     const quick = c.quick_switch !== false;
     this.shadowRoot.innerHTML = `<style>${BASE_STYLE}</style><ha-card${quick ? ' class="quick"' : ""}><div class="body"></div>${quick ? `<button type="button" class="pal" aria-label="Cambia aspetto della scheda" aria-haspopup="dialog" aria-expanded="false">${BASE_ART.icon("palette")}</button><div class="pop" role="dialog" aria-label="Aspetto della scheda" hidden></div>` : ""}</ha-card>`;
     this._card = this.shadowRoot.querySelector(".body");
+    for (const type of ["pointermove", "pointerdown", "pointerleave", "pointercancel", "keydown", "focusout"]) this._card.addEventListener(type, (e) => this._cursor(e));
     this._pal = quick ? this.shadowRoot.querySelector(".pal") : null;
     this._pop = quick ? this.shadowRoot.querySelector(".pop") : null;
     if (quick) {
@@ -2458,7 +2769,7 @@ class KronotermBaseCard extends BaseElement {
     if (this._hass) this._render();
   }
 
-  getCardSize() { return 12; }
+  getCardSize() { return this._config && !this._look().chart ? 12 : 16; }
 
   set hass(h) { this._hass = h; if (this._config) this._render(); }
 
@@ -2467,9 +2778,25 @@ class KronotermBaseCard extends BaseElement {
   set preview(on) { this._preview = !!on; if (on) this._choice = null; if (on && this._pop) this._toggle(false); if (this._hass && this._config) this._render(); }
 
   /* Orologio e cielo vanno avanti anche se in casa non cambia niente. */
-  connectedCallback() { this._timer = setInterval(() => { if (this._hass && this._config) this._render(); }, 20000); }
+  connectedCallback() {
+    const render = () => { if (this._hass && this._config) this._render(); };
+    this._timer = setInterval(render, 20000);
+    if (typeof ResizeObserver === "undefined") return;
+    /* Il grafico si disegna sulla larghezza vera: i testi restano leggibili anche sulla scheda stretta. */
+    this._sizes = new ResizeObserver(([x]) => {
+      const width = Math.round(x.contentRect.width);
+      if (!width || width === this._width) return;
+      this._width = width;
+      requestAnimationFrame(render);
+    });
+    this._sizes.observe(this);
+  }
 
-  disconnectedCallback() { clearInterval(this._timer); }
+  disconnectedCallback() {
+    clearInterval(this._timer);
+    clearTimeout(this._tipTimer);
+    if (this._sizes) this._sizes.disconnect();
+  }
 }
 KronotermBaseCard.prototype._find = KronotermScheduleCard.prototype._find;
 KronotermBaseCard.prototype._findAny = KronotermScheduleCard.prototype._findAny;
@@ -2492,7 +2819,7 @@ KronotermBaseCard.prototype._toggle = function (open) {
   const show = open === undefined ? this._pop.hidden : open;
   if (show === !this._pop.hidden || (show && this._preview)) return;
   if (show) {
-    this._pop.innerHTML = `<div class="ph"><strong>Aspetto della scheda</strong><button type="button" class="x" aria-label="Chiudi">${BASE_ART.icon("close")}</button></div>${pickLooks("q")}${pickColors()}<label class="own">Colore personalizzato<input type="color"></label><div class="pvt"><span>Pannelli FV<small>Sul tetto, negli aspetti con la casa.</small></span><button type="button" class="tg" role="switch" aria-label="Pannelli FV"></button></div>${this._sensors()}<p>Valido solo su questo dispositivo. Per averlo su tutti i dispositivi impostalo nell'editor della scheda (power_entity / outdoor_temp_entity / pv_entity).</p>`;
+    this._pop.innerHTML = `<div class="ph"><strong>Aspetto della scheda</strong><button type="button" class="x" aria-label="Chiudi">${BASE_ART.icon("close")}</button></div>${pickLooks("q")}${pickColors()}<label class="own">Colore personalizzato<input type="color"></label><div class="pvt"><span>Pannelli FV<small>Sul tetto, negli aspetti con la casa.</small></span><button type="button" class="tg" role="switch" aria-label="Pannelli FV"></button></div><div class="pvt"><span>Consumi 24 ore<small>Grafico sotto i numeri.</small></span><button type="button" class="tg" data-key="consumption_chart" role="switch" aria-label="Grafico dei consumi delle ultime 24 ore"></button></div>${pickCharts()}${this._sensors()}<p>Valido solo su questo dispositivo. Per averlo su tutti i dispositivi impostalo nell'editor della scheda (power_entity / outdoor_temp_entity / pv_entity).</p>`;
     this._pop.classList.toggle("light", !!(this._hass && this._hass.themes && this._hass.themes.darkMode === false));
     this._syncPop();
   }
@@ -2520,10 +2847,16 @@ KronotermBaseCard.prototype._syncPop = function () {
 
 KronotermBaseCard.prototype._pick = function (e) {
   if (e.target.closest(".x")) { this._toggle(false); return; }
-  if (e.target.closest(".tg")) { this._choose({ solar: !this._look().solar }); return; }
+  const tg = e.target.closest(".tg");
+  if (tg) {
+    const key = tg.dataset && tg.dataset.key === "consumption_chart" ? "chart" : "solar";
+    this._choose({ [key]: !this._look()[key] });
+    return;
+  }
   const b = e.target.closest("[role=radio]");
   if (!b) return;
   if (b.dataset.look) this._choose({ look: b.dataset.look });
+  else if (b.dataset.chart) this._choose({ chartStyle: b.dataset.chart });
   else this._choose({ color: b.dataset.col === "custom" ? this._custom() : b.dataset.col });
 };
 
@@ -2578,7 +2911,7 @@ KronotermBaseCard.prototype._model = function () {
   const dhw = circuit("dhw_temperature", ["dhw_temperature", "dhw_current_temperature"], "dhw_current_setpoint");
   const outC = ownCelsius(h.states[ownOut]);
   const out = outC === null ? read(f(["temperature_outside", "outdoor_temperature"]), degree) : { n: nf(outC), u: "°C", v: outC, own: "Temperatura esterna" };
-  const { pw, pwUnit, own } = this._power(ownPower);
+  const { pwSt, pw, pwUnit, own } = this._power(ownPower);
   const power = fmtPower(pw, pwUnit);
   if (power && own) power.own = "Consumo";
   const gas = read(f("temperature_compressor_outlet"), degree);
@@ -2608,6 +2941,7 @@ KronotermBaseCard.prototype._model = function () {
     solar: solar && look !== "schema",
     pv: solar && look !== "schema" ? powerW(h.states[pv]) || 0 : 0,
     bar, hz, power, gas, out, floor, dhw, now,
+    meter: pwSt, // il sensore da cui arriva il consumo: il grafico legge il suo storico
     sky: skyPhase(now, h.states["sun.sun"], zone),
     any: !!(fnExists || sw || hz || power || out || floor.exists || dhw.exists),
   };
@@ -2703,17 +3037,113 @@ KronotermBaseCard.prototype._render = function () {
   const title = this._config.title;
   const m = this._model();
   const attrs = baseAttributes(m, title);
-  const parts = baseParts(m, title);
+  const parts = { ...baseParts(m, title), chart: this._chart(m.meter) };
   const old = this._shown;
   this._shown = { look: m.look, attrs, parts };
   if (!old || old.look !== m.look) {
     const part = (tag, name, more) => `<${tag} ${more ? `${more} ` : ""}data-p="${name}">${parts[name]}</${tag}>`;
-    this._card.innerHTML = `<div class="scn stage" ${Object.entries(attrs).map(([k, v]) => `${k}="${esc(v)}"`).join(" ")}><div class="scene"><div class="in">${BASE_ART.scene(m.look, "m")}${part("div", "pv")}${part("div", "over")}</div><div class="top"><div class="hd"><span class="box">${BASE_ART.icon("unit")}</span>${part("div", "title")}${part("div", "clk", 'class="clk"')}</div>${part("div", "bar", 'class="bar" role="list" aria-label="Stato della pompa"')}</div></div>${part("div", "below")}</div>`;
+    this._card.innerHTML = `<div class="scn stage" ${Object.entries(attrs).map(([k, v]) => `${k}="${esc(v)}"`).join(" ")}><div class="scene"><div class="in">${BASE_ART.scene(m.look, "m")}${part("div", "pv")}${part("div", "over")}</div><div class="top"><div class="hd"><span class="box">${BASE_ART.icon("unit")}</span>${part("div", "title")}${part("div", "clk", 'class="clk"')}</div>${part("div", "bar", 'class="bar" role="list" aria-label="Stato della pompa"')}</div></div>${part("div", "below")}${part("div", "chart")}</div>`;
     return;
   }
   const stage = this._card.firstElementChild;
   for (const [k, v] of Object.entries(attrs)) if (v !== old.attrs[k]) stage.setAttribute(k, v);
+  /* Il grafico nuovo riprende fuoco e cursore di quello vecchio. */
+  const slot = this._slot;
+  const focus = parts.chart !== old.parts.chart && this.shadowRoot.activeElement && this.shadowRoot.activeElement.classList.contains("c-g");
   for (const [k, v] of Object.entries(parts)) if (v !== old.parts[k]) stage.querySelector(`[data-p=${k}]`).innerHTML = v;
+  if (parts.chart === old.parts.chart) return;
+  if (focus && this._view) stage.querySelector(".c-g").focus({ preventScroll: true });
+  this._point(slot);
+};
+
+/* Storico del sensore dei consumi, con la stessa chiamata del grafico della frequenza: una lettura ogni 5 minuti per sensore,
+   non a ogni aggiornamento di Home Assistant. Se la lettura non riesce resta il grafico di prima, ma non oltre mezz'ora. */
+KronotermBaseCard.prototype._loadUse = function (st) {
+  const h = this._hass;
+  const unit = powerW({ state: "1", attributes: (st && st.attributes) || {} }, "W");
+  if (!st || !unit || !h.callWS) return null;
+  const id = st.entity_id;
+  const key = `${id}|${unit}`;
+  const now = Date.now();
+  const all = this._uses = this._uses || {};
+  const mine = all[key] = all[key] || { next: 0, at: 0, data: null };
+  if (now >= mine.next && !mine.busy) {
+    mine.busy = true;
+    mine.next = now + USE_REFRESH;
+    h.callWS({ type: "history/history_during_period", start_time: new Date(now - USE_SLOTS * USE_STEP).toISOString(), entity_ids: [id], minimal_response: true, no_attributes: true })
+      .then((r) => { mine.data = useData(r && r[id], unit, now); mine.at = now; })
+      .catch(() => { mine.next = now + USE_RETRY; })
+      .then(() => { mine.busy = false; if (this._hass && this._config) this._render(); });
+  }
+  return mine.data && now - mine.at < USE_STALE ? mine.data : null;
+};
+
+/* Sezione dei consumi; vuota se è spenta o senza storico. Si ridisegna solo con dati, stile o larghezza nuovi. */
+KronotermBaseCard.prototype._chart = function (st) {
+  const { chart, chartStyle: skin } = this._look();
+  const data = chart ? this._loadUse(st) : null;
+  if (!data) { this._drawn = this._view = null; return ""; }
+  const width = Math.max(260, Math.min(600, this._width || this.offsetWidth || 420));
+  const old = this._drawn;
+  if (old && old.data === data && old.skin === skin && old.width === width) return old.html;
+  const zone = this._hass.config && this._hass.config.time_zone;
+  const { html, view } = useSection(data, skin, width, zone, !old || old.skin !== skin);
+  /* Le posizioni cambiano con lo stile: il cursore riparte. */
+  if (old && old.skin !== skin) this._slot = null;
+  this._drawn = { data, skin, width, html };
+  this._view = view;
+  return html;
+};
+
+/* Cursore del grafico: posizione i, oppure null per toglierlo. say: letto dal lettore di schermo (solo da tastiera). */
+KronotermBaseCard.prototype._point = function (i, say) {
+  const view = this._view;
+  const box = view && this._card.querySelector(".cs");
+  this._slot = box && i !== null && i !== undefined ? i : null;
+  if (!box) return;
+  const line = box.querySelector(".c-x");
+  const tip = box.querySelector(".c-tip");
+  const off = this._slot === null;
+  line.style.display = off ? "none" : "";
+  tip.hidden = off;
+  box.classList.toggle("c-on", !off);
+  if (off) return;
+  const bin = view.bins[i];
+  const x = view.x0 + ((i + 0.5) / view.bins.length) * (view.x1 - view.x0);
+  const v = bin && fmtPower(bin.w, "W");
+  const text = bin ? `${bin.hm} · ${v.n} ${v.u}` : "nessun dato";
+  line.setAttribute("transform", `translate(${x.toFixed(1)} 0)`);
+  const dot = line.querySelector("circle");
+  dot.style.display = bin ? "" : "none";
+  if (bin) dot.setAttribute("cy", bin.y.toFixed(1));
+  tip.textContent = text;
+  tip.style.left = `${((Math.max(62, Math.min(view.W - 62, x)) / view.W) * 100).toFixed(2)}%`;
+  if (say) box.querySelector(".c-say").textContent = text;
+};
+
+KronotermBaseCard.prototype._cursor = function (e) {
+  const view = this._view;
+  if (!view) return;
+  const plot = e.target.closest && e.target.closest(".c-g");
+  if (e.type === "keydown") {
+    if (!plot) return;
+    const last = view.bins.length - 1;
+    const from = this._slot === null || this._slot === undefined ? null : this._slot;
+    const hour = view.bins.length / 24;
+    if (e.key === "Escape" && from !== null) { this._point(null); return; }
+    const to = { ArrowRight: from + 1, ArrowUp: from + 1, ArrowLeft: from - 1, ArrowDown: from - 1, PageUp: from + hour, PageDown: from - hour, Home: 0, End: last }[e.key];
+    if (to === undefined) return;
+    e.preventDefault();
+    /* La prima freccia parte dal picco più alto. */
+    this._point(from === null && e.key !== "Home" && e.key !== "End" ? view.start : Math.max(0, Math.min(last, to)), true);
+    return;
+  }
+  clearTimeout(this._tipTimer);
+  /* Il dito che si alza non toglie subito il valore: resta leggibile qualche secondo. */
+  if (e.type === "pointerleave" && e.pointerType === "touch") { this._tipTimer = setTimeout(() => this._point(null), 4000); return; }
+  if (!plot || e.type === "pointerleave" || e.type === "pointercancel" || e.type === "focusout") { if (this._slot !== null && this._slot !== undefined) this._point(null); return; }
+  const r = plot.getBoundingClientRect();
+  this._point(useSlotAt(((e.clientX - r.left) / r.width) * view.W, view));
 };
 
 /* ---------- editor visuale della scheda "Base" ---------- */
@@ -2760,16 +3190,17 @@ class KronotermBaseCardEditor extends BaseElement {
 }
 
 KronotermBaseCardEditor.prototype._build = function () {
-  this.shadowRoot.innerHTML = `<style>${EDITOR_STYLE}</style><div class="ed"><h3>Aspetto</h3>${pickLooks("e")}<h3>Colore dell'unità esterna</h3>${pickColors()}<div class="fld"><label>Colore personalizzato (esadecimale)<input type="text" class="hex" maxlength="7" spellcheck="false" autocomplete="off"></label><input type="color" aria-label="Scegli il colore"></div><div class="err" role="alert"></div><div class="fld"><label>Titolo (facoltativo)<input type="text" class="name" autocomplete="off"></label></div><div class="ent"><div data-ent="power_entity"></div><small>Contatore o pinza amperometrica (W o kW): prende il posto del consumo Kronoterm. Senza un valore valido torna quello Kronoterm.</small></div><div class="ent"><div data-ent="outdoor_temp_entity"></div><small>Un tuo sensore di temperatura (°C o °F): prende il posto della temperatura esterna Kronoterm. Senza un valore valido torna quella Kronoterm.</small></div><div class="sw"><p>Pannelli FV<small>Disegna i pannelli fotovoltaici sul tetto, negli aspetti con la casa (fedele e mista).</small></p><button type="button" class="tg" role="switch" data-key="solar_panels" aria-label="Pannelli FV"></button></div><div class="pve" hidden><div data-ent="pv_entity"></div><small>Se scegli il sensore della potenza prodotta (W o kW), quando producono la scheda mostra la potenza e anima i pannelli.</small></div><div class="sw"><p>Cambio rapido sulla scheda<small>Mostra il pulsante tavolozza in alto a destra. La scelta fatta da lì vale solo sul dispositivo in uso.</small></p><button type="button" class="tg" data-key="quick_switch" role="switch" aria-label="Cambio rapido sulla scheda"></button></div></div>`;
+  this.shadowRoot.innerHTML = `<style>${EDITOR_STYLE}</style><div class="ed"><h3>Aspetto</h3>${pickLooks("e")}<h3>Colore dell'unità esterna</h3>${pickColors()}<div class="fld"><label>Colore personalizzato (esadecimale)<input type="text" class="hex" maxlength="7" spellcheck="false" autocomplete="off"></label><input type="color" aria-label="Scegli il colore"></div><div class="err" role="alert"></div><div class="fld"><label>Titolo (facoltativo)<input type="text" class="name" autocomplete="off"></label></div><div class="ent"><div data-ent="power_entity"></div><small>Contatore o pinza amperometrica (W o kW): prende il posto del consumo Kronoterm. Senza un valore valido torna quello Kronoterm.</small></div><div class="ent"><div data-ent="outdoor_temp_entity"></div><small>Un tuo sensore di temperatura (°C o °F): prende il posto della temperatura esterna Kronoterm. Senza un valore valido torna quella Kronoterm.</small></div><div class="sw"><p>Pannelli FV<small>Disegna i pannelli fotovoltaici sul tetto, negli aspetti con la casa (fedele e mista).</small></p><button type="button" class="tg" role="switch" data-key="solar_panels" aria-label="Pannelli FV"></button></div><div class="pve" hidden><div data-ent="pv_entity"></div><small>Se scegli il sensore della potenza prodotta (W o kW), quando producono la scheda mostra la potenza e anima i pannelli.</small></div><div class="sw"><p>Consumi delle ultime 24 ore<small>Grafico sotto i numeri, dallo storico di Home Assistant del sensore dei consumi. Senza storico non si vede.</small></p><button type="button" class="tg" data-key="consumption_chart" role="switch" aria-label="Consumi delle ultime 24 ore"></button></div>${pickCharts()}<div class="sw"><p>Cambio rapido sulla scheda<small>Mostra il pulsante tavolozza in alto a destra. La scelta fatta da lì vale solo sul dispositivo in uso.</small></p><button type="button" class="tg" data-key="quick_switch" role="switch" aria-label="Cambio rapido sulla scheda"></button></div></div>`;
   const root = this._root = this.shadowRoot.querySelector(".ed");
   root.addEventListener("keydown", pickKey);
   root.addEventListener("click", (e) => {
     const b = e.target.closest("[role=radio]");
     if (b && b.dataset.look) this._set("style", b.dataset.look);
+    else if (b && b.dataset.chart) this._set("chart_style", b.dataset.chart === "curva" ? undefined : b.dataset.chart);
     else if (b) this._set("unit_color", b.dataset.col === "custom" ? this._custom() : b.dataset.col);
     const key = !b && e.target.closest(".tg") && e.target.closest(".tg").dataset.key;
     if (key === "solar_panels") this._set(key, this._config.solar_panels === true ? undefined : true);
-    else if (key) this._set(key, this._config.quick_switch === false ? undefined : false);
+    else if (key) this._set(key, this._config[key] === false ? undefined : false);
   });
   /* "input" oltre a "change": premendo Salva senza uscire dal campo, "change" può non arrivare. */
   const edit = (e) => {
@@ -2831,7 +3262,7 @@ KronotermBaseCardEditor.prototype._hex = function (text) {
 };
 
 /* Chiave della configurazione -> opzione che si può scegliere anche dalla tavolozza. */
-const BASE_OPTIONS = { style: "look", unit_color: "color", solar_panels: "solar", power_entity: "power", outdoor_temp_entity: "out", pv_entity: "pv" };
+const BASE_OPTIONS = { style: "look", unit_color: "color", solar_panels: "solar", power_entity: "power", outdoor_temp_entity: "out", pv_entity: "pv", consumption_chart: "chart", chart_style: "chartStyle" };
 
 /* undefined toglie la chiave. Le altre chiavi della configurazione restano come sono.
    Il valore scelto qui vince: su questo dispositivo si toglie la scelta della tavolozza fatta sopra lo stesso valore. */
@@ -2879,10 +3310,10 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-base
   window.customCards.unshift({
     type: "kronoterm-base-card",
     name: "Kronoterm - Base",
-    description: "Scheda principale: casa, unità esterna, pavimento e acqua calda animati secondo quello che fa la pompa, con temperature, frequenza e consumo.",
+    description: "Scheda principale: casa, unità esterna, pavimento e acqua calda animati secondo quello che fa la pompa, con temperature, frequenza, consumo e grafico delle ultime 24 ore.",
   });
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { fmtPv, toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, dhwByDay, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermShortcutsCard, KronotermSystemCard, KronotermCompressorCard, KronotermBaseCard, KronotermBaseCardEditor, unitColor, powerW, powerOptions, skyPhase, baseStatus };
+  module.exports = { fmtPv, toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, dhwByDay, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermShortcutsCard, KronotermSystemCard, KronotermCompressorCard, KronotermBaseCard, KronotermBaseCardEditor, unitColor, powerW, powerOptions, skyPhase, baseStatus, useData, usePeaks, useTicks, useSection, useSlotAt, placeLabel };
 }

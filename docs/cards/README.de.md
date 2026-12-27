@@ -10,7 +10,7 @@ Diese Karten fügt die Integration zu Home Assistant hinzu. Die Namen sind itali
 
 | Vorschau | Name in der Kartenauswahl | YAML-Typ | Wofür sie da ist |
 | --- | --- | --- | --- |
-| <img src="../images/cards/thumb-base.png" alt="Vorschau der Karte Kronoterm - Base" width="180"> | **[Kronoterm - Base](#1-base-karte-hauptkarte)** | `custom:kronoterm-base-card` | Die Hauptkarte: die ganze Anlage in einer animierten Zeichnung, mit Temperaturen, Inverterfrequenz und Verbrauch. |
+| <img src="../images/cards/thumb-base.png" alt="Vorschau der Karte Kronoterm - Base" width="180"> | **[Kronoterm - Base](#1-base-karte-hauptkarte)** | `custom:kronoterm-base-card` | Die Hauptkarte: die ganze Anlage in einer animierten Zeichnung, mit Temperaturen, Inverterfrequenz, Verbrauch und einem Diagramm der letzten 24 Stunden. |
 | <img src="../images/cards/thumb-system.png" alt="Vorschau der Karte Kronoterm - controllo del sistema" width="180"> | **[Kronoterm - controllo del sistema](#2-systemkarte-wie-controllo-del-sistema-im-portal)** | `custom:kronoterm-system-card` | Was die Pumpe gerade tut, Vorlauf, Rücklauf und Druck sowie der Zustand von Speicher, Fußbodenheizung und Warmwasser. |
 | <img src="../images/cards/thumb-control-floor.png" alt="Vorschau der Karte Kronoterm - comandi circuito" width="180"> | **[Kronoterm - comandi circuito](#3-bedienkarte-fußbodenheizung-wie-die-seite-base-des-portals)** | `custom:kronoterm-control-card`<br>erfordert `circuit: floor` oder `circuit: dhw` | Solltemperatur, Comfort- und Eco-Offsets und Modus OFF / AUTO / ON eines Kreises. Kapitel: [Fußbodenheizung](#3-bedienkarte-fußbodenheizung-wie-die-seite-base-des-portals), [Warmwasser](#4-bedienkarte-warmwasser). |
 | <img src="../images/cards/thumb-shortcuts.png" alt="Vorschau der Karte Kronoterm - scorciatoie" width="180"> | **[Kronoterm - scorciatoie](#5-verknüpfungskarte-wie-scorciatoie-im-portal)** | `custom:kronoterm-shortcuts-card` | Runde Tasten für Pumpe ein/aus, Antilegionellen-Funktion, schnelle Wassererwärmung, Zirkulation und Wärmequellen. |
@@ -120,6 +120,8 @@ style: mista
 | `status_entity` | Entität | automatisch | Sensor *Working function* |
 | `power_entity` | Entität | automatisch | eigener Sensor für die elektrische Leistung in W oder kW (Zähler, Stromzange oder Steckdose): ersetzt den Kronoterm-Verbrauch |
 | `outdoor_temp_entity` | Entität | automatisch | eigener Sensor für die Außentemperatur in °C oder °F (Anzeige in °C): ersetzt den Kronoterm-Wert |
+| `consumption_chart` | `true`, `false` | `true` | Diagramm des Verbrauchs der letzten 24 Stunden, unter den Zahlen |
+| `chart_style` | `curva`, `barre`, `striscia` | `curva` | Stil dieses Diagramms |
 
 **Die drei Aussehen**
 
@@ -187,10 +189,36 @@ power_entity: sensor.contatore_potenza
 outdoor_temp_entity: sensor.termometro_esterno
 ```
 
+**Verbrauch der letzten 24 Stunden**
+
+Unter den Zahlen zeigt ein Diagramm in allen drei Aussehen, wie viel die Pumpe in den letzten 24 Stunden verbraucht hat und wann die Spitzen waren. `chart_style` wählt einen von drei Stilen:
+
+- `curva` - eine Kurve von kalten zu warmen Farben, mit Leistung und Uhrzeit der höchsten Spitze, Uhrzeit der anderen Spitzen, Mittelwert und geschätzter Energie;
+- `barre` - ein Balken alle 15 Minuten, grün, gelb und über 70 % des Höchstwerts rot, mit dem Mittelwert als gestrichelter Linie;
+- `striscia` - die geschätzte Energie und die drei höchsten Spitzen mit Uhrzeit und Leistung, ein Farbstreifen der 24 Stunden und darunter eine kleine Kurve.
+
+| `curva` | `barre` | `striscia` |
+| --- | --- | --- |
+| <img src="../images/base/base-consumi-curva.png" alt="Base-Karte, Diagramm 'curva': farbige Kurve mit der Spitze von 2,4 kW um 07:40" width="250"> | <img src="../images/base/base-consumi-barre.png" alt="Base-Karte, Diagramm 'barre': grüne, gelbe und rote Balken mit der Mittelwertlinie" width="250"> | <img src="../images/base/base-consumi-striscia.png" alt="Base-Karte, Diagramm 'striscia': 19 kWh, drei nummerierte Spitzen, Farbstreifen und Kurve" width="250"> |
+
+```yaml
+# diese Zeile zur Karte hinzufügen
+chart_style: barre
+```
+
+Mit `consumption_chart: false` wird das Diagramm nicht gezeigt.
+
+- **Daten:** der Verlauf, den Home Assistant für den Sensor von *Consumo* speichert (`power_entity`, falls eingestellt, sonst der von Kronoterm), in W oder kW. Er wird etwa alle 5 Minuten neu gelesen. Jeder Punkt ist der höchste Wert von 5 Minuten (15 bei den Balken und beim Streifen).
+- **Energie (kWh):** eine aus der Leistung berechnete Schätzung, kein Zählerstand.
+- **Spitzen:** höchstens drei, mindestens 45 Minuten auseinander und über 60 % des Höchstwerts. Würden sich zwei Beschriftungen überdecken, entfällt eine.
+- **Einen Wert ablesen:** mit dem Zeiger oder dem Finger über das Diagramm fahren, oder es mit Tab auswählen und die Pfeiltasten benutzen (Bild auf und Bild ab springen um eine Stunde, Esc schließt).
+- **Ohne Verlauf:** Ist der Sensor vom Recorder ausgeschlossen, hat er in 24 Stunden weniger als 6 Werte oder eine andere Einheit, gibt es kein Diagramm. Bei weniger als 20 Stunden Daten steht dort "dati parziali" (unvollständige Daten).
+- **Über die Palette** lässt sich das Diagramm ein- und ausschalten und sein Stil ändern; wie die anderen Auswahlen der Palette gilt das nur auf diesem Gerät.
+
 **Aussehen und Farbe wählen**
 
 - **Im Editor:** *Dashboard bearbeiten*, dann der Stift der Karte. Wählen Sie das Aussehen über die Miniaturen und die Farbe über die Punkte oder das Hexadezimalfeld. Darunter stehen der Verbrauchssensor (*Sensore consumi*), der Außentemperatursensor (*Sensore temperatura esterna*), der Schalter *Pannelli FV* und, bei eingeschalteten Modulen, der Erzeugungssensor (*Sensore produzione FV*). Das gilt für alle.
-- **Auf der Karte:** Der Palettenknopf oben rechts öffnet dieselbe Auswahl: Aussehen, Farbe, den Schalter *Pannelli FV* und drei Menüs mit den Sensoren von Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* und, bei eingeschalteten Modulen, *Sensore produzione FV*. *Predefinito Kronoterm* kehrt zum Kronoterm-Wert zurück, *Nessuno* entfernt den Erzeugungssensor. Die Wahl wird im Browser gespeichert und gilt **nur auf diesem Gerät**, wo sie Vorrang vor der Konfiguration hat. Sie entfällt, wenn Sie zum konfigurierten Wert zurückkehren. Die Auswahlen der Palette bleiben im Browser dieses Geräts erhalten, auch wenn Sie andere Optionen der Karte ändern; ein im Editor oder in YAML eingetragener Wert hat für diese Option Vorrang. Ein im Editor gewählter Wert entfernt auf diesem Gerät sofort die Palettenauswahl, die ihn überdeckte, auch wenn Sie die Bearbeitung danach abbrechen. Base-Karten auf demselben Gerät teilen sich diese Auswahlen bei Optionen, die mit demselben Wert konfiguriert sind. Mit `quick_switch: false` verschwindet der Knopf, und gespeicherte Auswahlen zählen nicht. Beim Bearbeiten des Dashboards zeigt die Karte immer die Konfiguration.
+- **Auf der Karte:** Der Palettenknopf oben rechts öffnet dieselbe Auswahl: Aussehen, Farbe, den Schalter *Pannelli FV*, den Schalter *Consumi 24 ore* mit den drei Diagrammstilen und drei Menüs mit den Sensoren von Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* und, bei eingeschalteten Modulen, *Sensore produzione FV*. *Predefinito Kronoterm* kehrt zum Kronoterm-Wert zurück, *Nessuno* entfernt den Erzeugungssensor. Die Wahl wird im Browser gespeichert und gilt **nur auf diesem Gerät**, wo sie Vorrang vor der Konfiguration hat. Sie entfällt, wenn Sie zum konfigurierten Wert zurückkehren. Die Auswahlen der Palette bleiben im Browser dieses Geräts erhalten, auch wenn Sie andere Optionen der Karte ändern; ein im Editor oder in YAML eingetragener Wert hat für diese Option Vorrang. Ein im Editor gewählter Wert entfernt auf diesem Gerät sofort die Palettenauswahl, die ihn überdeckte, auch wenn Sie die Bearbeitung danach abbrechen. Base-Karten auf demselben Gerät teilen sich diese Auswahlen bei Optionen, die mit demselben Wert konfiguriert sind. Mit `quick_switch: false` verschwindet der Knopf, und gespeicherte Auswahlen zählen nicht. Beim Bearbeiten des Dashboards zeigt die Karte immer die Konfiguration.
 
 > **Die Palette gilt nur auf diesem Gerät.** Die Karte kann nicht in die Konfiguration des Dashboards schreiben. Für dieselben Sensoren auf allen Geräten stellen Sie `power_entity`, `outdoor_temp_entity` und `pv_entity` im Editor der Karte oder in YAML ein.
 
@@ -223,7 +251,7 @@ Ein Element ohne seine Entität oder eine Zahl ohne Wert wird nicht angezeigt: k
 - **Abtauung:** In jedem Aussehen ist die Einheit mit Reif bedeckt, mit Dampf und Tropfen. Das ist kein wählbares Aussehen: Es erscheint von selbst.
 - **Photovoltaikmodule:** Sonnenstrahlen, Lichtreflex und ein Funkenstrom zum Haus, solange `pv_entity` eine Erzeugung meldet, bei mehr Leistung lebhafter.
 - **Himmel:** Morgendämmerung, Tag, Abenddämmerung und Nacht, siehe *Tag und Nacht* weiter oben.
-- Wenn Ihr Gerät weniger Bewegung verlangt, steht alles still; das Photovoltaik-Schild mit der Leistung bleibt.
+- Wenn Ihr Gerät weniger Bewegung verlangt, steht alles still; das Photovoltaik-Schild mit der Leistung bleibt, und das Diagramm erscheint ohne Einblendeffekt.
 
 Die Karte während einer Abtauung:
 

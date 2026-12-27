@@ -2,11 +2,12 @@
 
 ## Stato attuale
 
-- **Aggiornato:** 2026-12-27, versione pubblicata 1.27.4, branch `main`
-- **Fatto per ultimo:** 1.27.4; galleria giorno/notte/solare nelle guide; commit `4cd2232` con AGENTS.md, memory.md, TODO.md
-- **In corso:** niente; la 1.27.4 è pubblicata (conferma per il regime OFF nelle scorciatoie, scelte della tavolozza Base stabili, campi di testo dell'editor salvati subito)
-- **Prossimo passo:** installazione della 1.27.4 sull'impianto dell'utente (Home-Assistant-SSH, dopo il suo ok), poi controllo di un amico che non vedeva la scheda Base e del sensore FV
+- **Aggiornato:** 2026-12-27, versione pubblicata 1.28.0, branch `main`
+- **Fatto per ultimo:** 1.28.0: grafico dei consumi delle ultime 24 ore nella scheda Base con tre aspetti (curva, barre, striscia), opzioni `consumption_chart` e `chart_style`, scelta anche dalla tavolozza e dall'editor; prima, 1.27.4 (scelte della tavolozza stabili, conferma per il regime OFF)
+- **In corso:** niente
+- **Prossimo passo:** installazione della 1.28.0 sull'impianto dell'utente (Home-Assistant-SSH, dopo il suo ok nella sua finestra) e messa della scheda Base prima delle schede orari nella plancia, sempre dopo il suo ok; poi vedere cosa non va a un amico (scheda Base non vista) e il sensore FV che non si salvava
 - **Da verificare o in attesa:**
+  - grafico consumi: provato solo con storico simulato; i colori sono relativi al massimo del giorno (con la pompa sempre a riposo, circa 35 W, esce tutto rosso); un sensore che cambia ogni secondo rende pesante la lettura;
   - foto dei colori reali della pompa: bianco e antracite nella scheda Base sono solo esempi;
   - pagina principale del cloud (`TopPage=5`, `Subpage=3`) negata dal 2026-12-23: ricontrollare ogni tanto;
   - adattatore Modbus (RS485 su Ethernet o Wi-Fi) sui morsetti TEX del regolatore: non ancora acquistato

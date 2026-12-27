@@ -10,7 +10,7 @@ Queste sono le schede che l'integrazione aggiunge a Home Assistant, con il nome 
 
 | Anteprima | Nome nell'elenco delle schede | Tipo YAML | A cosa serve |
 | --- | --- | --- | --- |
-| <img src="../images/cards/thumb-base.png" alt="Anteprima della scheda Kronoterm - Base" width="180"> | **[Kronoterm - Base](#1-scheda-base-scheda-principale)** | `custom:kronoterm-base-card` | La scheda principale: tutto l'impianto in un disegno animato, con temperature, frequenza dell'inverter e consumo. |
+| <img src="../images/cards/thumb-base.png" alt="Anteprima della scheda Kronoterm - Base" width="180"> | **[Kronoterm - Base](#1-scheda-base-scheda-principale)** | `custom:kronoterm-base-card` | La scheda principale: tutto l'impianto in un disegno animato, con temperature, frequenza dell'inverter, consumo e grafico delle ultime 24 ore. |
 | <img src="../images/cards/thumb-system.png" alt="Anteprima della scheda Kronoterm - controllo del sistema" width="180"> | **[Kronoterm - controllo del sistema](#2-scheda-sistema-come-controllo-del-sistema-del-portale)** | `custom:kronoterm-system-card` | Cosa sta facendo la pompa adesso, mandata, ritorno e pressione, e lo stato di serbatoio, pavimento e acqua calda. |
 | <img src="../images/cards/thumb-control-floor.png" alt="Anteprima della scheda Kronoterm - comandi circuito" width="180"> | **[Kronoterm - comandi circuito](#3-scheda-comandi-riscaldamento-a-pavimento-come-la-pagina-base-del-portale)** | `custom:kronoterm-control-card`<br>richiede `circuit: floor` o `circuit: dhw` | Temperatura impostata, scostamenti Comfort ed Eco e modo OFF / AUTO / ON di un circuito. Capitolo: [pavimento](#3-scheda-comandi-riscaldamento-a-pavimento-come-la-pagina-base-del-portale), [acqua calda](#4-scheda-comandi-acqua-calda-sanitaria). |
 | <img src="../images/cards/thumb-shortcuts.png" alt="Anteprima della scheda Kronoterm - scorciatoie" width="180"> | **[Kronoterm - scorciatoie](#5-scheda-scorciatoie-come-scorciatoie-del-portale)** | `custom:kronoterm-shortcuts-card` | Pulsanti rotondi per accendere o spegnere la pompa, antilegionella, riscaldamento rapido dell'acqua, circolazione e fonti di calore. |
@@ -120,6 +120,8 @@ style: mista
 | `status_entity` | entità | automatica | sensore *Funzione della pompa adesso* |
 | `power_entity` | entità | automatica | un tuo sensore di potenza elettrica, in W o kW (contatore, pinza amperometrica o presa): prende il posto del consumo Kronoterm |
 | `outdoor_temp_entity` | entità | automatica | un tuo sensore di temperatura esterna, in °C o °F (mostrato in °C): prende il posto del valore Kronoterm |
+| `consumption_chart` | `true`, `false` | `true` | grafico dei consumi delle ultime 24 ore, sotto i numeri |
+| `chart_style` | `curva`, `barre`, `striscia` | `curva` | stile di quel grafico |
 
 **I tre aspetti**
 
@@ -187,10 +189,36 @@ power_entity: sensor.contatore_potenza
 outdoor_temp_entity: sensor.termometro_esterno
 ```
 
+**Consumi delle ultime 24 ore**
+
+Sotto i numeri, in tutti e tre gli aspetti, un grafico mostra quanto ha consumato la pompa nelle ultime 24 ore e quando ci sono stati i picchi. `chart_style` sceglie uno di tre stili:
+
+- `curva` - una curva dai colori freddi a quelli caldi, con potenza e ora del picco più alto, ora degli altri picchi, media ed energia stimata;
+- `barre` - una barra ogni 15 minuti, verde, gialla, e rossa oltre il 70% del massimo, con la media tratteggiata;
+- `striscia` - l'energia stimata e i tre picchi più alti con ora e potenza, una striscia di colore delle 24 ore e sotto una piccola curva.
+
+| `curva` | `barre` | `striscia` |
+| --- | --- | --- |
+| <img src="../images/base/base-consumi-curva.png" alt="Scheda Base, grafico 'curva': curva colorata con il picco di 2,4 kW alle 07:40" width="250"> | <img src="../images/base/base-consumi-barre.png" alt="Scheda Base, grafico 'barre': barre verdi, gialle e rosse con la linea della media" width="250"> | <img src="../images/base/base-consumi-striscia.png" alt="Scheda Base, grafico 'striscia': 19 kWh, tre picchi numerati, striscia di colore e curva" width="250"> |
+
+```yaml
+# aggiungi questa riga alla scheda
+chart_style: barre
+```
+
+Con `consumption_chart: false` il grafico non si vede.
+
+- **Dati:** lo storico che Home Assistant conserva per il sensore usato da *Consumo* (`power_entity` se lo imposti, altrimenti quello Kronoterm), in W o kW. Si rilegge circa ogni 5 minuti. Ogni punto è il valore più alto di 5 minuti (15 nelle barre e nella striscia).
+- **Energia (kWh):** è una stima ricavata dalla potenza, non la lettura di un contatore.
+- **Picchi:** al massimo tre, distanti almeno 45 minuti e sopra il 60% del massimo. Se due scritte si sovrapporrebbero, una non si mostra.
+- **Leggere un valore:** passa il puntatore o il dito sul grafico, oppure selezionalo con Tab e usa le frecce (Pag su e Pag giù spostano di un'ora, Esc chiude).
+- **Senza storico:** se il sensore è escluso dal recorder, ha meno di 6 valori in 24 ore o un'altra unità, il grafico non c'è. Con meno di 20 ore di dati compare "dati parziali".
+- **Dalla tavolozza** puoi accendere o spegnere il grafico e cambiarne lo stile; come le altre scelte della tavolozza, vale solo su quel dispositivo.
+
 **Come scegliere aspetto e colore**
 
 - **Dall'editor:** *Modifica dashboard*, poi la matita della scheda. Scegli l'aspetto dalle miniature e il colore dai pallini o con il campo esadecimale. Sotto ci sono il sensore dei consumi, quello della temperatura esterna, l'interruttore *Pannelli FV* e, con i pannelli accesi, il sensore di produzione. Vale per tutti.
-- **Dalla scheda:** il pulsante tavolozza in alto a destra apre le stesse scelte: aspetto, colore, interruttore *Pannelli FV* e tre menu con i sensori di Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* e, con i pannelli accesi, *Sensore produzione FV*. *Predefinito Kronoterm* torna al valore Kronoterm, *Nessuno* toglie il sensore di produzione. La scelta è salvata nel browser e vale **solo su quel dispositivo**, dove vince sulla configurazione. Si toglie tornando al valore configurato. Le scelte della tavolozza restano nel browser di quel dispositivo anche se modifichi altre opzioni della scheda; un valore scritto nell'editor o nello YAML vince per quell'opzione. Un valore scelto nell'editor toglie subito, su quel dispositivo, la scelta della tavolozza che lo copriva, anche se poi annulli la modifica. Le schede Base sullo stesso dispositivo condividono queste scelte per le opzioni configurate con lo stesso valore. Con `quick_switch: false` il pulsante sparisce e le scelte salvate non contano. Mentre modifichi la dashboard la scheda mostra sempre la configurazione.
+- **Dalla scheda:** il pulsante tavolozza in alto a destra apre le stesse scelte: aspetto, colore, interruttore *Pannelli FV*, interruttore *Consumi 24 ore* con i tre stili del grafico, e tre menu con i sensori di Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* e, con i pannelli accesi, *Sensore produzione FV*. *Predefinito Kronoterm* torna al valore Kronoterm, *Nessuno* toglie il sensore di produzione. La scelta è salvata nel browser e vale **solo su quel dispositivo**, dove vince sulla configurazione. Si toglie tornando al valore configurato. Le scelte della tavolozza restano nel browser di quel dispositivo anche se modifichi altre opzioni della scheda; un valore scritto nell'editor o nello YAML vince per quell'opzione. Un valore scelto nell'editor toglie subito, su quel dispositivo, la scelta della tavolozza che lo copriva, anche se poi annulli la modifica. Le schede Base sullo stesso dispositivo condividono queste scelte per le opzioni configurate con lo stesso valore. Con `quick_switch: false` il pulsante sparisce e le scelte salvate non contano. Mentre modifichi la dashboard la scheda mostra sempre la configurazione.
 
 > **La tavolozza vale solo su quel dispositivo.** La scheda non può scrivere nella configurazione della dashboard. Per avere gli stessi sensori su tutti i dispositivi imposta `power_entity`, `outdoor_temp_entity` e `pv_entity` nell'editor della scheda o nello YAML.
 
@@ -223,7 +251,7 @@ Un elemento senza la sua entità, o un numero senza valore, non si vede: nessun 
 - **Sbrinamento:** in tutti gli aspetti l'unità si copre di brina, con vapore e gocce. Non è un aspetto da scegliere: compare da solo.
 - **Pannelli fotovoltaici:** raggi di sole, riflesso e un flusso di scintille verso la casa quando `pv_entity` dice che stanno producendo, più vivaci con più potenza.
 - **Cielo:** alba, giorno, tramonto e notte, vedi *Giorno e notte* qui sopra.
-- Se il dispositivo chiede di ridurre le animazioni, tutto resta fermo; il cartellino del fotovoltaico con la potenza rimane.
+- Se il dispositivo chiede di ridurre le animazioni, tutto resta fermo; il cartellino del fotovoltaico con la potenza rimane, e il grafico compare senza effetto d'ingresso.
 
 La scena dello sbrinamento:
 

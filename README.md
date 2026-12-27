@@ -16,7 +16,7 @@ These are the cards the integration adds to Home Assistant. The names are in Ita
 
 | Preview | Name in the card picker | YAML type | What it is for |
 | --- | --- | --- | --- |
-| <img src="docs/images/cards/thumb-base.png" alt="Preview of the card Kronoterm - Base" width="180"> | **[Kronoterm - Base](docs/cards/README.en.md#1-base-card-main-card)** | `custom:kronoterm-base-card` | The main card: the whole system in one animated drawing, with temperatures, inverter frequency and consumption. |
+| <img src="docs/images/cards/thumb-base.png" alt="Preview of the card Kronoterm - Base" width="180"> | **[Kronoterm - Base](docs/cards/README.en.md#1-base-card-main-card)** | `custom:kronoterm-base-card` | The main card: the whole system in one animated drawing, with temperatures, inverter frequency, consumption and a chart of the last 24 hours. |
 | <img src="docs/images/cards/thumb-system.png" alt="Preview of the card Kronoterm - controllo del sistema" width="180"> | **[Kronoterm - controllo del sistema](docs/cards/README.en.md#2-system-card-like-the-portal-controllo-del-sistema)** | `custom:kronoterm-system-card` | What the pump is doing now, flow, return and pressure, and the state of tank, floor heating and hot water. |
 | <img src="docs/images/cards/thumb-control-floor.png" alt="Preview of the card Kronoterm - comandi circuito" width="180"> | **[Kronoterm - comandi circuito](docs/cards/README.en.md#3-control-card-floor-heating-like-the-portal-base-page)** | `custom:kronoterm-control-card`<br>needs `circuit: floor` or `circuit: dhw` | Set temperature, Comfort and Eco offsets and OFF / AUTO / ON mode of one circuit. Chapter: [floor heating](docs/cards/README.en.md#3-control-card-floor-heating-like-the-portal-base-page), [hot water](docs/cards/README.en.md#4-control-card-hot-water). |
 | <img src="docs/images/cards/thumb-shortcuts.png" alt="Preview of the card Kronoterm - scorciatoie" width="180"> | **[Kronoterm - scorciatoie](docs/cards/README.en.md#5-shortcuts-card-like-the-portal-scorciatoie)** | `custom:kronoterm-shortcuts-card` | Round buttons for pump on/off, antilegionella, fast water heating, circulation and heat sources. |
@@ -153,7 +153,8 @@ style: mista
 - `solar_panels: true` draws photovoltaic panels on the roof (`fedele` and `mista`). With `pv_entity`, a sensor of the power produced in W or kW, they are animated while they produce.
 - `power_entity`: your own electric power sensor (W or kW) in place of the Kronoterm consumption.
 - `outdoor_temp_entity`: your own outdoor temperature sensor (°C or °F) in place of the Kronoterm one.
-- `quick_switch: false` hides the palette button, which changes look, colour, panels and sensors only on the device in use.
+- `chart_style`: style of the chart of the consumption of the last 24 hours, `curva` (default), `barre` or `striscia`. `consumption_chart: false` removes the chart. It needs the history of the consumption sensor in Home Assistant.
+- `quick_switch: false` hides the palette button, which changes look, colour, panels, chart and sensors only on the device in use.
 
 The sky follows the time of day, and the solar panels show what they produce. All the looks and scenes are in the guide:
 

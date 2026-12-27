@@ -993,7 +993,7 @@ test("scheda Base: la scelta salvata nel browser vince sulla configurazione, opz
     card._choose({ color: "bianco" });
     assert.deepEqual(data, { [BASE_KEY]: saved({ look: ["fedele", "mista"], color: ["bianco", "grigio"] }) });
     card._preview = true;
-    assert.deepEqual(card._look(), { look: "mista", color: "grigio", solar: false, power: "", out: "", pv: "" });
+    assert.deepEqual(card._look(), { look: "mista", color: "grigio", solar: false, power: "", out: "", pv: "", chart: true, chartStyle: "curva" });
     card._preview = false;
     card._choose({ look: "mista" });
     assert.deepEqual(data, { [BASE_KEY]: saved({ color: ["bianco", "grigio"] }) });
@@ -1006,8 +1006,8 @@ test("scheda Base: cambiare la configurazione non fa perdere le altre scelte del
   const data = store({});
   try {
     const card = loaded({});
-    for (const change of [{ look: "schema" }, { color: "antracite" }, { solar: true }, { power: METER }, { out: OUT }, { pv: PV }]) card._choose(change);
-    const all = { look: "schema", color: "antracite", solar: true, power: METER, out: OUT, pv: PV };
+    for (const change of [{ look: "schema" }, { color: "antracite" }, { solar: true }, { power: METER }, { out: OUT }, { pv: PV }, { chart: false }, { chartStyle: "barre" }]) card._choose(change);
+    const all = { look: "schema", color: "antracite", solar: true, power: METER, out: OUT, pv: PV, chart: false, chartStyle: "barre" };
     const before = data[BASE_KEY];
     /* due ricaricamenti: stesse scelte, voce intatta */
     assert.deepEqual(loaded({})._look(), all);
@@ -1027,7 +1027,7 @@ test("scheda Base: cambiare la configurazione non fa perdere le altre scelte del
 test("scheda Base: dati salvati rovinati o di una versione precedente non contano e non danno errori", () => {
   const old = { "kronoterm-base-card:mista:grigio": '{"look":"schema","color":"bianco","solar":true}' };
   const data = store({ ...old });
-  const conf = { look: "mista", color: "grigio", solar: false, power: "", out: "", pv: "" };
+  const conf = { look: "mista", color: "grigio", solar: false, power: "", out: "", pv: "", chart: true, chartStyle: "curva" };
   try {
     assert.deepEqual(loaded({})._look(), conf);
     const broken = ["{rotto", "null", "7", '"testo"', "[1]", '{"look":"schema","color":null,"solar":true}',
@@ -1094,8 +1094,8 @@ test("editor della scheda Base: ogni scelta emette config-changed e conserva le 
   assert.equal(e.last().title, "Casa");
   e.change("name", "");
   assert.ok(!("title" in e.last()));
-  assert.equal(count(e.html(), 'role="radiogroup"'), 2);
-  assert.equal(count(e.html(), 'role="radio"'), 7);
+  assert.equal(count(e.html(), 'role="radiogroup"'), 3);
+  assert.equal(count(e.html(), 'role="radio"'), 10);
   assert.match(e.html(), /role="switch"/);
 });
 
@@ -1118,8 +1118,8 @@ test("editor della scheda Base: il valore scelto nell'editor vince sulla tavoloz
   store({});
   try {
     const card = loaded({});
-    for (const change of [{ look: "schema" }, { color: "antracite" }, { solar: true }, { power: METER }, { out: OUT }, { pv: PV }]) card._choose(change);
-    const all = { look: "schema", color: "antracite", solar: true, power: METER, out: OUT, pv: PV };
+    for (const change of [{ look: "schema" }, { color: "antracite" }, { solar: true }, { power: METER }, { out: OUT }, { pv: PV }, { chart: false }, { chartStyle: "barre" }]) card._choose(change);
+    const all = { look: "schema", color: "antracite", solar: true, power: METER, out: OUT, pv: PV, chart: false, chartStyle: "barre" };
     const e = editor({});
     e.change("name", "Casa");
     assert.deepEqual(loaded(e.last())._look(), all);
@@ -1132,7 +1132,11 @@ test("editor della scheda Base: il valore scelto nell'editor vince sulla tavoloz
     e.click(null, "solar_panels");
     e.click(null, "solar_panels");
     for (const key of ["power_entity", "outdoor_temp_entity", "pv_entity"]) { e.change(key, "sensor.altro"); e.change(key, ""); }
-    assert.deepEqual(loaded(e.last())._look(), { look: "mista", color: "grigio", solar: false, power: "", out: "", pv: "" });
+    e.click(null, "consumption_chart");
+    e.click(null, "consumption_chart");
+    e.click({ chart: "striscia" });
+    e.click({ chart: "curva" });
+    assert.deepEqual(loaded(e.last())._look(), { look: "mista", color: "grigio", solar: false, power: "", out: "", pv: "", chart: true, chartStyle: "curva" });
     /* premere il valore già configurato: la scheda sulla pagina lo riprende dopo la modifica della dashboard */
     const same = loaded({ style: "mista" });
     same._choose({ look: "schema" });
@@ -1206,7 +1210,7 @@ test("pannelli FV: l'interruttore nella tavolozza accende e spegne, e salva", ()
     card._config = {};
     const press = () => card._pick({ target: { closest: (sel) => (sel === ".tg" ? {} : null) } });
     press();
-    assert.deepEqual(card._look(), { look: "mista", color: "grigio", solar: true, power: "", out: "", pv: "" });
+    assert.deepEqual(card._look(), { look: "mista", color: "grigio", solar: true, power: "", out: "", pv: "", chart: true, chartStyle: "curva" });
     assert.deepEqual(data, { [BASE_KEY]: saved({ solar: [true, false] }) });
     press();
     assert.deepEqual(data, {});
@@ -1673,4 +1677,320 @@ test("scorciatoie: il regime su OFF chiede conferma nel pannello, gli altri regi
   k.card.hass = { states: { [reg.entity_id]: { ...reg, state: "off" } }, entities: k.card._hass.entities, callService: (...a) => calls.push(a) };
   btns.off.fn(); await k.flush();
   assert.equal(k.root.layers.length, 0);
+});
+
+/* ---------- scheda Base: consumi delle ultime 24 ore ---------- */
+
+const CHART_TO = Date.parse("2026-12-27T13:40:00Z"); // 14:40 a Roma
+const ROME = "Europe/Rome";
+/* Storico finto: [ore fa, stato]. */
+const past = (list, to = CHART_TO) => list.map(([h, s]) => ({ s: String(s), lu: (to - h * 3600000) / 1000 }));
+/* Una giornata a passi di 5 minuti: 400 W di fondo e i picchi [ora fa, W], larghi 30 minuti. */
+const dayOf = (peaks, k = 1, hours = 24) => Array.from({ length: hours * 12 }, (_, i) => hours - i / 12).map((h) => {
+  const w = Math.max(400, ...peaks.map(([p, top]) => (Math.abs(h - p) < 0.25 ? top - Math.abs(h - p) * 2000 : 0)));
+  return [h, w * k];
+});
+const THREE = [[7, 2400], [19.84, 1900], [17.17, 1740]];
+const useOf = (peaks = THREE, ...more) => L.useData(past(dayOf(peaks, ...more)), 1, CHART_TO);
+const STYLES = ["curva", "barre", "striscia"];
+const near = (a, b, d, text) => assert.ok(Math.abs(a - b) <= d, `${text || ""} ${a} ~ ${b}`);
+
+test("consumi: gli intervalli di 5 minuti tengono il picco breve, la media è pesata sul tempo", () => {
+  /* 20 secondi a 3000 W in mezzo a 300 W */
+  const d = L.useData(past([[24, 300], [20, 300], [12, 300], [10 - 60 / 3600, 3000], [10 - 80 / 3600, 300], [5, 300]]), 1, CHART_TO);
+  assert.equal(d.slots.length, 288);
+  assert.equal(d.max, 3000);
+  const i = d.slots.findIndex((s) => s.max === 3000);
+  assert.equal(i, 14 * 12);
+  near(d.slots[i].mean, 300 + (2700 * 20) / 300, 0.01);
+  assert.equal(d.slots[i].at, CHART_TO - 10 * 3600000 + 60000);
+  near(d.kwh, 0.3 * 24 + (2.7 * 20) / 3600, 1e-6);
+  assert.equal(d.hours, 24);
+});
+
+test("consumi: energia per tempi irregolari, i buchi non contano, gli stati non validi si ignorano", () => {
+  const d = L.useData(past([[30, 1000], [23, 2000], [22, "unavailable"], [12, 500], [8, "unknown"], [7, ""], [6, 1000], [5.5, "abc"], [5, 1000], [4, -50]]), 1, CHART_TO);
+  /* 1 h a 1000 (lo stato di prima dell'inizio), 1 h a 2000, 4 h a 500, 0,5 h e 1 h a 1000, 4 h a 0 */
+  near(d.kwh, 1 + 2 + 2 + 0.5 + 1, 1e-9);
+  near(d.hours, 11.5, 1e-9);
+  near(d.avg, 6500 / 11.5, 1e-6);
+  assert.equal(d.slots[36], null);
+  assert.equal(d.slots[287].max, 0);
+});
+
+test("consumi: W e kW danno lo stesso grafico, la scala segue i valori", () => {
+  const w = useOf();
+  const kw = L.useData(past(dayOf(THREE, 0.001)), 1000, CHART_TO);
+  near(kw.max, w.max, 1e-6);
+  for (const style of STYLES) assert.equal(L.useSection(kw, style, 420, ROME).html, L.useSection(w, style, 420, ROME).html);
+  assert.match(L.useSection(w, "curva", 420, ROME).html, />kW<\/text>/);
+  const small = L.useSection(useOf(THREE, 0.3), "curva", 420, ROME).html;
+  assert.match(small, /text-anchor="end">W<\/text>/);
+  assert.match(small, /picco 720 W alle 07:40/);
+  assert.doesNotMatch(small, /\d kW</);
+  assert.deepEqual(L.useTicks(2.4, 4), [1, 2]);
+  assert.deepEqual(L.useTicks(720, 4), [200, 400, 600]);
+  assert.deepEqual(L.useTicks(0, 4), []);
+  for (let max = 0.03; max < 90000; max *= 1.07) for (const most of [4, 2.9]) { const n = L.useTicks(max, most).length; assert.ok(n >= 1 && n <= most, `${max}: ${n}`); }
+});
+
+test("consumi: niente dati, meno di 6 valori validi o storico rovinato non danno un grafico", () => {
+  for (const bad of [undefined, null, {}, [], [null], past([[5, 1], [4, 1], [3, 1], [2, 1], [1, 1]]), past(Array.from({ length: 20 }, (_, i) => [20 - i, "unavailable"]))]) assert.equal(L.useData(bad, 1, CHART_TO), null);
+  assert.ok(L.useData(past([[6, 1], [5, 1], [4, 1], [3, 1], [2, 1], [1, 1]]), 1, CHART_TO));
+  /* tutto a zero: nessun picco e nessun valore rotto */
+  const zero = L.useData(past(Array.from({ length: 24 }, (_, i) => [24 - i, 0])), 1, CHART_TO);
+  assert.deepEqual(L.usePeaks(zero), []);
+  for (const style of STYLES) assert.doesNotMatch(L.useSection(zero, style, 420, ROME).html, /NaN|undefined|null|Infinity|picco \d/);
+});
+
+test("consumi: i tre picchi più alti, distanti almeno 45 minuti, sopra il 60 % del massimo", () => {
+  const at = (list) => L.usePeaks(useOf(list)).map((p) => [Math.round(p.w), Number(((CHART_TO - p.at) / 3600000).toFixed(1))]);
+  assert.deepEqual(at(THREE).map((x) => x[1]), [7, 19.8, 17.2]);
+  assert.equal(at([...THREE, [12, 1600]]).length, 3);
+  assert.deepEqual(at([[7, 2400], [12, 1300]]), [[2400, 7]]); // 54 %
+  assert.equal(at([[7, 2400], [7.6, 2300]]).length, 1); // 36 minuti
+  assert.equal(at([[7, 2400], [8, 2300]]).length, 2);
+  /* un'oscillazione sul fianco non è un picco */
+  const side = Array.from({ length: 288 }, (_, i) => [24 - i / 12, 2400 - Math.abs(i - 100) * 8 + (i % 10 === 0 ? 30 : 0)]);
+  assert.equal(L.usePeaks(L.useData(past(side), 1, CHART_TO)).length, 1);
+});
+
+/* Scritte del disegno con il riquadro stimato: [testo, sinistra, destra, y]. */
+const textsOf = (html) => [...html.matchAll(/<text(?: class="([^"]*)")? x="([\d.-]+)" y="([\d.-]+)" text-anchor="(\w+)">([^<]+)</g)].map(([, cls, x, y, anchor, text]) => {
+  const w = text.length * (/c-big/.test(cls) ? 13 : 11) * 0.5;
+  const left = Number(x) - (anchor === "middle" ? w / 2 : w);
+  return [text, left, left + w, Number(y)];
+});
+
+test("consumi: le scritte non si sovrappongono e restano nella scheda, anche con picchi ai bordi o vicini", () => {
+  const cases = [THREE, [[24, 2400], [0.1, 1900]], [[0.05, 2400], [23.9, 1800]], [[7, 2400], [7.8, 2390], [8.6, 2380]], [[23, 2400], [23.9, 2350], [22.1, 2300]], []];
+  for (const list of cases) for (const style of STYLES) for (const W of [300, 320, 420, 520]) {
+    const texts = textsOf(L.useSection(useOf(list), style, W, ROME).html);
+    assert.ok(texts.length > 4);
+    texts.forEach(([text, l, r, y], i) => {
+      assert.ok(l >= 0 && r <= W, `${style} ${W}: "${text}" ${l}-${r}`);
+      for (const [other, l2, r2, y2] of texts.slice(i + 1)) assert.ok(r <= l2 || r2 <= l || Math.abs(y - y2) >= 9, `${style} ${W}: "${text}" e "${other}"`);
+    });
+  }
+  const taken = [[0, 0, 100, 20]];
+  assert.equal(L.placeLabel("07:40", 11, taken, [[50, 15]], [0, 200]), null);
+  assert.deepEqual(L.placeLabel("07:40", 11, taken, [[50, 15], [150, 15]], [0, 200]), { x: 150, y: 15 });
+  assert.equal(taken.length, 2);
+});
+
+test("consumi: ogni stile ha i suoi elementi, con ore locali ogni 6 e il segno ora", () => {
+  const html = Object.fromEntries(STYLES.map((s) => [s, L.useSection(useOf(), s, 420, ROME).html]));
+  for (const s of STYLES) {
+    assert.match(html[s], new RegExp(`data-chart-style="${s}"`));
+    assert.deepEqual([...html[s].matchAll(/<text class="c-h[^>]*>([^<]+)</g)].map((m) => m[1]), ["18:00", "00:00", "06:00", "12:00", "ora"]);
+    assert.doesNotMatch(html[s], /NaN|undefined|null|N\/A|Infinity|dati parziali/);
+    const ids = new Set([...html[s].matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+    for (const [, id] of html[s].matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.has(id), id);
+    /* la scala della potenza c'è in tutti e tre */
+    assert.match(html[s], /text-anchor="end">2<\/text>.*text-anchor="end">kW<\/text>/);
+  }
+  assert.match(html.curva, /class="c-big"[^>]*>picco 2,4 kW alle 07:40</);
+  assert.equal(count(html.curva, 'class="c-dot"'), 2);
+  assert.match(html.curva, /media <strong>[\d,]+ (kW|W)<\/strong> · stima <strong>\d+ kWh<\/strong>/);
+  assert.equal(count(html.barre, 'class="c-b"'), 96);
+  assert.match(html.barre, /class="c-avg".*media [\d,]+ kW/);
+  assert.match(html.barre, /basso.*medio.*picco, oltre il 70% del massimo/);
+  /* rosse solo le barre sopra il 70 % del massimo */
+  const red = L.useSection(useOf(), "barre", 420, ROME).view.bins.filter((b) => b.w > 0.7 * 2400).length;
+  assert.equal(count(html.barre, 'fill="#ff5a4a"'), red);
+  assert.equal(count(html.striscia, 'class="c-q"'), 96);
+  assert.equal(count(html.striscia, 'class="c-n"'), 3);
+  assert.match(html.striscia, /<b>\d+<u>kWh<\/u><\/b><small>stima 24 ore<\/small>/);
+  assert.deepEqual([...html.striscia.matchAll(/<\/i>(\d\d:\d\d)<\/small><b>([\d,]+)<u>kW/g)].map((m) => [m[1], m[2]]), [["07:40", "2,4"], ["18:50", "1,9"], ["21:30", "1,7"]]);
+  /* bollini vicini: si allargano */
+  const x = [...L.useSection(useOf([[7, 2400], [7.8, 2390], [8.6, 2380]]), "striscia", 320, ROME).html.matchAll(/class="c-n" cx="([\d.]+)"/g)].map((m) => Number(m[1]));
+  assert.equal(x.length, 3);
+  for (let i = 1; i < 3; i++) assert.ok(x[i] - x[i - 1] >= 18.9);
+});
+
+test("consumi: dati parziali sotto 20 ore, e un buco interrompe la curva", () => {
+  const short = useOf([[7, 2400]], 1, 9);
+  for (const style of STYLES) assert.match(L.useSection(short, style, 420, ROME).html, /<div class="c-par">dati parziali: 9 ore su 24<\/div>/);
+  assert.match(L.useSection(short, "striscia", 420, ROME).html, /stima 9 ore/);
+  assert.doesNotMatch(L.useSection(useOf([], 1, 21), "curva", 420, ROME).html, /dati parziali/);
+  const hole = L.useData(past(dayOf(THREE).map(([h, w]) => [h, h > 10 && h < 12 ? "unavailable" : w])), 1, CHART_TO);
+  assert.equal(count(L.useSection(hole, "curva", 420, ROME).html, 'class="c-ln"'), 2);
+});
+
+test("consumi: etichetta con i picchi e testo equivalente per il lettore di schermo", () => {
+  const html = L.useSection(useOf(), "curva", 420, ROME).html;
+  assert.match(html, /tabindex="0" role="img" aria-label="Grafico dei consumi delle ultime 24 ore: picco 2,4 kW alle 07:40, poi 1,9 kW alle 18:50 e 1,7 kW alle 21:30\. Con le frecce si leggono i valori\."><svg [^>]*aria-hidden="true"/);
+  assert.match(html, /<p class="sr">Media [\d,]+ k?W, energia stimata \d+ kWh\. Media ogni 6 ore: dalle 14:40 [\d,]+ k?W, dalle 20:40 .*, dalle 02:40 .*, dalle 08:40 .*\.<\/p>/);
+  assert.match(html, /role="status"/);
+});
+
+test("consumi: posizione del cursore dalla coordinata", () => {
+  const { view } = L.useSection(useOf(), "curva", 420, ROME);
+  assert.deepEqual([view.x0, view.x1, view.bins.length], [36, 404, 288]);
+  assert.equal(L.useSlotAt(-50, view), 0);
+  assert.equal(L.useSlotAt(36, view), 0);
+  assert.equal(L.useSlotAt(220, view), 144);
+  assert.equal(L.useSlotAt(404, view), 287);
+  assert.equal(L.useSlotAt(9999, view), 287);
+  assert.deepEqual([view.bins[view.start].hm, Math.round(view.bins[view.start].w)], ["07:40", 2400]);
+  assert.equal(L.useSection(useOf(), "barre", 420, ROME).view.bins.length, 96);
+});
+
+/* Scheda viva: conta le letture dello storico, l'orologio è finto. */
+function chartCard(t, config, over, history) {
+  t.mock.timers.enable({ apis: ["Date"], now: CHART_TO });
+  const calls = [];
+  const card = Object.create(L.KronotermBaseCard.prototype);
+  const hass = (changes) => {
+    const h = { states: {}, entities: {}, config: { time_zone: ROME }, callWS: (m) => { calls.push(m); return history(m.entity_ids[0]); } };
+    for (const [id, v] of Object.entries({ ...BASE_HOME, ...over, ...changes })) {
+      const [state, attributes] = Array.isArray(v) ? v : [v, {}];
+      h.states[id] = { entity_id: id, state, attributes };
+      h.entities[id] = { platform: "kronoterm", translation_key: id.split(".")[1] };
+    }
+    return h;
+  };
+  const part = { innerHTML: "", setAttribute() {}, querySelector: () => part };
+  Object.assign(card, { _config: config, _card: { innerHTML: "", firstElementChild: part, querySelector: () => null } });
+  Object.defineProperty(card, "shadowRoot", { value: { activeElement: null } });
+  const settle = () => new Promise((r) => setImmediate(r));
+  return { card, calls, settle, update: (changes) => { card.hass = hass(changes); }, chart: () => card._shown.parts.chart };
+}
+const POWER = "sensor.current_heating_cooling_power";
+const serve = (id) => Promise.resolve({ [id]: past(dayOf(THREE), Date.now()) });
+
+test("consumi: una lettura sola per 24 ore, non a ogni aggiornamento, poi ogni 5 minuti", async (t) => {
+  const c = chartCard(t, {}, {}, serve);
+  c.update();
+  assert.equal(c.chart(), "");
+  assert.deepEqual(c.calls, [{ type: "history/history_during_period", start_time: "2026-12-26T13:40:00.000Z", entity_ids: [POWER], minimal_response: true, no_attributes: true }]);
+  await c.settle();
+  const first = c.chart();
+  assert.match(first, /data-chart-style="curva"/);
+  for (let i = 0; i < 20; i++) c.update({ [POWER]: [String(1500 + i), { unit_of_measurement: "W" }] });
+  await c.settle();
+  assert.equal(c.calls.length, 1);
+  assert.equal(c.chart(), first);
+  t.mock.timers.setTime(CHART_TO + 299000);
+  c.update();
+  assert.equal(c.calls.length, 1);
+  t.mock.timers.setTime(CHART_TO + 301000);
+  c.update();
+  c.update();
+  assert.equal(c.calls.length, 2);
+  await c.settle();
+  assert.match(c.chart(), /data-chart-style="curva"/);
+});
+
+test("consumi: con un altro sensore si rilegge, tornando al primo si usa quello già letto", async (t) => {
+  store({});
+  try {
+    const c = chartCard(t, {}, { [METER]: ["1.2", { unit_of_measurement: "kW" }] }, serve);
+    c.update();
+    await c.settle();
+    c.card._choose({ power: METER });
+    assert.deepEqual(c.calls.map((m) => m.entity_ids[0]), [POWER, METER]);
+    await c.settle();
+    assert.match(c.chart(), /class="cs/);
+    c.card._choose({ power: "" });
+    c.card._choose({ chartStyle: "barre" });
+    assert.match(c.chart(), /data-chart-style="barre"/);
+    assert.equal(c.calls.length, 2);
+    c.card._choose({ chart: false });
+    assert.equal(c.chart(), "");
+  } finally { delete global.localStorage; }
+});
+
+test("consumi: senza storico, con errori, unità sconosciute o opzione spenta la sezione non c'è", async (t) => {
+  const c = chartCard(t, { consumption_chart: false }, {}, serve);
+  c.update();
+  assert.equal(c.calls.length, 0);
+  assert.equal(c.chart(), "");
+  t.mock.timers.reset();
+  for (const history of [() => Promise.resolve({}), () => Promise.resolve(null), (id) => Promise.resolve({ [id]: past([[3, 1], [2, 1]]) })]) {
+    const x = chartCard(t, {}, {}, history);
+    x.update();
+    await x.settle();
+    assert.equal(x.chart(), "");
+    t.mock.timers.reset();
+  }
+  const energy = chartCard(t, {}, { [POWER]: ["12", { unit_of_measurement: "kWh" }] }, serve);
+  energy.update();
+  assert.equal(energy.calls.length, 0);
+  t.mock.timers.reset();
+  /* errore: si riprova dopo un minuto; il grafico già letto resta, ma non oltre mezz'ora */
+  let ok = true;
+  const e = chartCard(t, {}, {}, (id) => (ok ? serve(id) : Promise.reject(new Error("no"))));
+  e.update();
+  await e.settle();
+  ok = false;
+  t.mock.timers.setTime(CHART_TO + 301000);
+  e.update();
+  await e.settle();
+  assert.equal(e.calls.length, 2);
+  assert.notEqual(e.chart(), "");
+  e.update();
+  assert.equal(e.calls.length, 2);
+  t.mock.timers.setTime(CHART_TO + 362000);
+  e.update();
+  assert.equal(e.calls.length, 3);
+  await e.settle();
+  t.mock.timers.setTime(CHART_TO + 1801000);
+  e.update();
+  assert.equal(e.chart(), "");
+});
+
+test("consumi: configurazione, predefiniti e valori non validi", () => {
+  assert.deepEqual([loaded({})._look().chart, loaded({})._look().chartStyle], [true, "curva"]);
+  assert.deepEqual([loaded({ consumption_chart: false })._look().chart, loaded({ chart_style: "striscia" })._look().chartStyle], [false, "striscia"]);
+  for (const style of STYLES) assert.ok(cssOf(L.KronotermBaseCard, { chart_style: style }));
+  assert.throws(() => cssOf(L.KronotermBaseCard, { chart_style: "torta" }), /curva, barre oppure striscia/);
+  assert.equal(loaded({}).getCardSize(), 16);
+  assert.equal(loaded({ consumption_chart: false }).getCardSize(), 12);
+});
+
+test("consumi: la tavolozza salva grafico e stile senza perdere le altre scelte", () => {
+  const data = store({ [BASE_KEY]: saved({ look: ["schema", "mista"], power: [METER, ""] }) });
+  try {
+    const card = loaded({});
+    card._pick({ target: { closest: (sel) => (sel === "[role=radio]" ? { dataset: { chart: "striscia" } } : null) } });
+    card._pick({ target: { closest: (sel) => (sel === ".tg" ? { dataset: { key: "consumption_chart" } } : null) } });
+    assert.deepEqual(JSON.parse(data[BASE_KEY]), JSON.parse(saved({ look: ["schema", "mista"], power: [METER, ""], chartStyle: ["striscia", "curva"], chart: [false, true] })));
+    const { look, power, solar, chart, chartStyle } = loaded({})._look();
+    assert.deepEqual([look, power, solar, chart, chartStyle], ["schema", METER, false, false, "striscia"]);
+    /* la configurazione vince solo per l'opzione cambiata */
+    assert.deepEqual([loaded({ chart_style: "barre" })._look().chartStyle, loaded({ chart_style: "barre" })._look().chart, loaded({ chart_style: "barre" })._look().look], ["barre", false, "schema"]);
+    assert.deepEqual([loaded({ quick_switch: false })._look().chartStyle, loaded({ quick_switch: false })._look().chart], ["curva", true]);
+    data[BASE_KEY] = saved({ chart: ["no", true], chartStyle: ["torta", "curva"], look: ["fedele", "mista"] });
+    assert.deepEqual([loaded({})._look().chart, loaded({})._look().chartStyle, loaded({})._look().look], [true, "curva", "fedele"]);
+  } finally { delete global.localStorage; }
+});
+
+test("editor della scheda Base: grafico dei consumi e stile, le chiavi uguali al predefinito spariscono", () => {
+  const e = editor({ type: "x", power_entity: METER });
+  assert.match(e.html(), /data-key="consumption_chart" role="switch"/);
+  assert.deepEqual([...e.html().matchAll(/role="radio" data-chart="(\w+)"/g)].map((m) => m[1]), STYLES);
+  e.click(null, "consumption_chart");
+  assert.deepEqual(e.last(), { type: "x", power_entity: METER, consumption_chart: false });
+  e.click(null, "consumption_chart");
+  assert.deepEqual(e.last(), { type: "x", power_entity: METER });
+  e.click({ chart: "barre" });
+  assert.deepEqual(e.last(), { type: "x", power_entity: METER, chart_style: "barre" });
+  e.click({ chart: "curva" });
+  assert.deepEqual(e.last(), { type: "x", power_entity: METER });
+});
+
+test("consumi: l'animazione d'ingresso si ferma con prefers-reduced-motion e il grafico si usa da tastiera", () => {
+  const css = cssOf(L.KronotermBaseCard, {});
+  assert.match(css, /\.c-draw \.c-g svg\{animation:csin/);
+  assert.match(css, /prefers-reduced-motion:reduce\)\{\*\{animation:none!important\}/);
+  assert.match(css, /\.c-g:focus-visible\{outline:2px/);
+  const card = loaded({});
+  const moves = [];
+  card._view = L.useSection(useOf(), "curva", 420, ROME).view;
+  card._point = function (i) { this._slot = i; moves.push(i); };
+  const press = (key) => card._cursor({ type: "keydown", key, preventDefault() {}, target: { closest: () => ({}) } });
+  ["ArrowLeft", "ArrowRight", "ArrowLeft", "PageUp", "End", "ArrowRight", "Home", "ArrowLeft", "Escape", "Tab"].forEach(press);
+  const p = card._view.start;
+  assert.deepEqual(moves, [p, p + 1, p, p + 12, 287, 287, 0, 0, null]);
 });
