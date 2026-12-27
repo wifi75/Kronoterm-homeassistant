@@ -2,10 +2,10 @@
 
 ## Stato attuale
 
-- **Aggiornato:** 2026-12-27, versione pubblicata 1.27.3, branch `main`
-- **Fatto per ultimo:** conferma di spegnimento in un pannello dentro la scheda (pompa nelle scorciatoie, OFF nella scheda comandi); prima, scheda Base con tre aspetti, giorno e notte, pannelli fotovoltaici con produzione, sensori propri (consumi, produzione, temperatura esterna), guide e README in italiano
-- **In corso:** versione 1.27.4 pronta ma non committata: conferma anche per il regime OFF nelle scorciatoie (test e guide già aggiornati)
-- **Prossimo passo:** dopo il via dell'utente, commit, tag `v1.27.4`, release con `kronoterm.zip`
+- **Aggiornato:** 2026-12-27, versione pubblicata 1.27.3 (installata sull'impianto dell'utente), branch `main`
+- **Fatto per ultimo:** 1.27.3 (conferma di spegnimento in un pannello dentro la scheda); galleria giorno/notte/solare nelle guide; commit `4cd2232` con AGENTS.md, memory.md, TODO.md
+- **In corso:** versione 1.27.4 pronta ma non committata né pubblicata, contiene: conferma anche per il regime OFF nelle scorciatoie; scelte della tavolozza della scheda Base non più perse quando cambia la configurazione (chiave fissa `kronoterm-base-card:v2`, ogni voce con il valore configurato a cui si riferisce); verifica del salvataggio di tutte le scelte (editor, tavolozza, sensore FV) ancora in corso
+- **Prossimo passo:** a verifica finita e dopo il via dell'utente, commit, tag `v1.27.4`, release con `kronoterm.zip`, poi avvisare Home-Assistant-SSH
 - **Da verificare o in attesa:**
   - foto dei colori reali della pompa: bianco e antracite nella scheda Base sono solo esempi;
   - pagina principale del cloud (`TopPage=5`, `Subpage=3`) negata dal 2026-12-23: ricontrollare ogni tanto;
