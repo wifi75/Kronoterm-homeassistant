@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [Italiano](README.it.md) · **Deutsch** · [Slovenščina](README.sl.md)
 
-Die Integration enthält **fünf Kartentypen**, sieben Karten auf einem vollständigen Dashboard. Sie sind dem Kronoterm-Portal nachempfunden, sodass Sie alles an den gewohnten Stellen finden. Es muss nichts heruntergeladen und keine Ressource hinzugefügt werden: Die Karten werden zusammen mit der Integration installiert.
+Die Integration enthält **sechs Kartentypen**, acht Karten auf einem vollständigen Dashboard. Sie sind dem Kronoterm-Portal nachempfunden, sodass Sie alles an den gewohnten Stellen finden. Es muss nichts heruntergeladen und keine Ressource hinzugefügt werden: Die Karten werden zusammen mit der Integration installiert.
 
 ## Vorbereitung
 
@@ -21,61 +21,141 @@ Die Entitäten (Temperaturen, Offsets, Modi, Schalter) werden **automatisch gefu
 2. **Home Assistant neu starten** und beim ersten Mal die Integration unter *Einstellungen → Geräte & Dienste* hinzufügen.
 3. **Seite mit Strg+F5 neu laden** (Cmd+Umschalt+R auf dem Mac).
 4. Dashboard öffnen und **Dashboard bearbeiten** wählen (Stift oben rechts), dann **Karte hinzufügen**.
-5. **"Kronoterm" suchen** und eine Karte wählen. Die Karten haben keinen visuellen Editor: Es öffnet sich der bereits ausgefüllte YAML-Editor. Für das Warmwasser `circuit: floor` in `circuit: dhw` ändern.
+5. **"Kronoterm" suchen** und eine Karte wählen. Die Base-Karte hat einen visuellen Editor mit Vorschau. Die anderen Karten haben keinen: Es öffnet sich der bereits ausgefüllte YAML-Editor. Für das Warmwasser `circuit: floor` in `circuit: dhw` ändern.
 6. Oder **Manuell** wählen und einen der folgenden Blöcke einfügen. Dann **Speichern** und für jede Karte wiederholen.
 
-**Empfohlene Reihenfolge:** System, Bedienung Fußbodenheizung, Bedienung Warmwasser, Verknüpfungen, Zeitplan Fußbodenheizung, Zeitplan Warmwasser, Kompressor. Zuerst, was die Pumpe gerade tut, dann die täglichen Bedienelemente, dann die Zeitpläne und zuletzt der Verlauf des Kompressors, die höchste Karte. Diese Anleitung folgt derselben Reihenfolge.
+**Empfohlene Reihenfolge:** Base, System, Bedienung Fußbodenheizung, Bedienung Warmwasser, Verknüpfungen, Zeitplan Fußbodenheizung, Zeitplan Warmwasser, Kompressor. Zuerst die Base-Karte, die die ganze Anlage zusammenfasst, dann im Detail, was die Pumpe gerade tut, dann die täglichen Bedienelemente, dann die Zeitpläne und zuletzt der Verlauf des Kompressors, die höchste Karte. Diese Anleitung folgt derselben Reihenfolge.
 
 `circuit` ist für die Bedien- und Zeitplan-Karten erforderlich (`floor` oder `dhw`); `title` ist immer optional. Die anderen Schlüssel stehen im Kapitel der jeweiligen Karte.
 
 ```yaml
-# 1 - System
+# 1 - Base (Hauptkarte)
+type: custom:kronoterm-base-card
+style: mista
+```
+
+```yaml
+# 2 - System
 type: custom:kronoterm-system-card
 title: Wärmepumpe
 show_reservoir: true
 ```
 
 ```yaml
-# 2 - Bedienung Fußbodenheizung
+# 3 - Bedienung Fußbodenheizung
 type: custom:kronoterm-control-card
 circuit: floor
 title: Fußbodenheizung
 ```
 
 ```yaml
-# 3 - Bedienung Warmwasser
+# 4 - Bedienung Warmwasser
 type: custom:kronoterm-control-card
 circuit: dhw
 title: Warmwasser
 ```
 
 ```yaml
-# 4 - Verknüpfungen
+# 5 - Verknüpfungen
 type: custom:kronoterm-shortcuts-card
 title: Verknüpfungen
 ```
 
 ```yaml
-# 5 - Zeitplan Fußbodenheizung
+# 6 - Zeitplan Fußbodenheizung
 type: custom:kronoterm-schedule-card
 circuit: floor
 title: Zeitplan Fußbodenheizung
 ```
 
 ```yaml
-# 6 - Zeitplan Warmwasser
+# 7 - Zeitplan Warmwasser
 type: custom:kronoterm-schedule-card
 circuit: dhw
 title: Zeitplan Warmwasser
 ```
 
 ```yaml
-# 7 - Kompressor
+# 8 - Kompressor
 type: custom:kronoterm-compressor-card
 title: Kompressor
 ```
 
-## 1. Systemkarte (wie *Controllo del sistema* im Portal)
+## 1. Base-Karte (Hauptkarte)
+
+Die ganze Anlage auf einen Blick: Haus, Außeneinheit, Warmwasserspeicher und Fußbodenheizung, animiert je nachdem, was die Pumpe gerade tut. Die Zahlen sind die echten Werte Ihrer Sensoren; die Zeichnung darum herum ist dekorativ.
+
+![Base-Karte, Aussehen "mista"](../images/base.png)
+
+```yaml
+type: custom:kronoterm-base-card
+style: mista
+```
+
+**Optionen** (alle optional):
+
+| Option | Werte | Standard | Wirkung |
+| --- | --- | --- | --- |
+| `style` | `mista`, `fedele`, `schema` | `mista` | Aussehen der Zeichnung |
+| `unit_color` | `grigio`, `bianco`, `antracite` oder `"#rrggbb"` | `grigio` | Farbe der Außeneinheit |
+| `quick_switch` | `true`, `false` | `true` | Palettenknopf oben rechts |
+| `title` | Text | keiner | ersetzt den Zustand als Titel; der Zustand rückt darunter |
+| `status_entity` | Entität | automatisch | Sensor *Working function* |
+| `power_entity` | Entität | automatisch | eigener Sensor für die elektrische Leistung (Zähler oder Steckdose) |
+
+**Die drei Aussehen**
+
+- `mista` - Haus im Schnitt, mit der Einheit draußen, dem Speicher im Technikraum und dem beheizten Boden im Wohnzimmer; alle Zahlen stehen darunter.
+- `fedele` - das Haus schräg von oben, mit den Zahlen darum herum.
+- `schema` - Anlagenschema: Einheit, Rohre, Speicher und die Schichten des beheizten Bodens.
+
+**Farbe der Einheit.** `grigio` (hellgraue Seite, anthrazitfarbene Front) ist der Standard. `bianco` (weiß) und `antracite` (anthrazit) sind nur Beispiele, keine offiziellen Farben des Herstellers. Für jede andere Farbe schreiben Sie den Hexadezimalcode **in Anführungszeichen**: Ohne sie liest YAML `#` als Kommentar. Ein ungültiger Code gilt als `grigio`.
+
+```yaml
+# diese Zeilen zur Karte hinzufügen
+style: schema
+unit_color: "#6f8a7a"
+quick_switch: false
+```
+
+**Aussehen und Farbe wählen**
+
+- **Im Editor:** *Dashboard bearbeiten*, dann der Stift der Karte. Wählen Sie das Aussehen über die Miniaturen und die Farbe über die Punkte oder das Hexadezimalfeld. Das gilt für alle.
+- **Auf der Karte:** Der Palettenknopf oben rechts öffnet dieselbe Auswahl. Die Wahl wird im Browser gespeichert und gilt **nur auf diesem Gerät**, wo sie Vorrang vor der Konfiguration hat. Sie entfällt, wenn Sie wieder das konfigurierte Aussehen und die konfigurierte Farbe wählen oder beides im Editor ändern. Mit `quick_switch: false` verschwindet der Knopf, und gespeicherte Auswahlen zählen nicht. Beim Bearbeiten des Dashboards zeigt die Karte immer die Konfiguration.
+
+**Was jedes Element zeigt und was es braucht**
+
+Ein Element ohne seine Entität oder eine Zahl ohne Wert wird nicht angezeigt: keine leeren Kacheln.
+
+| Element | Was es zeigt | Entität (Schlüssel) |
+| --- | --- | --- |
+| Titel | was die Pumpe gerade tut | `working_function`, `defrost_status` |
+| *Accesa* / *Spenta* | Pumpe ein oder aus | `heatpump_switch`; ist der Zustand unbekannt, die Funktion der Pumpe |
+| *Riscald.*, *Acqua* | die laufende Funktion (Heizung, Wasser), immer nur eine | `working_function` |
+| *Sbrin.* | Abtauung läuft | `defrost_status` |
+| *Allarmi* | rot bei Warnung, Fehler oder Alarm | `error_warning`, `cloud_error` |
+| *Cloud* | das Cloud-Modul der Pumpe ist verbunden (nur Cloud-API) | `cloud_module_connection` |
+| Außentemperatur | Luft draußen | `temperature_outside` |
+| Fußbodenheizung | gemessene Temperatur und die, die die Pumpe anstrebt | Climate `loop_1_temperature`, `loop_1_room_current_setpoint` oder `loop_1_current_setpoint` |
+| *mandata* (unter der Fußbodenheizung) | Vorlauftemperatur: das Wasser am Eintritt des Bodenkreises | `loop_1_inlet_temperature` |
+| Warmwasser | dasselbe für den Speicher | Climate oder Sensor `dhw_temperature`, `dhw_current_setpoint` |
+| Inverter | Frequenz des Kompressors in Hz | `inverter_frequency` |
+| Verbrauch (*Consumo*) | elektrische Leistung jetzt | `current_heating_cooling_power` oder Heizleistung ÷ COP |
+| *Gas in uscita* | Gas am Austritt des Kompressors, **kein Wasser** | `temperature_compressor_outlet` |
+
+**Animationen**
+
+- **Warmwasser:** Die Rohre zum Speicher und die Rohrschlange leuchten. **Heizung:** die Rohre zum Boden und der Boden selbst. Immer nur eines, weil die Pumpe nur eine Sache auf einmal tut.
+- **Luft und Lamellen** bewegen sich, solange der Kompressor läuft (`compressor_running`). Die Geschwindigkeit folgt der Inverterfrequenz.
+- **Abtauung:** In jedem Aussehen ist die Einheit mit Reif bedeckt, mit Dampf und Tropfen. Das ist kein wählbares Aussehen: Es erscheint von selbst.
+- **Himmel:** Morgendämmerung, Tag, Sonnenuntergang und Nacht folgen `sun.sun` in der Zeitzone von Home Assistant; ohne `sun.sun` ist Sonnenaufgang um 7:30 und Sonnenuntergang um 17:30 Uhr. Das Wetter wird nicht gezeigt.
+- Wenn Ihr Gerät weniger Bewegung verlangt, steht alles still.
+
+Gibt es einen Kreis nicht (zum Beispiel kein Warmwasser), verschwindet er auch aus der Zeichnung.
+
+Die Karte ist immer dunkel, auch mit einem hellen Design.
+
+## 2. Systemkarte (wie *Controllo del sistema* im Portal)
 
 - **Kopfbereich:** was die Pumpe gerade tut, mit animiertem Symbol: Wasserhahn mit **fallendem Tropfen** für Warmwasser, Fußboden mit aufsteigender Wärme für Heizen. Darunter in drei Spalten: Vorlauftemperatur (*Mandata*), Rücklauftemperatur (*Ritorno*; Cloud-Sensoren `hp_outlet_temperature` / `hp_inlet_temperature`) und Systemdruck (*Pressione*). Mit `title` steht der Status unter dem Titel.
 - **Kacheln** (Speicher, Fußbodenheizung, Warmwasser): Modus, aktive Stufe, Umwälzpumpe (dreht sich im Betrieb), gemessene und berechnete Temperatur. Die Fußbodenheizung zeigt auch die Vorlauftemperatur des Kreises. Der Speicher zeigt die gemessene Temperatur, wenn er einen Fühler hat; sonst die berechnete mit dem Zusatz `calc.` und *N/A* nur, wenn beide fehlen.
@@ -92,7 +172,7 @@ type: custom:kronoterm-system-card
 - `show_reservoir` - `false` blendet den Speicher aus
 - `status_entity` - Sensor *Funzione della pompa adesso*
 
-## 2. Bedienkarte: Fußbodenheizung (wie die Seite *Base* des Portals)
+## 3. Bedienkarte: Fußbodenheizung (wie die Seite *Base* des Portals)
 
 Eine Karte pro Kreis, mit denselben vier Feldern wie im Portal:
 
@@ -125,9 +205,9 @@ circuit: floor
 - `current_setpoint_entity` - Sensor der berechneten Solltemperatur
 - `schedule_entity` - Zeitplan-Sensor (um die aktive Stufe zu kennen)
 
-## 3. Bedienkarte: Warmwasser
+## 4. Bedienkarte: Warmwasser
 
-Dieselbe Karte wie in [Kapitel 2](#2-bedienkarte-fußbodenheizung-wie-die-seite-base-des-portals), mit denselben Kacheln und optionalen Schlüsseln, für den Warmwasserkreis.
+Dieselbe Karte wie in [Kapitel 3](#3-bedienkarte-fußbodenheizung-wie-die-seite-base-des-portals), mit denselben Kacheln und optionalen Schlüsseln, für den Warmwasserkreis.
 
 ![Bedienkarte - Warmwasser](../images/control-dhw.png)
 
@@ -136,7 +216,7 @@ type: custom:kronoterm-control-card
 circuit: dhw
 ```
 
-## 4. Verknüpfungskarte (wie *Scorciatoie* im Portal)
+## 5. Verknüpfungskarte (wie *Scorciatoie* im Portal)
 
 Runde Tasten, blau wenn aktiv. Eine Taste erscheint **nur, wenn die passende Entität** in Ihrem System existiert:
 
@@ -158,7 +238,7 @@ type: custom:kronoterm-shortcuts-card
 
 - `title` - Titel der Karte
 
-## 5. Zeitplan-Karte: Fußbodenheizung
+## 6. Zeitplan-Karte: Fußbodenheizung
 
 Zeigt den Wochenplan eines Kreises und erlaubt, ihn zu ändern.
 
@@ -186,9 +266,9 @@ title: Orari riscaldamento a pavimento
 - `eco_offset_entity` - Entität des Eco-Offsets
 - `temperature_entity` - Entität der gemessenen Temperatur
 
-## 6. Zeitplan-Karte: Warmwasser
+## 7. Zeitplan-Karte: Warmwasser
 
-Dieselbe Karte wie in [Kapitel 5](#5-zeitplan-karte-fußbodenheizung), mit denselben optionalen Schlüsseln, für den Warmwasserkreis.
+Dieselbe Karte wie in [Kapitel 6](#6-zeitplan-karte-fußbodenheizung), mit denselben optionalen Schlüsseln, für den Warmwasserkreis.
 
 ![Zeitplan-Karte - Warmwasser](../images/schedule-dhw.png)
 
@@ -208,7 +288,7 @@ title: Orari acqua calda sanitaria
 - 15-Minuten-Schritte; das Portal erlaubt nur eine maximale Zahl von Wechseln pro Tag: Die Karte lehnt vor dem Senden ab, was das Portal nicht akzeptieren würde.
 - Endzeit *00:00* bedeutet Mitternacht (24:00).
 
-## 7. Kompressorkarte
+## 8. Kompressorkarte
 
 Wie stark der Kompressor arbeitet und was er verbraucht, auf einen Blick:
 

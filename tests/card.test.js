@@ -804,3 +804,250 @@ test("legenda delle ore per frequenza: allineata a destra, quella del grafico al
   assert.match(html, /<div class="lg r"><span>Ultime 24 ore:/);
   assert.match(cssOf(L.KronotermCompressorCard, {}), /\.lg\.r\{justify-content:flex-end\}/);
 });
+
+/* ---------- scheda Base ---------- */
+
+const BASE_HOME = {
+  "sensor.working_function": "dhw",
+  "binary_sensor.compressor_running": "on",
+  "binary_sensor.defrost_status": "off",
+  "switch.heatpump_switch": "on",
+  "sensor.error_warning": "no_error",
+  "binary_sensor.cloud_error": "off",
+  "binary_sensor.cloud_module_connection": "on",
+  "sensor.temperature_outside": ["5.3", { unit_of_measurement: "°C" }],
+  "climate.loop_1_temperature": ["heat", { current_temperature: 21.5, temperature: 21, preset_mode: "AUTO" }],
+  "sensor.loop_1_room_current_setpoint": "21.2",
+  "climate.dhw_temperature": ["heat", { current_temperature: 51.2, temperature: 48, preset_mode: "AUTO" }],
+  "sensor.dhw_current_setpoint": "45",
+  "sensor.inverter_frequency": ["71", { unit_of_measurement: "Hz" }],
+  "sensor.current_heating_cooling_power": ["1600", { unit_of_measurement: "W" }],
+  "sensor.temperature_compressor_outlet": ["79.7", { unit_of_measurement: "°C" }],
+};
+const base = (over, config) => render(L.KronotermBaseCard, { ...BASE_HOME, ...over }, config);
+const stageOf = (html) => Object.fromEntries([...html.match(/^<div class="scn stage" ([^>]*)>/)[1].matchAll(/([\w-]+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+const without = (...keys) => Object.fromEntries(Object.entries(BASE_HOME).filter(([k]) => !keys.includes(k)));
+/* Numeri mostrati, con etichetta e nota: "Esterna 5,3 °C aria". */
+const numbersOf = (html) => [...html.matchAll(/<small>(?:<svg .*?<\/svg>)?([^<]+)<\/small><b>([^<]+)<u>([^<]+)<\/u><\/b>(?:<span>([^<]+)<\/span>)?/g)].map((m) => [m[1], `${m[2]} ${m[3]}`, m[4] || ""].join("|"));
+/* Barra di stato: "Accesa: sì". */
+const barOf = (html) => [...html.matchAll(/<div role="listitem"[^>]*>.*?<\/svg>([^<]+)<span class="sr">([^<]+)<\/span>/g)].map((m) => m[1] + m[2]);
+const store = (data) => { global.localStorage = { getItem: (k) => (k in data ? data[k] : null), setItem: (k, v) => { data[k] = v; }, removeItem: (k) => { delete data[k]; } }; return data; };
+
+test("scheda Base: i tre aspetti mostrano gli stessi dati, senza valori rotti", () => {
+  const all = {
+    mista: ["Esterna|5,3 °C|aria", "Pavimento|21,5 °C|impostata 21,2", "Acqua calda|51,2 °C|impostata 45", "Inverter|71 Hz|", "Consumo|1,60 kW|", "Gas in uscita|79,7 °C|"],
+    fedele: ["Temp. esterna|5,3 °C|", "Acqua calda sanit.|51,2 °C|impostata 45 °C", "Risc. pavimento|21,5 °C|impostata 21,2 °C", "Inverter|71 Hz|", "Consumo|1,60 kW|", "Gas in uscita|79,7 °C|"],
+    schema: ["Inverter|71 Hz|", "Consumo|1,60 kW|", "Gas in uscita|79,7 °C|", "Acqua calda|51,2 °C|impostata 45", "Pavimento|21,5 °C|impostata 21,2", "Esterna|5,3 °C|aria"],
+  };
+  for (const [style, numbers] of Object.entries(all)) {
+    for (const fn of ["dhw", "heating", "standby", "cooling", "unavailable"]) {
+      const html = base({ "sensor.working_function": fn }, { style });
+      assert.equal(stageOf(html)["data-look"], style);
+      assert.deepEqual(numbersOf(html), numbers);
+      assert.doesNotMatch(html, /NaN|undefined|null|N\/A|Infinity/);
+    }
+    /* ogni riferimento interno del disegno esiste */
+    const html = base({}, { style });
+    const ids = new Set([...html.matchAll(/ id="([^"]+)"/g)].map((m) => m[1]));
+    for (const [, id] of html.matchAll(/url\(#([^)]+)\)/g)) assert.ok(ids.has(id), id);
+  }
+  assert.equal(stageOf(base({}, {}))["data-look"], "mista");
+});
+
+test("scheda Base: aspetto sconosciuto rifiutato, configurazione vuota accettata", () => {
+  assert.throws(() => cssOf(L.KronotermBaseCard, { style: "defrost" }), /mista, fedele oppure schema/);
+  assert.ok(cssOf(L.KronotermBaseCard, {}));
+  assert.deepEqual(L.KronotermBaseCard.getStubConfig(), { style: "mista" });
+});
+
+test("scheda Base: colore dell'unità, nomi, esadecimale e valori non validi", () => {
+  const color = (unit_color) => { const s = stageOf(base({}, { unit_color })); return [s["data-color"], (s.style.match(/--unit-custom:([^;]+)/) || [])[1]]; };
+  assert.deepEqual(color(undefined), ["grigio", undefined]);
+  assert.deepEqual(color("bianco"), ["bianco", undefined]);
+  assert.deepEqual(color("Antracite"), ["antracite", undefined]);
+  assert.deepEqual(color("#6F8A7A"), ["custom", "#6f8a7a"]);
+  assert.deepEqual(color("#abc"), ["custom", "#aabbcc"]);
+  for (const bad of ["#12", "rosso", "#zzzzzz", '#fff"><script>', 12, null]) assert.deepEqual(color(bad), ["grigio", undefined]);
+});
+
+test("scheda Base: una scena alla volta secondo la funzione, lo sbrinamento vince", () => {
+  const at = (over) => { const h = base(over); const s = stageOf(h); return [s["data-fn"], s["data-run"], (h.match(/<h2>(.*?)<\/h2>(?:<p>(.*?)<\/p>)?/) || []).slice(1).join("|")]; };
+  assert.deepEqual(at({}), ["dhw", "on", "Pompa in funzione|produzione acqua calda sanitaria"]);
+  assert.deepEqual(at({ "sensor.working_function": "thermal_disinfection" })[0], "dhw");
+  assert.deepEqual(at({ "sensor.working_function": "heating" }), ["heating", "on", "Pompa in funzione|riscaldamento a pavimento"]);
+  assert.deepEqual(at({ "sensor.working_function": "cooling" }).slice(0, 2), ["other", "on"]);
+  assert.deepEqual(at({ "sensor.working_function": "standby", "binary_sensor.compressor_running": "off" }), ["standby", "off", "Pompa in attesa|nessuna richiesta in questo momento"]);
+  assert.equal(at({ "sensor.working_function": "standby", "switch.heatpump_switch": "off" })[2], "Pompa spenta|");
+  assert.equal(at({ "sensor.working_function": "unavailable" })[2], "Pompa: stato non disponibile|");
+  for (const style of ["mista", "fedele", "schema"]) {
+    const html = base({ "sensor.working_function": "heating", "binary_sensor.defrost_status": "on" }, { style });
+    assert.equal(stageOf(html)["data-fn"], "defrost");
+    assert.match(html, /<h2>Sbrinamento in corso<\/h2>/);
+    assert.match(html, /class="s-ice"/);
+    assert.deepEqual(barOf(html).slice(1, 4), ["Riscald.: no", "Acqua: no", "Sbrin.: sì"]);
+  }
+  /* senza il sensore del compressore decide la frequenza, poi la funzione */
+  assert.equal(stageOf(base({ "binary_sensor.compressor_running": "unknown", "sensor.inverter_frequency": "0" }))["data-run"], "off");
+  assert.equal(stageOf(render(L.KronotermBaseCard, without("binary_sensor.compressor_running", "sensor.inverter_frequency")))["data-run"], "on");
+});
+
+test("scheda Base: la frequenza regola le animazioni, entro i limiti", () => {
+  const hz = (v) => stageOf(base({ "sensor.inverter_frequency": v })).style.match(/--hz:([^;]+)/)[1];
+  assert.deepEqual(["71", "100", "5", "400", "0", "unavailable"].map(hz), ["71", "100", "20", "120", "45", "45"]);
+  assert.match(cssOf(L.KronotermBaseCard, {}), /--rip:calc\(142s\/var\(--hz\)\)/);
+});
+
+test("scheda Base: quello che manca non si vede, e il suo circuito sparisce dal disegno", () => {
+  const html = render(L.KronotermBaseCard, without("climate.dhw_temperature", "sensor.dhw_current_setpoint", "binary_sensor.cloud_module_connection", "sensor.temperature_outside"), { style: "fedele" });
+  assert.deepEqual(numbersOf(html).map((x) => x.split("|")[0]), ["Risc. pavimento", "Inverter", "Consumo", "Gas in uscita"]);
+  assert.equal(stageOf(render(L.KronotermBaseCard, { ...without("climate.dhw_temperature"), "sensor.working_function": "heating" }))["data-none"], "dhw");
+  assert.equal(stageOf(html)["data-hide"], "dhw");
+  assert.deepEqual(barOf(html), ["Accesa: sì", "Riscald.: no", "Acqua: sì", "Sbrin.: no", "Allarmi: no"]);
+  /* esiste ma non ha un valore: numero nascosto, disegno intero */
+  const na = stageOf(base({ "climate.loop_1_temperature": "unavailable" }));
+  assert.deepEqual([na["data-none"], na["data-hide"]], ["", "floor"]);
+  const none = render(L.KronotermBaseCard, {});
+  assert.deepEqual([numbersOf(none), barOf(none)], [[], []]);
+  assert.match(none, /Non trovo le entità Kronoterm/);
+  assert.doesNotMatch(none, /NaN|undefined|null|N\/A/);
+});
+
+test("scheda Base: barra di stato dagli stati reali", () => {
+  assert.deepEqual(barOf(base({})), ["Accesa: sì", "Riscald.: no", "Acqua: sì", "Sbrin.: no", "Allarmi: no", "Cloud: sì"]);
+  assert.match(base({}), /class="bar" role="list" aria-label="Stato della pompa"/);
+  assert.ok(barOf(base({ "sensor.error_warning": "error" })).includes("Allarmi: sì"));
+  assert.ok(barOf(base({ "binary_sensor.cloud_error": "on" })).includes("Allarmi: sì"));
+  assert.ok(barOf(base({ "sensor.error_warning": "unavailable", "binary_sensor.cloud_error": "unavailable" })).includes("Allarmi: stato non disponibile"));
+  const off = barOf(base({ "switch.heatpump_switch": "off", "sensor.working_function": "standby", "binary_sensor.cloud_module_connection": "off" }));
+  assert.deepEqual([off[0], off[5]], ["Spenta: no", "Cloud: no"]);
+});
+
+test("scheda Base: impostata OFF, temperatura calcolata non valida, consumo ricavato e nomi Modbus", () => {
+  const off = base({ "climate.loop_1_temperature": ["off", { current_temperature: 20, preset_mode: "OFF" }] });
+  assert.ok(numbersOf(off).includes("Pavimento|20 °C|spento"));
+  assert.ok(numbersOf(base({ "sensor.dhw_current_setpoint": "500" })).includes("Acqua calda|51,2 °C|impostata 48"));
+  const derived = { ...without("sensor.current_heating_cooling_power"), "sensor.current_heating_cooling_capacity": ["6000", { unit_of_measurement: "W" }], "sensor.cop_value": "4" };
+  assert.ok(numbersOf(render(L.KronotermBaseCard, derived)).includes("Consumo|1,50 kW|"));
+  const modbus = { ...without("climate.dhw_temperature", "sensor.temperature_outside"), "sensor.dhw_temperature": ["50", { unit_of_measurement: "°C" }], "sensor.outdoor_temperature": ["-3.4", { unit_of_measurement: "°C" }] };
+  const seen = numbersOf(render(L.KronotermBaseCard, modbus));
+  assert.ok(seen.includes("Esterna|-3,4 °C|aria") && seen.includes("Acqua calda|50 °C|impostata 45"));
+});
+
+test("scheda Base: mandata del pavimento sotto misurata e impostata, solo se c'è un valore", () => {
+  const notes = (html) => { const m = html.match(/(?:Pavimento|Risc\. pavimento)<\/small><b>.*?<\/b>((?:<span>[^<]*<\/span>)*)/); return [...m[1].matchAll(/<span>([^<]*)</g)].map((x) => x[1]); };
+  for (const [style, set] of [["mista", "impostata 21,2"], ["schema", "impostata 21,2"], ["fedele", "impostata 21,2 °C"]]) {
+    for (const key of ["loop_1_inlet_temperature", "loop_1_inlet_temp"]) {
+      const html = base({ [`sensor.${key}`]: ["37.5", { unit_of_measurement: "°C" }] }, { style });
+      assert.deepEqual(notes(html), [set, "mandata 37,5 °C"]);
+      assert.equal(stageOf(html)["data-flow"], "on");
+    }
+    for (const over of [{}, { "sensor.loop_1_inlet_temperature": "unavailable" }, { "sensor.loop_1_inlet_temperature": "unknown" }]) {
+      const html = base(over, { style });
+      assert.deepEqual(notes(html), [set]);
+      assert.doesNotMatch(html, /mandata|N\/A|NaN/);
+      assert.equal(stageOf(html)["data-flow"], "off");
+    }
+  }
+});
+
+test("scheda Base: titolo facoltativo e testo protetto", () => {
+  const html = base({}, { title: 'Casa <img src=x onerror="1">' });
+  assert.match(html, /<h2>Casa &lt;img src=x onerror=&quot;1&quot;&gt;<\/h2><p>Pompa in funzione · produzione acqua calda sanitaria<\/p>/);
+  assert.match(base({ "sensor.inverter_frequency": ["71", { unit_of_measurement: "<i>" }] }), /<u>&lt;i&gt;<\/u>/);
+});
+
+test("skyPhase: orari fissi senza sun.sun, altrimenti alba e tramonto veri nel fuso di Home Assistant", () => {
+  const at = (hhmm, sun) => L.skyPhase(L.toMin(hhmm), sun, "Europe/Rome");
+  assert.deepEqual(["03:00", "07:30", "12:00", "17:30", "22:00"].map((t) => at(t)), ["notte", "alba", "giorno", "tramonto", "notte"]);
+  const june = { attributes: { next_rising: "2026-06-21T03:35:00+00:00", next_setting: "2026-06-20T19:10:00+00:00" } };
+  assert.deepEqual(["05:30", "07:30", "17:30", "21:00", "23:00"].map((t) => at(t, june)), ["alba", "giorno", "giorno", "tramonto", "notte"]);
+  assert.equal(at("12:00", { attributes: { next_rising: "x" } }), "giorno");
+});
+
+test("scheda Base: la tavolozza si può togliere", () => {
+  const shell = (config) => cssOf(L.KronotermBaseCard, config).split("</style>")[1];
+  assert.match(shell({}), /<button type="button" class="pal" aria-label="[^"]+" aria-haspopup="dialog" aria-expanded="false">/);
+  assert.match(shell({}), /class="pop" role="dialog"/);
+  assert.doesNotMatch(shell({ quick_switch: false }), /class="pal"|class="pop"/);
+});
+
+test("scheda Base: la scelta salvata nel browser vince sulla configurazione, solo per quella scheda", () => {
+  const data = store({ "kronoterm-base-card:mista:grigio": '{"look":"schema","color":"#112233"}' });
+  try {
+    const look = (config) => { const s = stageOf(base({}, config)); return [s["data-look"], s["data-color"]]; };
+    assert.deepEqual(look({}), ["schema", "custom"]);
+    assert.deepEqual(look({ style: "mista" }), ["schema", "custom"]);
+    assert.deepEqual(look({ style: "fedele" }), ["fedele", "grigio"]);
+    assert.deepEqual(look({ unit_color: "bianco" }), ["mista", "bianco"]);
+    assert.deepEqual(look({ quick_switch: false }), ["mista", "grigio"]);
+    data["kronoterm-base-card:mista:grigio"] = '{"look":"boh","color":"x"}';
+    assert.deepEqual(look({}), ["mista", "grigio"]);
+    data["kronoterm-base-card:mista:grigio"] = "{rotto";
+    assert.deepEqual(look({}), ["mista", "grigio"]);
+    /* scegliere salva; tornare alla configurazione toglie la voce */
+    delete data["kronoterm-base-card:mista:grigio"];
+    const card = Object.create(L.KronotermBaseCard.prototype);
+    Object.assign(card, { _config: {} });
+    card._choose({ look: "fedele" });
+    card._choose({ color: "bianco" });
+    assert.deepEqual(JSON.parse(data["kronoterm-base-card:mista:grigio"]), { look: "fedele", color: "bianco" });
+    card._preview = true;
+    assert.deepEqual(card._look(), { look: "mista", color: "grigio" });
+    card._preview = false;
+    card._choose({ look: "mista", color: "grigio" });
+    assert.deepEqual(data, {});
+  } finally { delete global.localStorage; }
+});
+
+test("scheda Base: animazioni ferme con prefers-reduced-motion, larghezza con container query", () => {
+  const css = cssOf(L.KronotermBaseCard, {});
+  assert.match(css, /@media \(prefers-reduced-motion:reduce\)\{\*\{animation:none!important\}/);
+  assert.match(css, /:host\{display:block;container-type:inline-size\}/);
+  assert.match(css, /@container \(max-width:387px\)/);
+  /* pulsante di 28 px con 8 px di bordo sensibile per lato: 44 px */
+  assert.match(css, /\.pal\{[^}]*width:28px;height:28px/);
+  assert.match(css, /\.pal::after\{content:"";position:absolute;inset:-8px\}/);
+});
+
+/* Editor con elementi finti: si inviano gli eventi e si raccolgono le configurazioni emesse. */
+function editor(config) {
+  const on = {};
+  const el = () => ({ dataset: {}, style: { setProperty() {} }, setAttribute() {}, querySelector: el, querySelectorAll: () => [], addEventListener: (type, fn) => { on[type] = fn; } });
+  const ed = Object.create(L.KronotermBaseCardEditor.prototype);
+  const root = el();
+  const out = [];
+  Object.defineProperty(ed, "shadowRoot", { value: root });
+  ed.dispatchEvent = (e) => out.push(e);
+  ed.setConfig(Object.freeze(config));
+  const click = (dataset, tg) => on.click({ target: { closest: (sel) => (sel === ".tg" ? (tg ? {} : null) : dataset ? { dataset } : null) } });
+  const change = (cls, value) => on.change({ target: { type: "text", value, classList: { contains: (c) => c === cls } } });
+  return { ed, out, click, change, html: () => root.innerHTML, last: () => out[out.length - 1].detail.config };
+}
+
+test("editor della scheda Base: ogni scelta emette config-changed e conserva le altre chiavi", () => {
+  const e = editor({ type: "custom:kronoterm-base-card", style: "mista", power_entity: "sensor.x" });
+  e.click({ look: "fedele" });
+  assert.deepEqual([e.out[0].type, e.out[0].bubbles, e.out[0].composed], ["config-changed", true, true]);
+  assert.deepEqual(e.last(), { type: "custom:kronoterm-base-card", style: "fedele", power_entity: "sensor.x" });
+  e.click({ col: "bianco" });
+  assert.equal(e.last().unit_color, "bianco");
+  e.change("hex", "335577");
+  assert.equal(e.last().unit_color, "#335577");
+  const sent = e.out.length;
+  e.change("hex", "boh");
+  assert.equal(e.out.length, sent);
+  e.click({ col: "grigio" });
+  e.click({ col: "custom" });
+  assert.equal(e.last().unit_color, "#335577");
+  e.click(null, true);
+  assert.equal(e.last().quick_switch, false);
+  e.click(null, true);
+  assert.ok(!("quick_switch" in e.last()));
+  e.change("name", "  Casa ");
+  assert.equal(e.last().title, "Casa");
+  e.change("name", "");
+  assert.ok(!("title" in e.last()));
+  assert.equal(count(e.html(), 'role="radiogroup"'), 2);
+  assert.equal(count(e.html(), 'role="radio"'), 7);
+  assert.match(e.html(), /role="switch"/);
+});

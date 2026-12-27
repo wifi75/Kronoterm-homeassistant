@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.26.6";
+const CARD_VERSION = "1.27.0";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -1319,16 +1319,10 @@ KronotermCompressorCard.prototype._readout = function (e) {
 /* Compressore: prende il colore del riquadro, verde quando è in funzione. */
 const COMPRESSOR = '<svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8.5C6 5 8.5 3.5 12 3.5S18 5 18 8.5V17a2.5 2.5 0 0 1-2.5 2.5h-7A2.5 2.5 0 0 1 6 17zM6 9h12M8.5 19.5v2M15.5 19.5v2M18 12.5h3M3 15.5h3M12.800 11l-2.300 3.200h3l-2.300 3"/></svg>';
 
-KronotermCompressorCard.prototype._render = function () {
+/* Consumo, potenza resa e COP: quello che manca si ricava dagli altri due, se ci sono. */
+KronotermCompressorCard.prototype._power = function () {
   const f = (k) => this._findAny("sensor", k);
-  const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
   const unitOf = (st, d) => (st && st.attributes && st.attributes.unit_of_measurement) || d;
-  const loadSt = f("hp_load");
-  const load = this._num(loadSt);
-  const fnSt = this._statusEntity();
-  const runSt = this._find("binary_sensor", "compressor_running");
-  const st = compressorStatus(load, fnSt ? fnSt.state : "", runSt ? runSt.state : "");
-
   const capSt = f("current_heating_cooling_capacity");
   const cap = this._num(capSt);
   const copSt = f("cop_value");
@@ -1346,6 +1340,20 @@ KronotermCompressorCard.prototype._render = function () {
     const pwW = String(pwUnit).toLowerCase() === "kw" ? pw * 1000 : pw;
     cop = capW / pwW;
   }
+  return { capSt, cap, copSt, cop, pwSt, pw, pwUnit };
+};
+
+KronotermCompressorCard.prototype._render = function () {
+  const f = (k) => this._findAny("sensor", k);
+  const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
+  const unitOf = (st, d) => (st && st.attributes && st.attributes.unit_of_measurement) || d;
+  const loadSt = f("hp_load");
+  const load = this._num(loadSt);
+  const fnSt = this._statusEntity();
+  const runSt = this._find("binary_sensor", "compressor_running");
+  const st = compressorStatus(load, fnSt ? fnSt.state : "", runSt ? runSt.state : "");
+
+  const { capSt, cap, copSt, cop, pwSt, pw, pwUnit } = this._power();
   const pwT = fmtPower(pw, pwUnit);
   const capT = fmtPower(cap, unitOf(capSt, "W"));
 
@@ -1540,6 +1548,941 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-shor
   });
 }
 
+/* ---------- scheda principale "Base": disegni ---------- */
+
+/* Disegni vettoriali originali, generati qui e senza file esterni. scene(aspetto, prefisso) restituisce l'SVG;
+   il prefisso rende unici gli id quando nella stessa scheda ci sono anche le miniature. */
+const BASE_ART = (() => {
+  const n = (v) => String(Number(Number(v).toFixed(1)));
+  const n4 = (v) => Number(v).toFixed(4);
+  const pts = (...p) => p.map(([x, y]) => `${n(x)},${n(y)}`).join(" ");
+  const times = (count, fn) => Array.from({ length: count }, (_, i) => fn(i)).join("");
+  /* Numeri "casuali" sempre uguali: stelle, bolle e scintille non si spostano a ogni ridisegno. */
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  const G = (t, s) => `<g transform="${t}">${s}</g>`;
+  /* Parte dell'impianto (dhw, floor): si nasconde se in Home Assistant quel circuito non esiste. */
+  const part = (name, s) => `<g class="k-${name}">${s}</g>`;
+
+  const turn = (list, fn) => list.map((a) => fn(a)).join("");
+  /* Icone: griglia 24, tratto 1.6, estremi tondi. */
+  const ICON = {
+    power: '<path d="M12 3.5v8.2M7.4 6.4a7.7 7.7 0 1 0 9.2 0"/>',
+    heat: turn([6.5, 12, 17.5], (x) => `<path d="M${x} 4c-2 2.3 2 4.2 0 6.5s2 4.2 0 6.5"/>`) + '<path d="M4 20.5h16"/>',
+    tap: '<path d="M3.5 8.6h9.2a5.3 5.3 0 0 1 5.3 5.3v.9h-4.2v-.6a1.6 1.6 0 0 0-1.6-1.6H3.5zM8.6 8.6V4.7M5.6 4.7h6"/><path d="M15.9 17.6c-.9 1.1-1.3 1.7-1.3 2.2a1.3 1.3 0 0 0 2.6 0c0-.5-.4-1.1-1.3-2.2z"/>',
+    ice: turn([0, 60, 120, 180, 240, 300], (a) => `<g transform="rotate(${a} 12 12)"><path d="M12 12V3.2M9.7 4.9 12 7.2l2.3-2.3"/></g>`),
+    alarm: '<path d="M10.7 4.6 3 18a1.5 1.5 0 0 0 1.3 2.2h15.4A1.5 1.5 0 0 0 21 18L13.3 4.6a1.5 1.5 0 0 0-2.6 0zM12 9.6v4.6M12 17v.1"/>',
+    cloud: '<path d="M7 18.8a4.2 4.2 0 0 1-.5-8.4 5.9 5.9 0 0 1 11.3-.8 4.65 4.65 0 0 1-.6 9.2z"/>',
+    palette: '<path d="M12 3.5a8.5 8.5 0 0 0 0 17c1.5 0 2-.9 2-1.8 0-1.3-1-1.5-1-2.6 0-.9.7-1.6 1.7-1.6h2.3a3.5 3.5 0 0 0 3.5-3.5c0-4.2-3.8-7.5-8.5-7.5z"/><path d="M7.6 12.4v.01M9.3 8.4v.01M13.6 7.3v.01M17 9.8v.01" stroke-width="2.2"/>',
+    close: '<path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/>',
+    unit: '<path d="M8.5 4h11a.8.8 0 0 1 .8.8v14.4a.8.8 0 0 1-.8.8h-11zM8.5 4 3.7 5.6v12.8L8.5 20M11.5 7.5h6M11.5 10.3h6M11.5 13.1h6M8.5 16.6h11.8"/>',
+    bolt: '<path d="M13 3.5 5.5 13.6h5.3l-.9 6.9 7.6-10.2h-5.3z"/>',
+    wave: '<path d="M3 12c1.5-8 4.5-8 6 0s4.5 8 6 0 4.5-8 6 0"/>',
+    thermo: '<path d="M10 13.7V5.6a2 2 0 0 1 4 0v8.1a3.9 3.9 0 1 1-4 0zM12 9.5v6"/><circle cx="12" cy="17" r=".9"/>',
+    out: '<circle cx="12" cy="12" r="3.9"/>' + turn([0, 45, 90, 135, 180, 225, 270, 315], (a) => `<path transform="rotate(${a} 12 12)" d="M12 3v2.2"/>`),
+  };
+  const icon = (k) => `<svg class="i" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
+
+  /* Sfumature: stops = [posizione, colore, opacità]. */
+  const stops = (list) => list.map(([o, c, a]) => `<stop offset="${o}" style="stop-color:${c};stop-opacity:${a}"/>`).join("");
+  const lg = (id, list, x1 = 0, y1 = 0, x2 = 0, y2 = 1) => `<linearGradient id="${id}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}">${stops(list)}</linearGradient>`;
+  const rg = (id, list, extra = "") => `<radialGradient id="${id}"${extra && ` ${extra}`}>${stops(list)}</radialGradient>`;
+  const blur = (id, m, d) => `<filter id="${id}" x="-${m}%" y="-${m}%" width="${100 + 2 * m}%" height="${100 + 2 * m}%"><feGaussianBlur stdDeviation="${d}"/></filter>`;
+  /* Colore dell'unità (body, front, plinth) mescolato con bianco o nero. */
+  const mx = (v, o, p) => `color-mix(in srgb,var(--unit-${v}) ${p}%,${o})`;
+
+  const DEFS = [
+    lg("sky", [[0, "var(--s0)", 1], [0.45, "var(--s1)", 1], [0.8, "var(--s2)", 1], [1, "var(--s3)", 1]]),
+    lg("skyw", [[0, "var(--s1)", 1], [0.6, "var(--s2)", 1], [1, "var(--s3)", 1]]),
+    rg("sun", [[0, "var(--sun)", 0.95], [0.12, "var(--sun)", 0.5], [0.4, "var(--sun)", 0.14], [1, "var(--sun)", 0]]),
+    lg("tank", [[0, "#59636f", 1], [0.14, "#d9dfe5", 1], [0.34, "#f6f8fa", 1], [0.62, "#a9b3bd", 1], [0.88, "#606b77", 1], [1, "#3d464f", 1]], 0, 0, 1, 0),
+    lg("water", [[0, "#ff8a4c", 1], [0.38, "#e0576a", 1], [0.72, "#3b6fe0", 1], [1, "#1d4fb8", 1]]),
+    lg("tube", [[0, "#000", 0.5], [0.25, "#fff", 0.35], [0.5, "#fff", 0], [1, "#000", 0.45]], 0, 0, 1, 0),
+    rg("warm", [[0, "#ff9a4a", 0.6], [0.5, "#ff7a2a", 0.2], [1, "#ff7a2a", 0]]),
+    rg("aqua", [[0, "#5aa9ff", 0.75], [0.5, "#3b82f6", 0.25], [1, "#3b82f6", 0]]),
+    rg("mist", [[0, "#eaf4fb", 0.75], [0.6, "#d6e8f4", 0.25], [1, "#d6e8f4", 0]]),
+    rg("spark", [[0, "#ffe2b8", 1], [0.4, "#ff9a4a", 0.8], [1, "#ff7a2a", 0]]),
+    lg("wave", [[0, "#ffc48a", 0], [0.55, "#ffa057", 0.95], [1, "#ff6a1f", 0]]),
+    lg("vig", [[0, "var(--bg)", 0], [1, "var(--bg)", 1]]),
+    rg("shad", [[0, "#000", 0.6], [0.6, "#000", 0.3], [1, "#000", 0]]),
+    blur("b1", 100, 1), blur("b2", 50, 2), blur("b4", 60, 4.5),
+    lg("icl", [[0, "#f4fbff", 0.95], [1, "#a9dcf7", 0.35]]),
+    '<filter id="frost" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".55 .4" numOctaves="3" seed="11"/><feColorMatrix values="0 0 0 0 .95  0 0 0 0 .985  0 0 0 0 1  0 0 0 3.4 -1.35"/><feComposite in2="SourceGraphic" operator="in"/></filter>',
+    /* unità esterna */
+    lg("uB", [[0, mx("body", "#fff", 86), 1], [0.55, "var(--unit-body)", 1], [1, mx("body", "#000", 78), 1]]),
+    lg("uT", [[0, mx("body", "#fff", 62), 1], [1, mx("body", "#fff", 84), 1]]),
+    lg("uP", [[0, mx("plinth", "#fff", 88), 1], [1, mx("plinth", "#000", 78), 1]]),
+    lg("uL", [[0, "#fff", 0.13], [0.45, "#fff", 0.03], [1, "#000", 0.22]], 0, 0, 1, 0.35),
+    lg("uR", [[0, "#cfe8ff", 0], [0.5, "#cfe8ff", 1], [1, "#cfe8ff", 0]]),
+    lg("uFr", [[0, "#e6f6ff", 0.5], [0.5, "#e6f6ff", 0.12], [1, "#e6f6ff", 0.55]]),
+    rg("uM", [[0, "#fff", 0.3], [0.6, "#fff", 0.55], [1, "#fff", 1]], 'cx=".5" cy=".42" r=".7"'),
+    '<mask id="uMk" maskUnits="userSpaceOnUse" x="0" y="0" width="100" height="115"><rect width="100" height="115" fill="url(#uM)"/></mask>',
+  ].join("");
+
+  /* ---------- pezzi in comune ---------- */
+
+  const vapor = (w, k = 1, at = "") => `<g class="s-ice"${at && ` transform="${at}"`}>${times(8, (i) => `<ellipse class="mist" cx="${n(w * (0.1 + 0.8 * ((i * 0.37) % 1)))}" cy="0" rx="${n(20 * k + rnd() * 10)}" ry="${n(15 * k + rnd() * 6)}" fill="url(#mist)" style="animation-delay:-${n(i * 0.5)}s"/>`)}</g>`;
+  const drip = (xs, y) => `<g class="s-ice">${xs.map((x, i) => `<path class="drip" d="M${n(x)} ${n(y)}c-1.6 2.4-2.3 3.4-2.3 4.6a2.3 2.3 0 0 0 4.6 0c0-1.2-.7-2.2-2.3-4.6z" fill="#a9dcf7" style="animation-delay:-${n(i * 0.37)}s"/>`).join("")}</g>`;
+  const pipe = (d, kind, cls, w = 7) => {
+    const line = (attrs, width, more = "") => `<path ${attrs}d="${d}" ${more}stroke-width="${n(width)}"`;
+    return `<g class="pipe ${kind} ${cls}" fill="none" stroke-linecap="round" stroke-linejoin="round">${line('class="gl" ', w + 4)} filter="url(#b4)"/>${line("", w + 1.6, 'stroke="#0b0f13" ')}/>${line("", w, 'stroke="#6b7682" ')}/>${line('class="fl" ', w - 2)}/>${line('class="fw" ', w - 3.6)}/>${line("", w * 0.14, 'stroke="#fff" stroke-opacity=".28" ')} transform="translate(-${n(w * 0.18)} -${n(w * 0.18)})"/></g>`;
+  };
+  const waves = (xs, y, h, sw) => {
+    const q = h / 4;
+    return `<g class="s-heat" fill="none" stroke-linecap="round">${xs.map((x, i) => `<path class="hw" d="M${n(x)} ${n(y)}c-4-${n(q * 0.7)} 4-${n(q * 1.3)} 0-${n(q * 2)}s4-${n(q * 1.3)} 0-${n(q * 2)}" stroke="url(#wave)" stroke-width="${n(sw * (0.65 + 0.3 * (i % 2)))}" style="animation-delay:-${n((i * 0.77) % 2)}s"/>`).join("")}</g>`;
+  };
+  const sparks = (x0, x1, y, k) => `<g class="s-heat">${times(k, (i) => `<circle class="sp" cx="${n(x0 + (x1 - x0) * rnd())}" cy="${n(y + rnd() * 6)}" r="${n(1.6 + rnd() * 1.5)}" fill="url(#spark)" style="animation-delay:-${n((4 * i) / k)}s;--dx:${n(rnd() * 14 - 7)}px"/>`)}</g>`;
+
+  /* Bollitore: mantello metallico, oblò verticale con acqua stratificata e serpentina. */
+  const tank = (x, y, w, h) => {
+    const wx = x + w * 0.24, ww = w * 0.52, wy = y + h * 0.17, wh = h * 0.66, e = w * 0.12;
+    const st = (wh * 0.42) / 5;
+    const c = `M${n(wx - 2)} ${n(wy + wh * 0.5)}` + times(5, (i) => `q${n(ww / 2 + 2)} ${n(st * 1.1)} ${n(ww + 4)} ${n(st * 0.5)}${i < 4 ? `m-${n(ww + 4)} ${n(st * 0.5)}` : ""}`);
+    return `<ellipse class="s-dhw" cx="${n(x + w / 2)}" cy="${n(y + h / 2)}" rx="${n(w * 1.05)}" ry="${n(h * 0.72)}" fill="url(#aqua)"/>`
+      + `<path d="M${n(x + w * 0.22)} ${n(y + h)}v6M${n(x + w * 0.78)} ${n(y + h)}v6" stroke="#2b333b" stroke-width="4"/>`
+      + `<path d="M${n(x)} ${n(y + e)}q${n(w / 2)}-${n(e * 2)} ${n(w)} 0V${n(y + h - e)}q-${n(w / 2)} ${n(e * 2)}-${n(w)} 0z" fill="url(#tank)"/>`
+      + `<path d="M${n(x)} ${n(y + e + 2)}q${n(w / 2)} ${n(e * 1.4)} ${n(w)} 0M${n(x)} ${n(y + h - e - 2)}q${n(w / 2)} ${n(e * 1.4)} ${n(w)} 0" fill="none" stroke="#39424b" stroke-opacity=".5" stroke-width=".8"/>`
+      + `<clipPath id="wc"><rect x="${n(wx)}" y="${n(wy)}" width="${n(ww)}" height="${n(wh)}" rx="${n(ww * 0.3)}"/></clipPath>`
+      + `<rect x="${n(wx - 1.8)}" y="${n(wy - 1.8)}" width="${n(ww + 3.6)}" height="${n(wh + 3.6)}" rx="${n(ww * 0.3 + 1.8)}" fill="#20272e"/>`
+      + `<g clip-path="url(#wc)"><rect x="${n(wx)}" y="${n(wy)}" width="${n(ww)}" height="${n(wh)}" fill="url(#water)"/>`
+      + `<path d="${c}" fill="none" stroke="#0d2a5c" stroke-opacity=".6" stroke-width="${n(w * 0.075)}"/><path class="coil" d="${c}" fill="none" stroke-width="${n(w * 0.05)}"/>`
+      + `<g class="s-dhw">${times(7, (i) => `<circle class="bub" cx="${n(wx + ww * (0.15 + 0.7 * rnd()))}" cy="${n(wy + wh * 0.96)}" r="${n(w * 0.018 + rnd() * w * 0.025)}" style="animation-delay:-${n(i * 0.29)}s;--up:-${n(wh * 0.95)}px"/>`)}</g>`
+      + `<rect x="${n(wx)}" y="${n(wy)}" width="${n(ww)}" height="${n(wh)}" fill="url(#tube)"/></g>`;
+  };
+  /* free(x, y): dove può stare una stella (non dietro ai numeri, dove sembrerebbe una virgola). */
+  const sky = (w, h, hz, sx, sy, r, free = () => true) => `<rect width="${w}" height="${h}" fill="url(#sky)"/>`
+    + `<g class="stars" fill="#fff">${times(46, () => { const x = rnd() * w, y = rnd() * hz * 0.8; const star = `<circle cx="${n(x)}" cy="${n(y)}" r="${n(0.4 + rnd() * 0.8)}" class="tw" style="animation-delay:-${n(rnd() * 4)}s"/>`; return free(x, y) ? star : ""; })}</g>`
+    + `<g class="astro" style="--sx:${sx}px;--sy:${sy}px"><circle r="${r}" fill="url(#sun)" class="halo"/><circle class="disc" r="11"/><path class="moon" d="M4-11A11.5 11.5 0 1 0 11 5 9.5 9.5 0 0 1 4-11z"/></g>`;
+  const hills = (w, y, at = "") => `<path ${at}d="M0 ${y - 34} C60 ${y - 50} 90 ${y - 62} 150 ${y - 40} S260 ${y - 70} 320 ${y - 52} 390 ${y - 60} ${w} ${y - 44} V${y + 14} H0z" style="fill:var(--h1)"/><path ${at}d="M0 ${y - 12} C50 ${y - 28} 120 ${y - 20} 190 ${y - 14} S330 ${y - 30} ${w} ${y - 18} V${y + 14} H0z" style="fill:var(--h2)"/>`;
+
+  /* ---------- unità esterna: monoblocco squadrato a lamelle, faccia frontale 100x115 ---------- */
+
+  const UH = 115, PL = 101;
+  const front = (ns) => {
+    const top = 2.2, p = (PL - 1 - top) / ns, h = p * 0.62;
+    const row = (i) => top + i * p + p * 0.2;
+    const sl = times(ns, (i) => `M1.6 ${row(i).toFixed(2)}H95.6L98.4 ${(row(i) + h).toFixed(2)}H1.6z`);
+    const hi = times(ns, (i) => `M1.6 ${(row(i) + 0.25).toFixed(2)}H95.8`);
+    const lo = times(ns, (i) => `M1.6 ${(row(i) + h - 0.3).toFixed(2)}H98.2`);
+    const icicles = (y, list) => list.map(([x, q]) => `M${n(x)} ${n(y)}l1.1 ${n(q)} 1.1-${n(q)}z`).join("");
+    const ice = icicles(PL - 0.5, [[4, 6], [7.5, 9], [11, 5], [19, 6], [29, 8], [32.5, 5], [41, 7], [52, 10], [55.5, 6], [66, 5], [74, 8], [77.5, 5], [86, 7], [94, 5]])
+      + icicles(UH - 0.3, [[6, 4], [16, 6], [20, 4], [37, 5], [58, 6], [61.5, 4], [80, 5], [92, 6]]);
+    return `<rect width="100" height="115" style="fill:${mx("front", "#000", 42)}"/>`
+      + `<path d="${sl}" style="fill:${mx("front", "#fff", 86)}"/><path d="${hi}" style="stroke:${mx("front", "#fff", 62)}" stroke-width=".5"/><path d="${lo}" stroke="#000" stroke-opacity=".35" stroke-width=".6"/>`
+      + `<clipPath id="uC"><path d="${sl}"/></clipPath><g class="s-run" clip-path="url(#uC)"><rect class="rip" x="0" y="-42" width="100" height="42" fill="url(#uR)"/></g>`
+      + `<rect y="${PL}" width="100" height="${UH - PL}" fill="url(#uP)"/><path d="M0 ${PL + 0.3}H100" stroke="#fff" stroke-opacity=".16" stroke-width=".5"/>`
+      + '<rect width="100" height="115" fill="url(#uL)"/><rect x="5" y="4.2" width="15" height="3.2" rx=".4" fill="#8d9196" opacity=".8"/>'
+      + '<rect x=".4" y=".4" width="99.2" height="114.2" fill="none" stroke="#fff" stroke-opacity=".2" stroke-width=".7"/>'
+      + '<circle class="ledg" cx="92.5" cy="108" r="2.6" filter="url(#b1)"/><circle class="led" cx="92.5" cy="108" r="1.3"/>'
+      + `<g class="s-ice"><rect width="100" height="115" fill="url(#uFr)"/><g mask="url(#uMk)"><g clip-path="url(#uC)"><rect width="100" height="115" fill="#e4f5fe" opacity=".62"/></g><rect width="100" height="115" fill="#fff" filter="url(#frost)" opacity=".22"/></g><rect x=".6" y=".6" width="98.8" height="113.8" fill="none" stroke="#f2fbff" stroke-opacity=".75" stroke-width="1.2"/><path d="${ice}" fill="url(#icl)"/></g>`;
+  };
+  const side = (a, b, c, d) => {
+    const q = pts(a, b, c, d);
+    const edge = ([x1, y1], [x2, y2], more) => `<path d="M${x1} ${y1}L${x2} ${y2}" ${more}/>`;
+    return `<polygon points="${q}" fill="url(#uB)"/>${edge(a, b, 'stroke="#fff" stroke-opacity=".35" stroke-width=".7"')}${edge(a, d, 'stroke="#fff" stroke-opacity=".22" stroke-width=".6"')}${edge(d, c, 'stroke="#000" stroke-opacity=".4" stroke-width=".8"')}<g class="s-ice"><polygon points="${q}" fill="url(#uFr)"/></g>`;
+  };
+  const oblique = () => {
+    const top = "-25,1.6 -13,-2.4 97.5,-2.4 100,0 0,0";
+    return `<polygon points="${top}" fill="url(#uT)"/><polygon class="s-ice" points="${top}" fill="#eef9ff" opacity=".6"/>${side([-25, 1.6], [0, 0], [0, 115], [-25, 111.5])}${front(25)}<path d="M0 0V115" stroke="#000" stroke-opacity=".55" stroke-width=".8"/>`;
+  };
+  /* Aria che esce dal frontale. */
+  const stream = (ds, x1, y1, x2, y2) => `<linearGradient id="uA" gradientUnits="userSpaceOnUse" x1="${n(x1)}" y1="${n(y1)}" x2="${n(x2)}" y2="${n(y2)}"><stop offset="0" stop-color="#cfe9ff" stop-opacity="0"/><stop offset=".42" stop-color="#cfe9ff" stop-opacity=".8"/><stop offset="1" stop-color="#cfe9ff" stop-opacity="0"/></linearGradient>`
+    + `<g class="s-run"><g class="airs" fill="none" stroke="url(#uA)" stroke-linecap="round">${ds.map((d, i) => { const t = n((i * 0.7) % 2); return `<path class="as" pathLength="100" d="${d}" stroke-width="6" opacity=".5" filter="url(#b2)" style="animation-delay:-${t}s"/><path class="as" pathLength="100" d="${d}" stroke-width=".9" opacity=".38" style="animation-delay:-${t}s"/>`; }).join("")}</g></g>`;
+
+  /* ---------- "mista": casa in sezione ---------- */
+
+  const mista = () => {
+    const g = 372;
+    let s = sky(420, g + 4, g, 74, 206, 130) + hills(420, g - 8);
+    s += `<rect y="${g}" width="420" height="80" fill="url(#gC)"/>`;
+    s += lg("gC", [[0, "var(--g0)", 1], [0.5, "var(--g1)", 1], [1, "var(--bg)", 1]]);
+    s += lg("roofC", [[0, "#4a5561", 1], [1, "#232b33", 1]]) + lg("wallC", [[0, "#f1ede6", 1], [1, "#b9b3a9", 1]], 0, 0, 1, 0);
+    s += lg("backC", [[0, "#6a5646", 1], [1, "#a5866a", 1]]) + lg("sideC", [[0, "#3a3029", 1], [1, "#5c4a3c", 1]], 0, 0, 1, 0) + lg("sideC2", [[0, "#5c4a3c", 1], [1, "#3a3029", 1]], 0, 0, 1, 0);
+    s += lg("floorC", [[0, "#6e5541", 1], [1, "#a88461", 1]]) + lg("ceilC", [[0, "#2e2621", 1], [1, "#4a3c32", 1]]) + lg("techC", [[0, "#2c3944", 1], [1, "#4a5b69", 1]]);
+    s += lg("lite", [[0, "#ffd9a0", 0.55], [1, "#ffd9a0", 0]]) + lg("slab", [[0, "#aab0b5", 1], [1, "#6d757c", 1]]);
+    s += lg("cut", [[0, "#fff", 1], [0.35, "#fff", 1], [1, "#fff", 0]], 0, 0, 1, 0) + '<mask id="cutM" maskUnits="userSpaceOnUse" x="60" y="350" width="110" height="80"><rect x="60" y="350" width="110" height="80" fill="url(#cut)"/></mask>';
+    /* ombra, guscio, sottotetto */
+    s += `<ellipse cx="281" cy="${g + 2}" rx="150" ry="9" fill="url(#shad)"/><path d="M158 372V238L281 152 404 238V372z" fill="url(#wallC)"/>`;
+    s += '<path d="M171 238 281 170 391 238z" fill="url(#ceilC)"/><path d="M196 238 281 185 366 238z" fill="url(#backC)" opacity=".75"/><g stroke="#2a221d" stroke-width="2.4" opacity=".75"><path d="M281 170v68M226 204v34M336 204v34"/></g><path d="M171 238 281 170 391 238" fill="none" stroke="#000" stroke-opacity=".35" stroke-width="4"/>';
+    s += '<rect x="262" y="204" width="38" height="22" rx="1.5" fill="url(#skyw)" stroke="#e7e2da" stroke-width="2"/><path d="M281 204v22" stroke="#e7e2da" stroke-width="1.5"/><path d="M265 224l10-18h5l-10 18z" fill="#fff" opacity=".25"/>';
+    /* locale tecnico */
+    s += '<rect x="166" y="246" width="72" height="122" fill="url(#sideC)"/><rect x="172" y="253" width="60" height="99" fill="url(#techC)"/><path d="M166 368l6-16h60l6 16z" fill="#75808a"/><path d="M166 246l6 7h60l6-7z" fill="#1d252c"/>';
+    /* soggiorno, finestra, lampada */
+    s += '<path d="M246 246l18 15v77l-18 30z" fill="url(#sideC)"/><path d="M396 246l-18 15v77l18 30z" fill="url(#sideC2)"/><path d="M246 246h150l-18 15H264z" fill="url(#ceilC)"/><rect x="264" y="261" width="114" height="77" fill="url(#backC)"/><path d="M246 368l18-30h114l18 30z" fill="url(#floorC)"/>';
+    s += '<rect x="272" y="270" width="54" height="50" fill="url(#skyw)"/><path d="M272 312c12-8 22-3 30-6s16-4 24-1v15h-54z" style="fill:var(--h1)"/><path d="M280 320l22-50h10l-22 50z" fill="#fff" opacity=".2"/><rect x="272" y="270" width="54" height="50" fill="none" stroke="#efe9df" stroke-width="2.2"/><path d="M299 270v50" stroke="#efe9df" stroke-width="1.6"/>';
+    s += '<path d="M352 252v20" stroke="#15110e" stroke-width="1"/><path d="M343 281a9 9 0 0 1 18 0z" fill="#1d1815"/><path d="M344 281h16l17 57h-50z" fill="url(#lite)"/><ellipse cx="352" cy="281.5" rx="7" ry="1.5" fill="#fff0d0"/>';
+    /* serpentina nel pavimento, in prospettiva: u 0 davanti, 1 dietro */
+    const P = (x, u) => { const y = 366 - 26 * u; return `${n(321 + x * (70 - 18 * ((368 - y) / 30)))} ${n(y)}`; };
+    const d = times(8, (i) => { const w = 1 - (1 - i / 7) ** 1.5; const a = i % 2 ? 1 : -1; return `${i ? "L" : "M"}${P(a, w)}L${P(-a, w)}`; });
+    s += part("floor", `<ellipse class="s-heat" cx="321" cy="350" rx="82" ry="34" fill="url(#warm)"/><g fill="none" stroke-linejoin="round" stroke-linecap="round"><path class="fcg" d="${d}" stroke-width="4" filter="url(#b2)"/><path class="fc" d="${d}" stroke-width="1.7"/><path class="fcw" d="${d}" stroke-width="1.3"/></g>`);
+    /* divano */
+    s += '<ellipse cx="303" cy="347" rx="37" ry="4" fill="url(#shad)"/><path d="M276 324a4 4 0 0 1 4-4h46a4 4 0 0 1 4 4v14h-54z" fill="#4a5663"/><path d="M303 321v15" stroke="#36404a" stroke-width="1"/><path d="M270 330a3.5 3.5 0 0 1 7 0v5h52v-5a3.5 3.5 0 0 1 7 0v13a2 2 0 0 1-2 2h-62a2 2 0 0 1-2-2z" fill="#616e7c"/><path d="M277 335.5h52" stroke="#8b98a5" stroke-width="1.2"/><path d="M274 345v3M332 345v3" stroke="#1d1815" stroke-width="1.8"/>';
+    s += waves([256, 266, 338, 350, 362, 374, 386], 354, 54, 2.6) + sparks(256, 384, 350, 9);
+    /* solai e tetto */
+    s += '<path d="M158 238h246v8H158z" fill="url(#slab)"/><rect x="238" y="246" width="8" height="122" fill="#d8d3ca"/><path d="M169 235.5 281 164 393 235.5" fill="none" stroke="#000" stroke-opacity=".3" stroke-width="7"/>';
+    s += '<path d="M281 146 146 233l5.5 8.5L281 158.5 410.5 241.5l5.5-8.5z" fill="url(#roofC)"/><path d="M146 233 281 146l135 87" fill="none" stroke="#9aa7b4" stroke-opacity=".8" stroke-width="1.2"/>';
+    /* tubi interrati: quelli in uso passano sopra agli altri */
+    const pipes = (list, cls) => list.map(([p, k]) => pipe(p, k, cls, 6)).join("");
+    const dh = [["M104 371V388q0 6 6 6H188q6 0 6-6V346", "sup"], ["M210 346V401q0 6-6 6H98q-6 0-6-6V371", "ret"]];
+    const ht = [["M104 371V388q0 6 6 6H252q6 0 6-6V374", "sup"], ["M282 374V401q0 6-6 6H98q-6 0-6-6V371", "ret"]];
+    s += part("floor", pipes(ht, "p-heat")) + part("dhw", pipes(dh, "p-dhw")) + `<g class="s-heat">${pipes(ht, "p-heat")}</g>`;
+    s += '<rect x="158" y="368" width="246" height="7" fill="url(#slab)"/>';
+    s += `<g class="s-dhw">${pipes(dh, "p-dhw")}</g>`;
+    s += `<g class="s-ice" mask="url(#cutM)">${pipes([["M104 371V388q0 6 6 6H157", "sup"], ["M157 407H98q-6 0-6-6V371", "ret"]], "p-ext")}</g>`;
+    s += part("dhw", tank(180, 262, 44, 84));
+    s += '<path d="M166 246h34l-34 60zM300 246h40l-64 122h-30v-14z" fill="#fff" opacity=".045"/>';
+    /* unità esterna */
+    s += '<ellipse cx="78" cy="373" rx="68" ry="6" fill="url(#shad)"/><rect x="14" y="366" width="128" height="7" rx="1.5" fill="url(#slab)"/><ellipse cx="77" cy="366.5" rx="58" ry="2.6" fill="#000" opacity=".45"/>';
+    s += vapor(110, 1, "translate(24 262)") + G("translate(42 264) scale(.89)", oblique());
+    s += stream([282, 300, 318, 336].map((y) => `M98 ${y}c16 -3 20 7 34 5s16 5 24 5`), 98, 0, 156, 0) + drip([34, 56, 81, 102, 122], 364);
+    return `${s}<rect y="430" width="420" height="22" fill="url(#vig)"/>`;
+  };
+
+  /* ---------- "fedele": casa in assonometria ---------- */
+
+  const fedele = () => {
+    const c = 0.888, sn = 0.46, HH = 76, RI = 50;
+    const P = (x, y, z = 0) => [184 + (x - y) * c, 262 + (x + y) * sn - z];
+    const seg = (a, b) => `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`;
+    const poly = (fill, ...p) => `<polygon points="${pts(...p)}" fill="${fill}"/>`;
+    const range = (a, b, st) => { const o = []; for (let v = a; v < b; v += st) o.push(v); return o; };
+    let s = sky(420, 500, 300, 200, 160, 130, (x, y) => y < 155 || (x > 130 && x < 260)) + hills(420, 300);
+    s += lg("gA", [[0, "var(--g0)", 1], [0.55, "var(--g1)", 1], [1, "var(--bg)", 1]]) + '<rect y="300" width="420" height="200" fill="url(#gA)"/>';
+    s += lg("wL", [[0, "#efebe4", 1], [1, "#bdb7ad", 1]]) + lg("wR", [[0, "#c9c3b9", 1], [1, "#8f8a82", 1]]) + lg("rR", [[0, "#5b6773", 1], [1, "#323b45", 1]]) + lg("rL", [[0, "#2c343d", 1], [1, "#1f262d", 1]]);
+    s += lg("in", [[0, "#ffcf8f", 1], [1, "#c97a3a", 1]]) + lg("wood", [[0, "#9a6a45", 1], [1, "#6d4730", 1]]) + lg("plat", [[0, "#3b474f", 1], [1, "#222b32", 1]]);
+    /* piattaforma */
+    const a = [P(-24, -20), P(232, -20), P(232, 176), P(-24, 176)];
+    const dn = (p) => [p[0], p[1] + 11];
+    s += `<ellipse cx="${n((a[1][0] + a[3][0]) / 2)}" cy="${n(a[2][1] - 40)}" rx="190" ry="60" fill="url(#shad)"/>`;
+    s += poly("#161d23", a[3], a[2], dn(a[2]), dn(a[3])) + poly("#0f151a", a[2], a[1], dn(a[1]), dn(a[2]));
+    s += `<polygon points="${pts(...a)}" fill="url(#plat)" stroke="#7f8f9b" stroke-opacity=".5" stroke-width="1"/>`;
+    s += `<path d="${range(6, 232, 30).map((x) => seg(P(x, -20), P(x, 176))).join("")}${range(10, 176, 30).map((y) => seg(P(-24, y), P(232, y))).join("")}" stroke="#fff" stroke-opacity=".05" stroke-width="1"/>`;
+    /* ombra della casa e alone del pavimento caldo */
+    s += `<polygon points="${pts(P(0, 150), P(120, 150), P(150, 140), P(150, -6), P(120, 0))}" fill="#000" opacity=".4" filter="url(#b4)"/>`;
+    const e = pts(P(-7, 157), P(127, 157), P(127, -7));
+    s += `<g class="s-heat"><polyline points="${e}" fill="none" stroke="#ff7a2a" stroke-width="13" opacity=".6" filter="url(#b4)"/><polyline class="fcg" points="${e}" fill="none" stroke-width="2.5"/></g>`;
+    /* muri */
+    s += poly("url(#wL)", P(0, 150), P(120, 150), P(120, 150, HH), P(60, 150, HH + RI), P(0, 150, HH)) + poly("url(#wR)", P(120, 150), P(120, 0), P(120, 0, HH), P(120, 150, HH));
+    const win = (x, y, w, h, m) => {
+      const r = (k, fill) => `<rect x="${x - k}" y="${y - k}" width="${w + 2 * k}" height="${h + 2 * k}" fill="${fill}"/>`;
+      return r(1.5, "#20272e") + r(0, "url(#in)") + r(0, 'url(#skyw)" opacity=".22')
+        + times(m, (i) => `<path d="M${n(x + (w * (i + 1)) / (m + 1))} ${y}v${h}" stroke="#20272e" stroke-width="1.6"/>`)
+        + `<path d="M${n(x + w * 0.08)} ${y + h}l${n(w * 0.38)}-${h}h${n(w * 0.16)}l-${n(w * 0.38)} ${h}z" fill="#fff" opacity=".28"/>`;
+    };
+    const L = P(0, 150, HH), R = P(120, 150, HH);
+    s += G(`matrix(${c} ${sn} 0 1 ${n(L[0])} ${n(L[1])})`, `${win(12, 20, 52, 56, 2)}<rect x="76" y="0" width="44" height="76" fill="url(#wood)"/>${times(7, (i) => `<path d="M${n(76 + (i + 1) * 5.5)} 0v76" stroke="#4d3323" stroke-width=".7" opacity=".7"/>`)}<rect x="85" y="24" width="24" height="52" fill="#2a323a"/><rect x="87" y="26" width="20" height="50" fill="#38434d"/><path d="M104 46v12" stroke="#cfd6dd" stroke-width="1.5"/>${win(48, -26, 24, 18, 1)}<path d="M0 74.5h120" stroke="#000" stroke-opacity=".35" stroke-width="3"/>`);
+    /* lato destro: finestre e vano tecnico vetrato con il bollitore */
+    s += G(`matrix(${c} -${sn} 0 1 ${n(R[0])} ${n(R[1])})`, `${win(12, 20, 34, 28, 1)}<rect x="58" y="12" width="34" height="62" fill="#1b2228"/><rect x="60" y="14" width="30" height="58" fill="#33414d"/>${part("dhw", tank(64, 20, 22, 47))}<path d="M60 72l12-58h7l-12 58z" fill="#fff" opacity=".13"/>${win(106, 20, 32, 28, 1)}<path d="M0 74.5h150" stroke="#000" stroke-opacity=".35" stroke-width="3"/><rect width="150" height="10" fill="#000" opacity=".28"/>`);
+    /* tetto */
+    const z = (x, k = 0) => HH + RI + 3 - (RI / 60) * Math.abs(x - 60) + k;
+    const T = (x, y, k = 0) => P(x, y, z(x, k));
+    const f = 158, bk = -8;
+    s += poly("url(#rL)", T(60, f), T(60, bk), T(-9, bk), T(-9, f)) + poly("url(#rR)", T(60, f), T(60, bk), T(129, bk), T(129, f));
+    const ribs = (k) => range(4, 158, 14).map((y) => seg(T(60, y - k), T(129, y - k))).join("");
+    s += `<path d="${ribs(0)}" stroke="#1c232a" stroke-width="1.1" opacity=".75"/><path d="${ribs(1.5)}" stroke="#aebac6" stroke-width=".6" opacity=".4"/>`;
+    s += `<polygon points="${pts(T(78, 104, 1), T(78, 68, 1), T(108, 68, 1), T(108, 104, 1))}" fill="url(#skyw)" stroke="#1a2027" stroke-width="2.5"/><polygon points="${pts(T(78, 94, 1), T(78, 86, 1), T(108, 78, 1), T(108, 86, 1))}" fill="#fff" opacity=".25"/>`;
+    s += poly("#48535e", T(-9, f), T(60, f), T(60, f, -7), T(-9, f, -7)) + poly("#59656f", T(60, f), T(129, f), T(129, f, -7), T(60, f, -7)) + poly("#252d35", T(129, f), T(129, bk), T(129, bk, -5), T(129, f, -7));
+    s += `<polyline points="${pts(T(-9, f), T(60, f), T(129, f))}" fill="none" stroke="#c3ced9" stroke-opacity=".75" stroke-width="1.1"/><path d="${seg(T(60, f), T(60, bk))}" stroke="#c3ced9" stroke-opacity=".6" stroke-width="1.3"/>`;
+    /* tubi a terra */
+    s += pipe(seg(P(158, 62, 4), P(121, 62, 4)), "sup", "p-dhw p-heat p-ext", 5.5) + pipe(seg(P(121, 74, 4), P(158, 74, 4)), "ret", "p-dhw p-heat p-ext", 5.5);
+    /* unità esterna */
+    const x0 = 158, x1 = 205, y0 = 26, y1 = 80, uh = 62, k = 0.54;
+    s += `<polygon points="${pts(P(x0 - 3, y1 + 5), P(x1 + 5, y1 + 5), P(x1 + 12, y0), P(x0, y0))}" fill="#000" opacity=".55" filter="url(#b4)"/>`;
+    s += G(`translate(${P(x0 + 6, (y0 + y1) / 2 + 12, uh).map(n).join(" ")}) scale(.75)`, vapor(86, 0.9));
+    const top = pts(P(x0, y0, uh), P(x1, y0, uh), P(x1, y1, uh), P(x0, y1, uh));
+    s += `<polygon points="${top}" fill="url(#uT)"/><polygon points="${top}" fill="#fff" opacity=".2"/><polygon class="s-ice" points="${top}" fill="#eef9ff" opacity=".55"/>`;
+    const l = P(x0, y1, uh), r = P(x1, y1, uh), w = (x1 - x0) / k;
+    s += G(`matrix(${n4(c * k)} ${n4(sn * k)} 0 ${n4(k)} ${n(l[0])} ${n(l[1])})`, side([0, 0], [w, 0], [w, 115], [0, 115]));
+    s += G(`matrix(${n4(c * k)} -${n4(sn * k)} 0 ${n4(k)} ${n(r[0])} ${n(r[1])})`, front(22));
+    s += `<polyline points="${pts(l, r, P(x1, y0, uh))}" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width=".8"/>`;
+    const air = [[70, 42], [58, 30], [46, 44], [35, 27]].map(([y, h]) => {
+      const q = [P(x1, y, h), P(x1 + 16, y, h + 3), P(x1 + 30, y, h - 6), P(x1 + 46, y, h - 10)].map((v) => v.map(n).join(" "));
+      return `M${q[0]}C${q.slice(1).join(" ")}`;
+    });
+    const from = P(x1, 53, 36), to = P(x1 + 46, 53, 36), foot = P(x1, 53, 0);
+    s += stream(air, from[0] - 20, from[1] - 10, to[0] + 14, to[1] + 7) + drip([foot[0] - 20, foot[0] - 4, foot[0] + 14], foot[1] - 2);
+    /* linee di richiamo verso i numeri */
+    const lead = (name, x, y, d, col) => `<g class="lead l-${name}"><path d="M${n(x)} ${n(y)}${d}" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width="1"/><circle cx="${n(x)}" cy="${n(y)}" r="6" fill="${col}" opacity=".25"/><circle cx="${n(x)}" cy="${n(y)}" r="2.6" fill="${col}"/></g>`;
+    const t = P(120, 75, 40), v = P(26, 150, 2), u = P(x1, 50, 4);
+    s += lead("dhw", t[0] + 12, t[1], "V249H404", "#5aa9ff") + lead("floor", v[0], v[1], "V412", "#ff8a3c") + lead("hz", u[0], u[1], "V412", "#4ade80");
+    return `${s}<rect y="470" width="420" height="30" fill="url(#vig)"/>`;
+  };
+
+  /* ---------- "schema": schema dell'impianto ---------- */
+
+  const schema = () => {
+    let s = lg("bgB", [[0, "#16222e", 1], [0.5, "#111a22", 1], [1, "#10161c", 1]]) + '<rect width="420" height="560" fill="url(#bgB)"/>';
+    s += '<pattern id="dots" width="14" height="14" patternUnits="userSpaceOnUse"><circle cx="7" cy="7" r=".8" fill="#fff" opacity=".1"/></pattern><rect width="420" height="560" fill="url(#dots)"/><ellipse cx="110" cy="235" rx="170" ry="110" fill="url(#aqua)" opacity=".25"/>';
+    /* riquadro del cielo dietro l'unità */
+    s += `<clipPath id="cs"><rect x="14" y="152" width="222" height="146" rx="14"/></clipPath><g clip-path="url(#cs)">${G("translate(14 152)", `${sky(222, 146, 130, 196, 30, 80)}${hills(420, 132, 'transform="scale(.53 1)" ')}<rect y="122" width="222" height="24" style="fill:var(--g0)"/>`)}</g><rect x="14" y="152" width="222" height="146" rx="14" fill="none" stroke="#fff" stroke-opacity=".16"/>`;
+    const heat = pipe("M172 280V318q0 8 8 8H293q8 0 8 8V420", "sup", "p-heat", 9) + pipe("M226 455V350q0-8-8-8H148q-8 0-8-8V280", "ret", "p-heat", 9);
+    const dhw = pipe("M172 280V318q0 8-8 8H112q-8 0-8 8V372", "sup", "p-dhw", 9) + pipe("M66 372V350q0-8 8-8H132q8 0 8-8V280", "ret", "p-dhw", 9);
+    s += `${part("floor", heat)}${part("dhw", dhw)}<g class="s-heat">${heat}</g>`;
+    s += `<linearGradient id="cb" x1="0" y1="0" x2="0" y2="1"><stop offset=".55" stop-color="#fff"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><mask id="cbM" maskUnits="userSpaceOnUse" x="120" y="270" width="80" height="48"><rect x="120" y="270" width="80" height="48" fill="url(#cb)"/></mask><g class="s-ice" mask="url(#cbM)">${pipe("M172 280V316", "sup", "p-ext", 9)}${pipe("M140 316V280", "ret", "p-ext", 9)}</g>`;
+    s += `<ellipse cx="126" cy="287" rx="84" ry="7" fill="url(#shad)"/>${G("translate(86 167) scale(1.04)", oblique())}<g clip-path="url(#cs)">${stream([190, 210, 230, 250].map((y) => `M150 ${y}c20 -4 26 8 44 6s20 6 34 6`), 150, 0, 232, 0)}${vapor(150, 1, "translate(50 236)")}</g>${drip([72, 96, 120, 158, 182], 284)}`;
+    s += part("dhw", `<ellipse cx="85" cy="521" rx="52" ry="6" fill="url(#shad)"/>${tank(52, 370, 66, 146)}`);
+    /* pavimento radiante a strati, in assonometria */
+    s += lg("ly1", [[0, "#d9b48c", 1], [1, "#a87d56", 1]]) + lg("ly2", [[0, "#7c858e", 1], [1, "#59626b", 1]]) + lg("ly3", [[0, "#d8c184", 1], [1, "#a8935c", 1]]);
+    const c = 0.888, sn = 0.42, wx = 112, wy = 102, x0 = 62;
+    const P = (x, y, z = 0) => [306 - ((wx - wy) / 2) * c + (x - y) * c, 458 + (x + y) * sn - ((wx + wy) / 2) * sn - z];
+    const seg = (a, b) => `M${n(a[0])} ${n(a[1])}L${n(b[0])} ${n(b[1])}`;
+    const poly = (fill, ...p) => `<polygon points="${pts(...p)}" fill="${fill}"/>`;
+    const layer = (z0, z1, top, a, b) => poly(a, P(0, wy, z1), P(wx, wy, z1), P(wx, wy, z0), P(0, wy, z0)) + poly(b, P(wx, wy, z1), P(wx, 0, z1), P(wx, 0, z0), P(wx, wy, z0)) + poly(top, P(0, 0, z1), P(wx, 0, z1), P(wx, wy, z1), P(0, wy, z1));
+    let fl = `<polygon points="${pts(P(0, wy), P(wx, wy), P(wx, 0), P(0, 0))}" fill="#000" opacity=".5" filter="url(#b4)" transform="translate(0 26)"/>`;
+    fl += layer(-26, -12, "url(#ly3)", "#8f7f52", "#6f6340") + layer(-12, 0, "url(#ly2)", "#59626b", "#424a52") + '<ellipse class="s-heat" cx="306" cy="452" rx="112" ry="62" fill="url(#warm)"/>';
+    const d = times(8, (i) => { const y = 9 + ((wy - 18) * i) / 7; return (i % 2 ? [wx - 8, 8] : [8, wx - 8]).map((x, j) => `${i || j ? "L" : "M"}${P(x, y, 1).map(n).join(" ")}`).join(""); });
+    fl += `<g fill="none" stroke-linejoin="round" stroke-linecap="round"><path d="${d}" stroke="#22292f" stroke-width="5.5" transform="translate(0 1.5)"/><path class="fcg" d="${d}" stroke-width="7" filter="url(#b2)"/><path class="fc" d="${d}" stroke-width="4"/><path class="fcw" d="${d}" stroke-width="2"/><path d="${d}" stroke="#fff" stroke-opacity=".3" stroke-width=".8" transform="translate(-.6 -1.2)"/></g>`;
+    /* parquet che copre una parte della serpentina */
+    const wood = [P(x0, 0, 9), P(wx, 0, 9), P(wx, wy, 9), P(x0, wy, 9)];
+    fl += poly("#7b5638", P(x0, wy, 9), P(wx, wy, 9), P(wx, wy, 5), P(x0, wy, 5)) + poly("#5f4229", P(wx, wy, 9), P(wx, 0, 9), P(wx, 0, 5), P(wx, wy, 5)) + poly("url(#ly1)", ...wood);
+    fl += `<path d="${[72, 82, 92, 102].map((x) => seg(P(x, 0, 9), P(x, wy, 9))).join("")}${[[62, 30], [72, 70], [82, 22], [92, 58], [102, 84], [72, 12], [92, 14]].map(([x, y]) => seg(P(x, y, 9), P(x + 10, y, 9))).join("")}" stroke="#6b4a30" stroke-width=".8" opacity=".7"/>`;
+    fl += `<polygon class="s-heat" points="${pts(...wood)}" fill="url(#warm)" opacity=".8"/>${waves([232, 258, 284, 310, 336, 362, 384], 448, 58, 2.4)}${sparks(230, 385, 446, 10)}`;
+    return `${s}${part("floor", fl)}<rect y="530" width="420" height="30" fill="url(#vig)"/>`;
+  };
+
+  const SCENES = { mista: [mista, 452, "0 124 420 315"], fedele: [fedele, 500, "0 126 420 315"], schema: [schema, 560, "-50 142 520 390"] };
+  const cache = {};
+  const scene = (look, prefix, mini) => {
+    const [draw, height, crop] = SCENES[look];
+    if (!cache[look]) { seed = 7; cache[look] = `<defs>${DEFS}</defs>${draw()}`; }
+    const body = cache[look].replace(/ id="/g, ` id="${prefix}-`).replace(/url\(#/g, `url(#${prefix}-`);
+    return `<svg viewBox="${mini ? crop : `0 0 420 ${height}`}"${mini ? ' preserveAspectRatio="xMidYMid slice"' : ""} aria-hidden="true">${body}</svg>`;
+  };
+  return { icon, scene };
+})();
+
+/* ---------- scheda principale "Base" ---------- */
+
+const BASE_LOOKS = [["fedele", "Fedele"], ["schema", "Schema impianto"], ["mista", "Mista"]];
+const BASE_COLORS = [["grigio", "Grigio"], ["bianco", "Bianco"], ["antracite", "Antracite"]];
+const BASE_CUSTOM = "#6f8a7a"; // proposta quando nessun colore personalizzato è ancora stato scelto
+
+/* Colore valido (nome o #rrggbb), altrimenti null. */
+function unitColor(value) {
+  const v = String(value === undefined || value === null ? "" : value).trim().toLowerCase();
+  if (BASE_COLORS.some(([k]) => k === v)) return v;
+  if (/^#[0-9a-f]{3}$/.test(v)) return `#${[...v.slice(1)].map((x) => x + x).join("")}`;
+  return /^#[0-9a-f]{6}$/.test(v) ? v : null;
+}
+
+/* Aspetto e colore scritti nella configurazione, con i valori predefiniti. */
+function baseConfigured(config) {
+  return { look: config.style || "mista", color: unitColor(config.unit_color) || "grigio" };
+}
+
+/* La scelta fatta con la tavolozza vale per questo browser. La chiave contiene aspetto e colore della configurazione:
+   due schede diverse non si disturbano, e una modifica della configurazione si vede subito. */
+const baseStoreKey = (conf) => `kronoterm-base-card:${conf.look}:${conf.color}`;
+function baseChoice(conf) {
+  try {
+    const x = JSON.parse(localStorage.getItem(baseStoreKey(conf))) || {};
+    return { look: BASE_LOOKS.some(([k]) => k === x.look) ? x.look : conf.look, color: unitColor(x.color) || conf.color };
+  } catch (err) {
+    return conf;
+  }
+}
+function saveBaseChoice(conf, choice) {
+  try {
+    if (choice.look === conf.look && choice.color === conf.color) localStorage.removeItem(baseStoreKey(conf));
+    else localStorage.setItem(baseStoreKey(conf), JSON.stringify(choice));
+  } catch (err) { /* memoria del browser non disponibile: la scelta vale fino al ricaricamento */ }
+}
+
+/* Alba, giorno, tramonto o notte. Da sun.sun; senza, alba alle 7:30 e tramonto alle 17:30. */
+const TWILIGHT = 40;
+function skyPhase(min, sun, timeZone) {
+  const at = (key, fallback) => {
+    const d = new Date((sun && sun.attributes && sun.attributes[key]) || NaN);
+    return Number.isNaN(d.getTime()) ? fallback : nowMinutes(timeZone, d);
+  };
+  const rise = at("next_rising", 450), set = at("next_setting", 1050);
+  const near = (t) => { const d = Math.abs(min - t); return Math.min(d, 1440 - d) <= TWILIGHT; };
+  if (near(rise)) return "alba";
+  if (near(set)) return "tramonto";
+  return (rise < set ? min > rise && min < set : min > rise || min < set) ? "giorno" : "notte";
+}
+
+/* Funzione della pompa -> scena disegnata, testi e colore. */
+function baseStatus(fn, defrost, off) {
+  if (defrost) return { scene: "defrost", text: "Sbrinamento in corso", fn: "l'unità esterna si libera dal ghiaccio", acc: "#67d3f5" };
+  const sys = systemStatus(fn);
+  if (sys.active) {
+    if (fn === "heating") return { scene: "heating", text: sys.text, fn: "riscaldamento a pavimento", acc: "#ff8a3c" };
+    return { scene: sys.circuit === "dhw" ? "dhw" : "other", text: sys.text, fn: sys.fn, acc: sys.circuit === "dhw" ? "#5aa9ff" : "#4ade80" };
+  }
+  const idle = { scene: "standby", text: sys.text, fn: "", acc: "#a7b2be" };
+  if (off) return { ...idle, text: "Pompa spenta" };
+  if (fn === "standby") return { ...idle, fn: "nessuna richiesta in questo momento" };
+  if (fn === "start") return { ...idle, text: "Pompa in avvio" };
+  if (fn === "protection") return { ...idle, fn: "protezione del compressore" };
+  return idle;
+}
+
+/* Scene: stati, colori del cielo, animazioni. Serve alla scheda e alle miniature. */
+const SCENE_STYLE = `
+*{box-sizing:border-box}
+svg{display:block}
+.i{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;flex:none}
+[data-color]{--unit-body:#9d9c9a;--unit-front:#211f20;--unit-plinth:#45413e}
+[data-color=bianco]{--unit-body:#eceeef;--unit-front:#33383d;--unit-plinth:#4a5056}
+[data-color=antracite]{--unit-body:#474c52;--unit-front:#141618;--unit-plinth:#2a2e32}
+[data-color=custom]{--unit-body:var(--unit-custom);--unit-front:#24282a;--unit-plinth:#3b4143}
+.scn{--hz:45;--rip:calc(142s/var(--hz));--pw:calc(var(--hz)/71);--flow:calc(56.8s/var(--hz));--bg:#10161c;--s0:#0c1c30;--s1:#163e66;--s2:#3f7ba8;--s3:#b9cfd8;--sun:#fff0cf;--h1:#2c5470;--h2:#1c3b4c;--g0:#25373a;--g1:#121b20}
+.scn[data-sky=alba]{--s0:#101a33;--s1:#3a3f6b;--s2:#b4736f;--s3:#f3c08c;--sun:#ffd9a0;--h1:#4a4660;--h2:#292c40}
+.scn[data-sky=tramonto]{--s0:#0f1530;--s1:#3b3161;--s2:#b4525a;--s3:#f7a45c;--sun:#ffc27a;--h1:#45324f;--h2:#251f35;--g0:#2a2a33}
+.scn[data-sky=notte]{--s0:#04070f;--s1:#091528;--s2:#11263f;--s3:#1c3850;--sun:#bcd3ee;--h1:#0f2032;--h2:#0a1622;--g0:#121c24;--g1:#0b1116}
+.s-heat,.s-dhw,.s-ice{display:none}
+[data-fn=heating] .s-heat,[data-fn=dhw] .s-dhw,[data-fn=defrost] .s-ice{display:inline}
+[data-run=off] .s-run,[data-fn=defrost] .s-run{display:none}
+[data-none~=dhw]:not([data-fn=dhw]) .k-dhw,[data-none~=floor]:not([data-fn=heating]) .k-floor,[data-hide~=dhw] .l-dhw,[data-hide~=floor] .l-floor,[data-hide~=hz] .l-hz{display:none}
+.led,.ledg{fill:#4ade80}.ledg{opacity:.3}
+[data-run=off] .led{fill:#8a95a1}[data-run=off] .ledg{display:none}
+[data-fn=defrost] :is(.led,.ledg){display:inline;fill:#67d3f5}
+.pipe .fl{stroke:#46515d}.pipe .fw,.pipe .gl{display:none}
+.sup{--p:#e5482f;--q:#ffc2a3}.ret{--p:#2f6fe0;--q:#b5d6ff}
+[data-fn=dhw] .p-dhw .fl,[data-fn=heating] .p-heat .fl,[data-fn=defrost] .p-ext .fl{stroke:var(--p)}
+[data-fn=dhw] .p-dhw :is(.fw,.gl),[data-fn=heating] .p-heat :is(.fw,.gl),[data-fn=defrost] .p-ext :is(.fw,.gl){display:inline}
+.pipe .fw{stroke:var(--q);stroke-dasharray:9 27;animation:flow var(--flow) linear infinite}
+.pipe .gl{stroke:var(--p);opacity:.55}
+[data-fn=defrost] .p-ext .fw{animation-direction:reverse}
+.coil{stroke:#7f93b5}[data-fn=dhw] .coil{stroke:#ffb58c;stroke-dasharray:15 3;animation:coil var(--flow) linear infinite}
+.fc{stroke:#a8673f}[data-fn=heating] .fc{stroke:#ff8a3c}
+.fcw{display:none;stroke:#ffe0bd;stroke-dasharray:9 27;animation:flow var(--flow) linear infinite}[data-fn=heating] .fcw{display:inline}
+.fcg{display:none;stroke:#ff6a1f}[data-fn=heating] .fcg{display:inline;animation:pulse 2s ease-in-out infinite}
+.rip{opacity:clamp(.05,calc(.2*var(--pw)),.34);animation:rip var(--rip) linear infinite}
+.airs{opacity:clamp(.15,calc(.6*var(--pw)),.9)}
+.as{stroke-dasharray:55 45;animation:as var(--rip) linear infinite}
+[data-run=on] :is(.led,.ledg){animation:led var(--rip) ease-in-out infinite}
+.hw{animation:hw 2s ease-in-out infinite}
+.sp{animation:sp 4s linear infinite}
+.bub{fill:#fff;opacity:.7;animation:bub 2s linear infinite}
+.mist{animation:mist 4s ease-out infinite}
+.drip{animation:drip 1.333s ease-in infinite}
+.halo{animation:halo 4s ease-in-out infinite}
+.tw{animation:tw 4s ease-in-out infinite}
+.stars{display:none}[data-sky=notte] .stars{display:inline}
+.astro{transform:translate(var(--sx),var(--sy))}
+.disc{fill:#fffaf0}.moon{display:none;fill:#e9f1fb}[data-sky=notte] .moon{display:inline}[data-sky=notte] .disc{display:none}
+.hw,.mist{transform-box:fill-box;transform-origin:center}
+@keyframes rip{to{transform:translateY(145px)}}
+@keyframes as{from{stroke-dashoffset:55}to{stroke-dashoffset:-45}}
+@keyframes led{50%{opacity:.12}}
+@keyframes flow{to{stroke-dashoffset:-36}}
+@keyframes coil{to{stroke-dashoffset:-18}}
+@keyframes hw{0%{transform:translateY(9px);opacity:0}35%{opacity:.85}100%{transform:translateY(-13px);opacity:0}}
+@keyframes sp{0%{transform:translate(0,0);opacity:0}12%{opacity:1}70%{opacity:.6}100%{transform:translate(var(--dx),-74px);opacity:0}}
+@keyframes bub{0%{transform:translateY(0);opacity:0}15%{opacity:.75}85%{opacity:.5}100%{transform:translateY(var(--up));opacity:0}}
+@keyframes mist{0%{transform:translateY(12px) scale(.6);opacity:0}25%{opacity:.8}100%{transform:translate(12px,-74px) scale(1.5);opacity:0}}
+@keyframes drip{0%{transform:translateY(-2px);opacity:0}30%{transform:translateY(0);opacity:1}100%{transform:translateY(12px);opacity:0}}
+@keyframes halo{50%{opacity:.82}}
+@keyframes tw{50%{opacity:.35}}
+@keyframes pulse{0%,100%{opacity:.5}50%{opacity:1}}
+@keyframes pi{50%{opacity:.72}}
+.mini *{animation:none!important}
+.mini .as{stroke-dasharray:none}
+.mini .lead{display:none}
+@media (prefers-reduced-motion:reduce){*{animation:none!important}.hw{opacity:.7}.rip{display:none}.as{stroke-dasharray:none}.sp,.bub,.mist{opacity:.5}}
+`;
+
+/* Scelta di aspetto e colore: la stessa nella tavolozza sulla scheda e nell'editor. */
+const PICK_STYLE = `
+.looks{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.cols{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:16px}
+.looks button,.cols button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:7px;min-width:0;border-radius:10px}
+.cols button{padding:5px 0 2px}
+.th{position:relative;display:block;width:100%;aspect-ratio:4/3;border-radius:10px;overflow:hidden;background:#131c25;box-shadow:0 0 0 1px var(--pl)}
+.th svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.looks em,.cols em{font-style:normal;font-size:12.5px;line-height:1.2;color:var(--p2);text-align:center}
+.looks [aria-checked=true] .th{box-shadow:0 0 0 2.5px var(--pa)}
+.looks [aria-checked=true] em,.cols [aria-checked=true] em{color:var(--p1);font-weight:500}
+.looks [aria-checked=true] .th::after{content:"";position:absolute;right:6px;top:6px;width:18px;height:18px;border-radius:50%;background:var(--pa) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.5l4 4 8-9'/%3E%3C/svg%3E") center/13px no-repeat}
+.dot{width:32px;height:32px;border-radius:50%;background:linear-gradient(90deg,var(--unit-body) 50%,var(--unit-front) 50%);box-shadow:0 0 0 1px var(--pl)}
+.cols [aria-checked=true] .dot{box-shadow:0 0 0 3px var(--pb),0 0 0 5px var(--pa)}
+.looks button:focus-visible,.cols button:focus-visible{outline:2px solid var(--p1);outline-offset:4px}
+@container (max-width:387px){.looks em,.cols em{font-size:11px}.cols{gap:2px}}
+`;
+
+const BASE_STYLE = `
+:host{display:block;container-type:inline-size}
+${SCENE_STYLE}${PICK_STYLE}
+ha-card{display:block;position:relative;overflow:hidden;max-width:600px;margin:0 auto;border-radius:var(--ha-card-border-radius,16px);background:#10161c;color:#f2f5f8;font-family:var(--paper-font-body1_-_font-family,Roboto,system-ui,sans-serif)}
+.stage{--mut:#a7b2be;--hair:rgba(255,255,255,.13);background:var(--bg)}
+.scene{display:flow-root;position:relative;background:var(--s0)}
+[data-look=schema] .scene{background:#16222e}
+.in{position:relative}
+.in>svg{width:100%;height:auto}
+.top{position:absolute;inset:0 0 auto;z-index:2}
+.hd{display:grid;grid-template-columns:62px minmax(0,1fr) 62px;align-items:center;min-height:66px;padding:14px 14px 12px;text-align:center;text-shadow:0 1px 8px rgba(4,10,18,.6)}
+.hd h2{margin:0;font-size:17px;font-weight:500;line-height:1.25;overflow-wrap:anywhere}
+.hd p{margin:2px 0 0;font-size:13px;line-height:1.3;color:#cbd5df;text-wrap:balance}
+.box{width:38px;height:38px;border-radius:11px;display:grid;place-items:center;color:var(--acc);border:1px solid color-mix(in srgb,var(--acc) 45%,transparent);background:color-mix(in srgb,var(--acc) 16%,rgba(8,14,20,.45))}
+.clk{font-size:23px;font-weight:300;text-align:right;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+.quick .hd{min-height:74px}
+.quick .clk{align-self:end;font-size:17px;font-weight:400;line-height:1}
+.pal{position:absolute;z-index:3;top:14px;right:14px;display:grid;place-items:center;width:28px;height:28px;padding:0;border:0;border-radius:8px;background:rgba(255,255,255,.1);color:#d5dee7;cursor:pointer}
+.pal .i{width:18px;height:18px}
+.pal::after{content:"";position:absolute;inset:-8px}
+.pal[aria-expanded=true]{background:#2f6fb3;color:#fff}
+.pal:focus-visible,.x:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.bar{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);margin:0 14px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:linear-gradient(180deg,rgba(16,26,38,.62),rgba(10,17,25,.5));backdrop-filter:blur(10px);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 6px 18px rgba(0,0,0,.25)}
+.bar:empty{display:none}
+.bar>div{position:relative;display:flex;flex-direction:column;align-items:center;gap:4px;padding:9px 0 8px;font-size:11px;line-height:1;color:#8996a4}
+.bar .on{color:#eef3f8}
+.bar .on .i{color:var(--c);filter:drop-shadow(0 0 5px color-mix(in srgb,var(--c) 70%,transparent))}
+.bar .on::after{content:"";position:absolute;bottom:-1px;width:20px;height:2px;border-radius:2px;background:var(--c)}
+.bar .puls .i{animation:pi 2s ease-in-out infinite}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+b{font-weight:300;white-space:nowrap;line-height:1}
+u{text-decoration:none;font-size:.46em;font-weight:400;color:var(--mut);margin-left:.18em}
+.kv{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);border-top:1px solid var(--hair);padding:13px 0;text-align:center}
+.kv>div{min-width:0;padding:0 4px}
+.kv>div+div{border-left:1px solid var(--hair)}
+.kv small{display:flex;align-items:center;justify-content:center;gap:5px;font-size:11px;font-weight:500;letter-spacing:.05em;text-transform:uppercase;color:var(--mut)}
+.kv small .i{width:16px;height:16px;color:var(--c)}
+.kv b{display:block;font-size:30px;margin-top:8px}
+.kv.s b{font-size:23px}
+.kv.l b{font-size:34px}
+.kv span,.v span{display:block;font-size:12px;color:var(--mut);margin-top:6px}
+.v{position:absolute;z-index:1;text-shadow:0 1px 8px rgba(5,10,16,.65)}
+.v.t{top:33%}.v.d{top:82.5%}.v.a{left:16px}.v.z{right:16px;text-align:right}
+.v small{display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:500;color:#dde5ed}
+.v small .i{width:17px;height:17px;color:var(--c)}
+.v b{display:block;font-size:32px;margin-top:5px}
+.v u{color:#d5dee7}
+.v span{color:#d0d9e2;margin-top:4px}
+/* "fedele": una riga in più sotto il pavimento, il disegno resta com'è */
+[data-look=fedele][data-flow=on] .in{margin-bottom:18px}
+[data-look=fedele][data-flow=on] .in::after{content:"";position:absolute;inset:auto 0 -1px;height:3px;background:var(--bg)}
+[data-look=fedele] .scene{background:linear-gradient(var(--s0) 50%,var(--bg) 50%)}
+.kv span+span{margin-top:3px}
+.v span+span{margin-top:2px}
+.node{position:absolute;left:59%;right:14px;top:27.143%;height:calc(8.69%*var(--rows));display:flex;flex-direction:column;border:1px solid rgba(255,255,255,.14);border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.07),rgba(255,255,255,.02));box-shadow:inset 0 1px 0 rgba(255,255,255,.1)}
+.node div{flex:1;display:flex;align-items:center;gap:10px;padding:0 10px}
+.node div+div{border-top:1px solid var(--hair)}
+.node .i{color:var(--c);width:20px;height:20px}
+.node p{margin:0}
+.node small{display:block;font-size:11px;color:var(--mut);margin-bottom:3px;white-space:nowrap}
+.node b{font-size:21px;display:block}
+.warn{padding:12px 16px;border-top:1px solid var(--hair);font-size:13px;color:var(--mut);text-align:center}
+.pop{--p1:#f2f5f8;--p2:#aab5c0;--pl:rgba(255,255,255,.2);--pa:#4f9df0;--pb:#1b242d;position:absolute;z-index:5;top:72px;left:14px;right:14px;padding:10px 14px 14px;border-radius:14px;background:var(--pb);color:var(--p1);box-shadow:0 0 0 1px rgba(255,255,255,.12),0 16px 40px rgba(0,0,0,.6)}
+.pop.light{--p1:#1b2127;--p2:#56616c;--pl:rgba(0,0,0,.22);--pa:#0b74c9;--pb:#fff}
+.pop[hidden]{display:none}
+.ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
+.ph strong{font-size:15px;font-weight:500}
+.x{width:40px;height:40px;margin:-2px -10px -2px 0;display:grid;place-items:center;border:0;border-radius:10px;background:none;color:var(--p2);cursor:pointer}
+.x .i{width:20px;height:20px}
+.x:focus-visible{outline-color:var(--p1);outline-offset:-4px}
+.pop p{margin:14px 0 0;font-size:12px;color:var(--p2);text-align:center}
+.own{display:none;align-items:center;justify-content:center;gap:10px;margin-top:10px;font-size:13px;color:var(--p1)}
+[data-color=custom]>.own{display:flex}
+.own input{width:48px;height:40px;padding:3px;border:1px solid var(--pl);border-radius:10px;background:none;cursor:pointer}
+[data-titled] .in{margin-top:18px}
+@container (max-width:387px){
+.hd{grid-template-columns:52px minmax(0,1fr) 52px}
+.hd p{font-size:12.5px}
+.clk{font-size:20px}
+.in{margin-top:36px}
+[data-titled] .in{margin-top:54px}
+.kv small{letter-spacing:.02em;gap:4px}
+.kv b{font-size:27px}
+.v b{font-size:26px;margin-top:3px}
+.v span{margin-top:1px}
+.v small,.v span{font-size:11px}
+.node b{font-size:18px}
+.node div{gap:8px;padding:0 8px}
+.node small{margin-bottom:1px}
+}
+`;
+
+/* Gruppi di scelta (radio): aspetto e colore. Lo stato lo mette pickSync. */
+function pickLooks(prefix) {
+  return `<div class="looks" role="radiogroup" aria-label="Aspetto">${BASE_LOOKS.map(([k, label]) => `<button type="button" role="radio" data-look="${k}"><span class="th scn mini" data-fn="dhw" data-run="on" data-sky="giorno">${BASE_ART.scene(k, `${prefix}${k}`, true)}</span><em>${label}</em></button>`).join("")}</div>`;
+}
+function pickColors() {
+  return `<div class="cols" role="radiogroup" aria-label="Colore dell'unità esterna">${[...BASE_COLORS, ["custom", "Personalizzato"]].map(([k, label]) => `<button type="button" role="radio" data-col="${k}"><i class="dot" data-color="${k}"></i><em>${label}</em></button>`).join("")}</div>`;
+}
+/* root ha il colore scelto (lo usano le miniature) e quello personalizzato (lo usa il suo pallino). */
+function pickSync(root, look, color, custom) {
+  const name = color.startsWith("#") ? "custom" : color;
+  root.dataset.color = name;
+  root.style.setProperty("--unit-custom", custom);
+  for (const [attr, value] of [["look", look], ["col", name]]) {
+    root.querySelectorAll(`[data-${attr}]`).forEach((b) => {
+      const on = b.dataset[attr] === value;
+      b.setAttribute("aria-checked", String(on));
+      b.tabIndex = on ? 0 : -1;
+    });
+  }
+}
+/* Frecce, Inizio e Fine come in ogni gruppo di scelta. */
+function pickKey(e) {
+  const group = e.target.closest && e.target.closest("[role=radiogroup]");
+  if (!group) return;
+  const list = [...group.querySelectorAll("[role=radio]")];
+  const i = list.indexOf(e.target.closest("[role=radio]"));
+  const to = { ArrowRight: i + 1, ArrowDown: i + 1, ArrowLeft: i - 1, ArrowUp: i - 1, Home: 0, End: list.length - 1 }[e.key];
+  if (to === undefined || i < 0) return;
+  e.preventDefault();
+  const next = list[(to + list.length) % list.length];
+  next.focus();
+  next.click();
+}
+
+class KronotermBaseCard extends BaseElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+  }
+
+  static getStubConfig() { return { style: "mista" }; }
+
+  static getConfigElement() { return document.createElement("kronoterm-base-card-editor"); }
+
+  setConfig(config) {
+    const c = config || {};
+    if (c.style && !BASE_LOOKS.some(([k]) => k === c.style)) throw new Error("'style' deve essere mista, fedele oppure schema.");
+    this._config = c;
+    this._choice = null;
+    this._shown = null;
+    const quick = c.quick_switch !== false;
+    this.shadowRoot.innerHTML = `<style>${BASE_STYLE}</style><ha-card${quick ? ' class="quick"' : ""}><div class="body"></div>${quick ? `<button type="button" class="pal" aria-label="Cambia aspetto della scheda" aria-haspopup="dialog" aria-expanded="false">${BASE_ART.icon("palette")}</button><div class="pop" role="dialog" aria-label="Aspetto della scheda" hidden></div>` : ""}</ha-card>`;
+    this._card = this.shadowRoot.querySelector(".body");
+    this._pal = quick ? this.shadowRoot.querySelector(".pal") : null;
+    this._pop = quick ? this.shadowRoot.querySelector(".pop") : null;
+    if (quick) {
+      this._pal.addEventListener("click", () => this._toggle());
+      this._pop.addEventListener("click", (e) => this._pick(e));
+      this._pop.addEventListener("input", (e) => { if (e.target.type === "color") this._choose({ color: e.target.value }); });
+      this._pop.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") { e.stopPropagation(); this._toggle(false); } else pickKey(e);
+      });
+    }
+    if (this._hass) this._render();
+  }
+
+  getCardSize() { return 12; }
+
+  set hass(h) { this._hass = h; if (this._config) this._render(); }
+
+  /* Nell'anteprima dell'editor si vede la configurazione, non la scelta salvata in questo browser. */
+  set preview(on) { this._preview = !!on; if (on && this._pop) this._toggle(false); if (this._hass && this._config) this._render(); }
+
+  /* Orologio e cielo vanno avanti anche se in casa non cambia niente. */
+  connectedCallback() { this._timer = setInterval(() => { if (this._hass && this._config) this._render(); }, 20000); }
+
+  disconnectedCallback() { clearInterval(this._timer); }
+}
+KronotermBaseCard.prototype._find = KronotermScheduleCard.prototype._find;
+KronotermBaseCard.prototype._findAny = KronotermScheduleCard.prototype._findAny;
+KronotermBaseCard.prototype._num = KronotermScheduleCard.prototype._num;
+KronotermBaseCard.prototype._statusEntity = KronotermScheduleCard.prototype._statusEntity;
+KronotermBaseCard.prototype._power = KronotermCompressorCard.prototype._power;
+
+/* Aspetto e colore da mostrare: la scelta fatta con la tavolozza vince sulla configurazione. */
+KronotermBaseCard.prototype._look = function () {
+  const conf = baseConfigured(this._config);
+  if (this._config.quick_switch === false || this._preview) return conf;
+  return this._choice || (this._choice = baseChoice(conf));
+};
+
+KronotermBaseCard.prototype._custom = function () {
+  return [this._look().color, baseConfigured(this._config).color, this._lastCustom, BASE_CUSTOM].find((x) => x && x.startsWith("#"));
+};
+
+KronotermBaseCard.prototype._toggle = function (open) {
+  const show = open === undefined ? this._pop.hidden : open;
+  if (show === !this._pop.hidden || (show && this._preview)) return;
+  if (show) {
+    this._pop.innerHTML = `<div class="ph"><strong>Aspetto della scheda</strong><button type="button" class="x" aria-label="Chiudi">${BASE_ART.icon("close")}</button></div>${pickLooks("q")}${pickColors()}<label class="own">Colore personalizzato<input type="color"></label><p>La scelta resta salvata su questo dispositivo.</p>`;
+    this._pop.classList.toggle("light", !!(this._hass && this._hass.themes && this._hass.themes.darkMode === false));
+    this._syncPop();
+  }
+  this._pop.hidden = !show;
+  this._pal.setAttribute("aria-expanded", String(show));
+  if (show) this._pop.querySelector("[data-look][aria-checked=true]").focus();
+  else { this._pop.innerHTML = ""; this._pal.focus(); }
+};
+
+KronotermBaseCard.prototype._syncPop = function () {
+  const { look, color } = this._look();
+  pickSync(this._pop, look, color, this._custom());
+  this._pop.querySelector("input[type=color]").value = this._custom();
+};
+
+KronotermBaseCard.prototype._pick = function (e) {
+  if (e.target.closest(".x")) { this._toggle(false); return; }
+  const b = e.target.closest("[role=radio]");
+  if (!b) return;
+  if (b.dataset.look) this._choose({ look: b.dataset.look });
+  else this._choose({ color: b.dataset.col === "custom" ? this._custom() : b.dataset.col });
+};
+
+KronotermBaseCard.prototype._choose = function (change) {
+  const now = this._look();
+  if (now.color.startsWith("#")) this._lastCustom = now.color;
+  this._choice = { ...now, ...change };
+  saveBaseChoice(baseConfigured(this._config), this._choice);
+  if (this._pop && !this._pop.hidden) this._syncPop();
+  if (this._hass) this._render();
+};
+
+/* Tutto quello che la scheda mostra, letto dalle entità. Un valore che manca è null e non viene disegnato. */
+KronotermBaseCard.prototype._model = function () {
+  const h = this._hass;
+  const f = (k) => this._findAny("sensor", k);
+  const bin = (k) => this._find("binary_sensor", k);
+  const known = (st) => !!st && st.state !== "unavailable" && st.state !== "unknown";
+  const { look, color } = this._look();
+  const degree = (h.config && h.config.unit_system && h.config.unit_system.temperature) || "°C";
+  const unitOf = (st, d) => (st && st.attributes && st.attributes.unit_of_measurement) || d;
+  const nf = (v) => String(Number(v.toFixed(1))).replace(".", ",");
+  const read = (st, unit) => { const v = this._num(st); return v === null ? null : { n: nf(v), u: unitOf(st, unit), v }; };
+
+  const fnSt = this._statusEntity();
+  const fn = fnSt ? fnSt.state : "";
+  const fnExists = !!(fnSt || this._find("sensor", "working_function"));
+  const defrostSt = bin("defrost_status");
+  const sw = this._find("switch", "heatpump_switch");
+  const status = baseStatus(fn, !!defrostSt && defrostSt.state === "on", !!sw && sw.state === "off");
+  const active = status.scene !== "standby";
+
+  const hz = read(f(["inverter_frequency", "inverter_history"]), "Hz");
+  const run = bin("compressor_running");
+  const running = known(run) ? run.state === "on" : hz ? hz.v >= HZ_RUNNING : active;
+
+  /* Circuito: misura e temperatura a cui la pompa punta adesso, come nella scheda sistema. */
+  const circuit = (climate, sensors, setpoints) => {
+    const cl = this._find("climate", climate);
+    const a = (cl && cl.attributes) || {};
+    const measured = this._num({ state: a.current_temperature });
+    const sensor = f(sensors);
+    const value = measured !== null ? { n: nf(measured), u: degree } : read(sensor, degree);
+    let set = this._num(f(setpoints));
+    if (set === null || set >= 500) set = this._num({ state: a.temperature });
+    const note = circuitMode(a.preset_mode) === "off" ? "spento" : set === null ? "" : `impostata ${nf(set)}`;
+    return { exists: !!(cl || sensor), value, note };
+  };
+  const floor = circuit("loop_1_temperature", ["loop_1_temperature", "loop_1_temp", "loop_1_thermostat_temperature"], ["loop_1_room_current_setpoint", "loop_1_current_setpoint"]);
+  /* Mandata: acqua che entra nel circuito del pavimento. */
+  floor.flow = read(f(["loop_1_inlet_temperature", "loop_1_inlet_temp"]), degree);
+  const dhw = circuit("dhw_temperature", ["dhw_temperature", "dhw_current_temperature"], "dhw_current_setpoint");
+  const out = read(f(["temperature_outside", "outdoor_temperature"]), degree);
+  const { pw, pwUnit } = this._power();
+  const power = fmtPower(pw, pwUnit);
+  const gas = read(f("temperature_compressor_outlet"), degree);
+
+  /* Barra di stato: un'icona c'è solo se c'è l'entità. on: true, false oppure null (stato non noto). */
+  const flag = (st) => (known(st) ? st.state === "on" : null);
+  const errSt = f(["error_warning", "error_status"]);
+  const faultSt = bin("cloud_error");
+  const alarm = (known(errSt) && ["warning", "error", "alarm"].includes(errSt.state)) || flag(faultSt) === true ? true : known(errSt) || known(faultSt) ? false : null;
+  const cloud = bin("cloud_module_connection");
+  const power1 = known(sw) ? sw.state === "on" : active ? true : fnSt ? fn !== "remote_deactivation" : null;
+  const fnOn = (scene) => (status.scene === scene ? true : fnSt ? false : null);
+  const bar = [
+    (sw || fnExists) && ["power", power1 === false ? "Spenta" : "Accesa", "#4ade80", power1],
+    fnExists && ["heat", "Riscald.", "#ff8a3c", fnOn("heating"), true],
+    fnExists && ["tap", "Acqua", "#5aa9ff", fnOn("dhw"), true],
+    defrostSt && ["ice", "Sbrin.", "#67d3f5", flag(defrostSt), true],
+    (errSt || faultSt) && ["alarm", "Allarmi", "#f87171", alarm, true],
+    cloud && ["cloud", "Cloud", "#4ade80", flag(cloud)],
+  ].filter(Boolean);
+
+  const zone = h.config && h.config.time_zone;
+  const now = nowMinutes(zone);
+  return {
+    look, color, status, running, bar, hz, power, gas, out, floor, dhw, now,
+    sky: skyPhase(now, h.states["sun.sun"], zone),
+    any: !!(fnExists || sw || hz || power || out || floor.exists || dhw.exists),
+  };
+};
+
+/* Modello -> pezzi di HTML. Ogni pezzo si aggiorna da solo, così le animazioni del disegno non ripartono. */
+function baseParts(m, title) {
+  const I = BASE_ART.icon;
+  const value = (x) => `<b>${esc(x.n)}<u>${esc(x.u)}</u></b>`;
+  const note = (...lines) => lines.filter(Boolean).map((text) => `<span>${esc(text)}</span>`).join("");
+  const flow = m.floor.flow ? `mandata ${m.floor.flow.n} ${m.floor.flow.u}` : "";
+  const data = {
+    out: [m.out, "out", "#ffd38a", "aria"],
+    floor: [m.floor.value, "heat", "#ff8a3c", m.floor.note, flow],
+    dhw: [m.dhw.value, "tap", "#5aa9ff", m.dhw.note],
+    hz: [m.hz, "wave", "#4ade80", ""],
+    power: [m.power, "bolt", "#ffd166", ""],
+    gas: [m.gas, "thermo", "#ff8a3c", ""],
+  };
+  const shown = (list) => list.filter(([k]) => data[k][0]);
+  const row = (cls, icons, list) => {
+    const cells = shown(list).map(([k, label]) => { const [v, ic, c, ...sub] = data[k]; return `<div style="--c:${c}"><small>${icons ? I(ic) : ""}${label}</small>${value(v)}${note(...sub)}</div>`; });
+    return cells.length ? `<div class="kv${cls}">${cells.join("")}</div>` : "";
+  };
+  let over = "";
+  let below = "";
+  if (m.look === "fedele") {
+    over = shown([["out", "Temp. esterna", "t a"], ["dhw", "Acqua calda sanit.", "t z"], ["floor", "Risc. pavimento", "d a"], ["hz", "Inverter", "d z"]]).map(([k, label, at]) => {
+      const [v, ic, c, sub, more] = data[k];
+      return `<div class="v ${at}" style="--c:${c}"><small>${I(ic)}${label}</small>${value(v)}${k === "out" ? "" : note(sub.startsWith("impostata") ? `${sub} ${v.u}` : sub, more)}</div>`;
+    }).join("");
+    below = row(" l", true, [["power", "Consumo"], ["gas", "Gas in uscita"]]);
+  } else if (m.look === "schema") {
+    const rows = shown([["hz", "Inverter"], ["power", "Consumo"], ["gas", "Gas in uscita"]]);
+    if (rows.length) over = `<div class="node" style="--rows:${rows.length}">${rows.map(([k, label]) => `<div style="--c:${data[k][2]}">${I(data[k][1])}<p><small>${label}</small>${value(data[k][0])}</p></div>`).join("")}</div>`;
+    below = row("", true, [["dhw", "Acqua calda"], ["floor", "Pavimento"], ["out", "Esterna"]]);
+  } else {
+    below = row("", true, [["out", "Esterna"], ["floor", "Pavimento"], ["dhw", "Acqua calda"]]) + row(" s", false, [["hz", "Inverter"], ["power", "Consumo"], ["gas", "Gas in uscita"]]);
+  }
+  if (!m.any) below += '<div class="warn">Non trovo le entità Kronoterm.</div>';
+  const s = m.status;
+  const sub = title ? [s.text, s.fn].filter(Boolean).join(" · ") : s.fn;
+  return {
+    title: `<h2>${esc(title || s.text)}</h2>${sub ? `<p>${esc(sub)}</p>` : ""}`,
+    clk: fmt(m.now),
+    bar: m.bar.map(([ic, label, c, on, pulse]) => `<div role="listitem" class="${on ? `on${pulse ? " puls" : ""}` : ""}" style="--c:${c}">${I(ic)}${label}<span class="sr">: ${on === null ? "stato non disponibile" : on ? "sì" : "no"}</span></div>`).join(""),
+    over, below,
+  };
+}
+
+/* Attributi del contenitore: lo stato passa da qui al CSS. */
+function baseAttributes(m, title) {
+  const custom = m.color.startsWith("#");
+  /* Frequenza per le animazioni: entro limiti ragionevoli, calma se non si conosce. */
+  const hz = m.hz && m.hz.v >= HZ_RUNNING ? Math.round(Math.max(20, Math.min(120, m.hz.v))) : 45;
+  return {
+    "data-look": m.look, "data-fn": m.status.scene, "data-run": m.running ? "on" : "off", "data-sky": m.sky, "data-color": custom ? "custom" : m.color,
+    /* none: circuito che non esiste (si toglie dal disegno); hide: numero che manca (si toglie la sua linea). */
+    "data-none": ["floor", "dhw"].filter((k) => m.any && !m[k].exists).join(" "),
+    "data-hide": [["floor", m.floor.value], ["dhw", m.dhw.value], ["hz", m.hz]].filter(([, v]) => !v).map(([k]) => k).join(" "),
+    "data-flow": m.floor.value && m.floor.flow ? "on" : "off",
+    ...(title ? { "data-titled": "" } : {}),
+    style: `--hz:${hz};--acc:${m.status.acc}${custom ? `;--unit-custom:${m.color}` : ""}`,
+  };
+}
+
+KronotermBaseCard.prototype._render = function () {
+  const title = this._config.title;
+  const m = this._model();
+  const attrs = baseAttributes(m, title);
+  const parts = baseParts(m, title);
+  const old = this._shown;
+  this._shown = { look: m.look, attrs, parts };
+  if (!old || old.look !== m.look) {
+    const part = (tag, name, more) => `<${tag} ${more ? `${more} ` : ""}data-p="${name}">${parts[name]}</${tag}>`;
+    this._card.innerHTML = `<div class="scn stage" ${Object.entries(attrs).map(([k, v]) => `${k}="${esc(v)}"`).join(" ")}><div class="scene"><div class="in">${BASE_ART.scene(m.look, "m")}${part("div", "over")}</div><div class="top"><div class="hd"><span class="box">${BASE_ART.icon("unit")}</span>${part("div", "title")}${part("div", "clk", 'class="clk"')}</div>${part("div", "bar", 'class="bar" role="list" aria-label="Stato della pompa"')}</div></div>${part("div", "below")}</div>`;
+    return;
+  }
+  const stage = this._card.firstElementChild;
+  for (const [k, v] of Object.entries(attrs)) if (v !== old.attrs[k]) stage.setAttribute(k, v);
+  for (const [k, v] of Object.entries(parts)) if (v !== old.parts[k]) stage.querySelector(`[data-p=${k}]`).innerHTML = v;
+};
+
+/* ---------- editor visuale della scheda "Base" ---------- */
+
+const EDITOR_STYLE = `
+:host{display:block;container-type:inline-size;--p1:var(--primary-text-color,#1b2127);--p2:var(--secondary-text-color,#56616c);--pl:var(--divider-color,rgba(0,0,0,.22));--pa:var(--primary-color,#0b74c9);--pb:var(--card-background-color,#fff);color:var(--p1)}
+${SCENE_STYLE}${PICK_STYLE}
+.ed{padding:4px 4px 8px}
+h3{margin:18px 0 10px;font-size:14px;font-weight:500}
+h3:first-child{margin-top:4px}
+h3+.cols{margin-top:0}
+.fld{display:flex;align-items:center;gap:12px;margin-top:16px;min-height:54px;padding:6px 14px;border-radius:6px 6px 0 0;background:color-mix(in srgb,var(--p1) 7%,transparent);border-bottom:1px solid var(--p2)}
+.fld:focus-within{border-bottom-color:var(--pa)}
+.fld label{flex:1;font-size:12px;color:var(--p2)}
+.fld input[type=text]{display:block;width:100%;min-height:26px;border:0;outline:0;background:none;color:var(--p1);font:inherit;font-size:16px;padding:2px 0 0}
+.fld input[type=color]{width:40px;height:40px;padding:0;border:0;background:none;cursor:pointer}
+.err{margin:6px 14px 0;font-size:12px;color:var(--error-color,#b91c1c)}
+.err:empty{display:none}
+.sw{display:flex;align-items:center;gap:14px;padding:18px 0}
+.sw p{flex:1;margin:0;font-size:15px}
+.sw small{display:block;margin-top:3px;font-size:12.5px;line-height:1.35;color:var(--p2)}
+.tg{position:relative;width:46px;height:26px;border:0;border-radius:13px;background:var(--p2);cursor:pointer;flex:none}
+.tg::before{content:"";position:absolute;inset:-8px}
+.tg::after{content:"";position:absolute;left:3px;top:3px;width:20px;height:20px;border-radius:50%;background:#fff}
+.tg[aria-checked=true]{background:var(--pa)}
+.tg[aria-checked=true]::after{left:23px}
+.tg:focus-visible{outline:2px solid var(--p1);outline-offset:3px}
+`;
+
+class KronotermBaseCardEditor extends BaseElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+  }
+
+  set hass(h) { this._hass = h; }
+
+  /* Home Assistant lo richiama dopo ogni modifica: la pagina si costruisce una volta, poi si aggiornano solo gli stati. */
+  setConfig(config) {
+    this._config = config || {};
+    if (!this._root) this._build();
+    this._sync();
+  }
+}
+
+KronotermBaseCardEditor.prototype._build = function () {
+  this.shadowRoot.innerHTML = `<style>${EDITOR_STYLE}</style><div class="ed"><h3>Aspetto</h3>${pickLooks("e")}<h3>Colore dell'unità esterna</h3>${pickColors()}<div class="fld"><label>Colore personalizzato (esadecimale)<input type="text" class="hex" maxlength="7" spellcheck="false" autocomplete="off"></label><input type="color" aria-label="Scegli il colore"></div><div class="err" role="alert"></div><div class="fld"><label>Titolo (facoltativo)<input type="text" class="name" autocomplete="off"></label></div><div class="sw"><p>Cambio rapido sulla scheda<small>Mostra il pulsante tavolozza in alto a destra. La scelta fatta da lì vale solo sul dispositivo in uso.</small></p><button type="button" class="tg" role="switch" aria-label="Cambio rapido sulla scheda"></button></div></div>`;
+  const root = this._root = this.shadowRoot.querySelector(".ed");
+  root.addEventListener("keydown", pickKey);
+  root.addEventListener("click", (e) => {
+    const b = e.target.closest("[role=radio]");
+    if (b && b.dataset.look) this._set("style", b.dataset.look);
+    else if (b) this._set("unit_color", b.dataset.col === "custom" ? this._custom() : b.dataset.col);
+    else if (e.target.closest(".tg")) this._set("quick_switch", this._config.quick_switch === false ? undefined : false);
+  });
+  root.addEventListener("change", (e) => {
+    const t = e.target;
+    if (t.classList.contains("name")) this._set("title", t.value.trim() || undefined);
+    else if (t.classList.contains("hex") || t.type === "color") this._hex(t.value);
+  });
+};
+
+KronotermBaseCardEditor.prototype._custom = function () {
+  const color = baseConfigured(this._config).color;
+  if (color.startsWith("#")) this._last = color;
+  return this._last || BASE_CUSTOM;
+};
+
+KronotermBaseCardEditor.prototype._hex = function (text) {
+  const raw = String(text).trim();
+  const color = unitColor(raw.startsWith("#") ? raw : `#${raw}`);
+  this._root.querySelector(".err").textContent = color ? "" : "Scrivi il colore come #rrggbb, per esempio #6f8a7a.";
+  if (color) this._set("unit_color", color);
+};
+
+/* undefined toglie la chiave. Le altre chiavi della configurazione restano come sono. */
+KronotermBaseCardEditor.prototype._set = function (key, value) {
+  this._custom();
+  const config = { ...this._config };
+  if (value === undefined) delete config[key];
+  else config[key] = value;
+  this._config = config;
+  this._sync();
+  this.dispatchEvent(new CustomEvent("config-changed", { detail: { config }, bubbles: true, composed: true }));
+};
+
+KronotermBaseCardEditor.prototype._sync = function () {
+  const { look, color } = baseConfigured(this._config);
+  const root = this._root;
+  const custom = this._custom();
+  pickSync(root, look, color, custom);
+  root.querySelector(".hex").value = custom;
+  root.querySelector("input[type=color]").value = custom;
+  root.querySelector(".err").textContent = "";
+  root.querySelector(".name").value = this._config.title || "";
+  root.querySelector(".tg").setAttribute("aria-checked", String(this._config.quick_switch !== false));
+};
+
+if (typeof customElements !== "undefined" && !customElements.get("kronoterm-base-card")) {
+  customElements.define("kronoterm-base-card", KronotermBaseCard);
+  customElements.define("kronoterm-base-card-editor", KronotermBaseCardEditor);
+  window.customCards = window.customCards || [];
+  /* È la scheda principale: prima delle altre nell'elenco. */
+  window.customCards.unshift({
+    type: "kronoterm-base-card",
+    name: "Kronoterm - Base",
+    description: "Scheda principale: casa, unità esterna, pavimento e acqua calda animati secondo quello che fa la pompa, con temperature, frequenza e consumo.",
+  });
+}
+
 if (typeof module !== "undefined") {
-  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, dhwByDay, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermSystemCard, KronotermCompressorCard };
+  module.exports = { toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, dhwByDay, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermSystemCard, KronotermCompressorCard, KronotermBaseCard, KronotermBaseCardEditor, unitColor, skyPhase, baseStatus };
 }

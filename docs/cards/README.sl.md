@@ -2,7 +2,7 @@
 
 [English](README.en.md) · [Italiano](README.it.md) · [Deutsch](README.de.md) · **Slovenščina**
 
-Integracija vključuje **pet vrst kartic**, sedem kartic na popolni nadzorni plošči. Zasnovane so po vzoru portala Kronoterm, zato vse najdete na znanih mestih. Ničesar ni treba prenesti ali dodati kot vir: kartice se namestijo skupaj z integracijo.
+Integracija vključuje **šest vrst kartic**, osem kartic na popolni nadzorni plošči. Zasnovane so po vzoru portala Kronoterm, zato vse najdete na znanih mestih. Ničesar ni treba prenesti ali dodati kot vir: kartice se namestijo skupaj z integracijo.
 
 ## Pred začetkom
 
@@ -21,61 +21,141 @@ Entitete (temperature, odmiki, načini, stikala) se **najdejo samodejno**. Vsaka
 2. **Znova zaženite Home Assistant** in prvič dodajte integracijo v *Nastavitve → Naprave in storitve*.
 3. **Osvežite stran s Ctrl+F5** (Cmd+Shift+R na Macu).
 4. Odprite nadzorno ploščo in izberite **Uredi nadzorno ploščo** (svinčnik zgoraj desno), nato **Dodaj kartico**.
-5. **Poiščite "Kronoterm"** in izberite kartico. Kartice nimajo vizualnega urejevalnika: odpre se že izpolnjen urejevalnik YAML. Za toplo vodo spremenite `circuit: floor` v `circuit: dhw`.
+5. **Poiščite "Kronoterm"** in izberite kartico. Kartica Base ima vizualni urejevalnik s predogledom. Druge kartice ga nimajo: odpre se že izpolnjen urejevalnik YAML. Za toplo vodo spremenite `circuit: floor` v `circuit: dhw`.
 6. Ali pa izberite **Ročno** in prilepite enega od spodnjih blokov. Nato **Shrani** in ponovite za vsako kartico.
 
-**Priporočeni vrstni red:** sistem, upravljanje talnega ogrevanja, upravljanje tople vode, bližnjice, urnik talnega ogrevanja, urnik tople vode, kompresor. Najprej to, kaj črpalka dela, nato vsakodnevno upravljanje, nato urniki in na koncu zgodovina kompresorja, ki je najvišja kartica. Ta vodnik sledi istemu vrstnemu redu.
+**Priporočeni vrstni red:** Base, sistem, upravljanje talnega ogrevanja, upravljanje tople vode, bližnjice, urnik talnega ogrevanja, urnik tople vode, kompresor. Najprej kartica Base, ki povzame ves sistem, nato podrobneje to, kaj črpalka dela, nato vsakodnevno upravljanje, nato urniki in na koncu zgodovina kompresorja, ki je najvišja kartica. Ta vodnik sledi istemu vrstnemu redu.
 
 `circuit` je obvezen za kartice upravljanja in urnika (`floor` ali `dhw`); `title` je vedno neobvezen. Drugi ključi so v poglavju posamezne kartice.
 
 ```yaml
-# 1 - Sistem
+# 1 - Base (glavna kartica)
+type: custom:kronoterm-base-card
+style: mista
+```
+
+```yaml
+# 2 - Sistem
 type: custom:kronoterm-system-card
 title: Toplotna črpalka
 show_reservoir: true
 ```
 
 ```yaml
-# 2 - Upravljanje talnega ogrevanja
+# 3 - Upravljanje talnega ogrevanja
 type: custom:kronoterm-control-card
 circuit: floor
 title: Talno ogrevanje
 ```
 
 ```yaml
-# 3 - Upravljanje tople vode
+# 4 - Upravljanje tople vode
 type: custom:kronoterm-control-card
 circuit: dhw
 title: Topla sanitarna voda
 ```
 
 ```yaml
-# 4 - Bližnjice
+# 5 - Bližnjice
 type: custom:kronoterm-shortcuts-card
 title: Bližnjice
 ```
 
 ```yaml
-# 5 - Urnik talnega ogrevanja
+# 6 - Urnik talnega ogrevanja
 type: custom:kronoterm-schedule-card
 circuit: floor
 title: Urnik talnega ogrevanja
 ```
 
 ```yaml
-# 6 - Urnik tople vode
+# 7 - Urnik tople vode
 type: custom:kronoterm-schedule-card
 circuit: dhw
 title: Urnik tople vode
 ```
 
 ```yaml
-# 7 - Kompresor
+# 8 - Kompresor
 type: custom:kronoterm-compressor-card
 title: Kompresor
 ```
 
-## 1. Sistemska kartica (kot *Controllo del sistema* na portalu)
+## 1. Kartica Base (glavna kartica)
+
+Ves sistem na en pogled: hiša, zunanja enota, zalogovnik tople vode in talno ogrevanje, animirani glede na to, kaj črpalka dela. Številke so prave vrednosti vaših senzorjev; risba okoli njih je okrasna.
+
+![Kartica Base, videz "mista"](../images/base.png)
+
+```yaml
+type: custom:kronoterm-base-card
+style: mista
+```
+
+**Možnosti** (vse neobvezne):
+
+| Možnost | Vrednosti | Privzeto | Kaj naredi |
+| --- | --- | --- | --- |
+| `style` | `mista`, `fedele`, `schema` | `mista` | videz risbe |
+| `unit_color` | `grigio`, `bianco`, `antracite` ali `"#rrggbb"` | `grigio` | barva zunanje enote |
+| `quick_switch` | `true`, `false` | `true` | gumb s paleto zgoraj desno |
+| `title` | besedilo | brez | nadomesti stanje v naslovu; stanje se premakne pod naslov |
+| `status_entity` | entiteta | samodejno | senzor *Working function* |
+| `power_entity` | entiteta | samodejno | vaš senzor električne moči (števec ali vtičnica) |
+
+**Trije videzi**
+
+- `mista` - hiša v prerezu, z enoto zunaj, zalogovnikom v tehničnem prostoru in ogrevanimi tlemi v dnevni sobi; vse številke so spodaj.
+- `fedele` - hiša, vidna poševno od zgoraj, s številkami okoli nje.
+- `schema` - shema sistema: enota, cevi, zalogovnik in plasti ogrevanih tal.
+
+**Barva enote.** `grigio` (svetlo siva stranica, antracitna sprednja stran) je privzeta. `bianco` (bela) in `antracite` (antracitna) sta samo primera, ne uradni barvi proizvajalca. Za drugo barvo zapišite šestnajstiško kodo **v narekovajih**: brez njih YAML znak `#` prebere kot komentar. Neveljavna koda velja kot `grigio`.
+
+```yaml
+# te vrstice dodajte kartici
+style: schema
+unit_color: "#6f8a7a"
+quick_switch: false
+```
+
+**Kako izbrati videz in barvo**
+
+- **V urejevalniku:** *Uredi nadzorno ploščo*, nato svinčnik kartice. Videz izberite s sličicami, barvo pa s pikami ali v šestnajstiškem polju. Velja za vse.
+- **Na kartici:** gumb s paleto zgoraj desno odpre iste izbire. Izbira se shrani v brskalnik in velja **samo na tej napravi**, kjer ima prednost pred nastavitvijo. Odstranite jo tako, da znova izberete nastavljeni videz in barvo ali ju spremenite v urejevalniku. Z `quick_switch: false` gumb izgine in shranjene izbire ne veljajo. Med urejanjem nadzorne plošče kartica vedno kaže nastavitev.
+
+**Kaj kaže posamezen element in kaj potrebuje**
+
+Element brez svoje entitete ali številka brez vrednosti se ne prikaže: praznih ploščic ni.
+
+| Element | Kaj kaže | Entiteta (ključ) |
+| --- | --- | --- |
+| Naslov | kaj črpalka dela | `working_function`, `defrost_status` |
+| *Accesa* / *Spenta* | črpalka vklopljena ali izklopljena | `heatpump_switch`; če stanje ni znano, funkcija črpalke |
+| *Riscald.*, *Acqua* | trenutna funkcija (ogrevanje, voda), vedno samo ena | `working_function` |
+| *Sbrin.* | odtaljevanje poteka | `defrost_status` |
+| *Allarmi* | rdeče ob opozorilu, napaki ali alarmu | `error_warning`, `cloud_error` |
+| *Cloud* | modul za oblak na črpalki je povezan (samo Cloud API) | `cloud_module_connection` |
+| Zunanja temperatura | zrak zunaj | `temperature_outside` |
+| Talno ogrevanje | izmerjena temperatura in tista, ki jo črpalka dosega | climate `loop_1_temperature`, `loop_1_room_current_setpoint` ali `loop_1_current_setpoint` |
+| *mandata* (pod talnim ogrevanjem) | temperatura dvižnega voda: voda na vstopu v talni krog | `loop_1_inlet_temperature` |
+| Topla voda | enako za zalogovnik | climate ali senzor `dhw_temperature`, `dhw_current_setpoint` |
+| Inverter | frekvenca kompresorja v Hz | `inverter_frequency` |
+| Poraba (*Consumo*) | trenutna električna moč | `current_heating_cooling_power` ali oddana moč ÷ COP |
+| *Gas in uscita* | plin na izstopu iz kompresorja, **ne voda** | `temperature_compressor_outlet` |
+
+**Animacije**
+
+- **Topla voda:** zasvetijo cevi do zalogovnika in cevna kača. **Ogrevanje:** cevi do tal in tla. Vedno samo eno, ker črpalka naenkrat dela le eno stvar.
+- **Zrak in lamele** se premikajo, dokler kompresor deluje (`compressor_running`). Hitrost sledi frekvenci inverterja.
+- **Odtaljevanje:** v vseh videzih je enota prekrita z ivjem, s paro in kapljicami. To ni videz, ki bi ga izbrali: pojavi se sam.
+- **Nebo:** zora, dan, sončni zahod in noč sledijo `sun.sun` v časovnem pasu Home Assistanta; brez `sun.sun` je sončni vzhod ob 7:30, zahod pa ob 17:30. Vreme ni prikazano.
+- Če naprava zahteva manj gibanja, vse miruje.
+
+Če krog ne obstaja (na primer ni tople vode), izgine tudi z risbe.
+
+Kartica je vedno temna, tudi s svetlo temo.
+
+## 2. Sistemska kartica (kot *Controllo del sistema* na portalu)
 
 - **Glava:** kaj trenutno dela črpalka, z animirano ikono: pipa s **padajočo kapljico** za toplo vodo, tla z dvigajočo se toploto za ogrevanje. Spodaj v treh stolpcih: temperatura dvižnega voda (*Mandata*), temperatura povratnega voda (*Ritorno*; senzorja Cloud `hp_outlet_temperature` / `hp_inlet_temperature`) in tlak sistema (*Pressione*). S ključem `title` je stanje pod naslovom.
 - **Ploščice** (zalogovnik, talno ogrevanje, topla voda): način, stopnja v uporabi, obtočna črpalka (se vrti, ko deluje), izmerjena in izračunana temperatura. Talno ogrevanje kaže tudi temperaturo dvižnega voda kroga. Zalogovnik kaže izmerjeno temperaturo, če ima tipalo; sicer kaže izračunano z oznako `calc.`, *N/A* pa samo, če manjkata obe.
@@ -92,7 +172,7 @@ type: custom:kronoterm-system-card
 - `show_reservoir` - `false` skrije zalogovnik
 - `status_entity` - senzor *Funzione della pompa adesso*
 
-## 2. Kartica upravljanja: talno ogrevanje (kot stran *Base* na portalu)
+## 3. Kartica upravljanja: talno ogrevanje (kot stran *Base* na portalu)
 
 Ena kartica na krog z enakimi štirimi polji kot na portalu:
 
@@ -125,9 +205,9 @@ circuit: floor
 - `current_setpoint_entity` - senzor izračunane temperature
 - `schedule_entity` - senzor urnika (za stopnjo v uporabi)
 
-## 3. Kartica upravljanja: topla sanitarna voda
+## 4. Kartica upravljanja: topla sanitarna voda
 
-Ista kartica kot v [poglavju 2](#2-kartica-upravljanja-talno-ogrevanje-kot-stran-base-na-portalu), z istimi ploščicami in neobveznimi ključi, za krog tople vode.
+Ista kartica kot v [poglavju 3](#3-kartica-upravljanja-talno-ogrevanje-kot-stran-base-na-portalu), z istimi ploščicami in neobveznimi ključi, za krog tople vode.
 
 ![Kartica upravljanja - topla voda](../images/control-dhw.png)
 
@@ -136,7 +216,7 @@ type: custom:kronoterm-control-card
 circuit: dhw
 ```
 
-## 4. Kartica bližnjic (kot *Scorciatoie* na portalu)
+## 5. Kartica bližnjic (kot *Scorciatoie* na portalu)
 
 Okrogli gumbi, modri, ko so aktivni. Gumb se pojavi **samo, če ustrezna entiteta obstaja** v vašem sistemu:
 
@@ -158,7 +238,7 @@ type: custom:kronoterm-shortcuts-card
 
 - `title` - naslov kartice
 
-## 5. Kartica urnika: talno ogrevanje
+## 6. Kartica urnika: talno ogrevanje
 
 Prikaže tedenski urnik enega kroga in omogoča njegovo spreminjanje.
 
@@ -186,9 +266,9 @@ title: Orari riscaldamento a pavimento
 - `eco_offset_entity` - entiteta odmika Eco
 - `temperature_entity` - entiteta izmerjene temperature
 
-## 6. Kartica urnika: topla sanitarna voda
+## 7. Kartica urnika: topla sanitarna voda
 
-Ista kartica kot v [poglavju 5](#5-kartica-urnika-talno-ogrevanje), z istimi neobveznimi ključi, za krog tople vode.
+Ista kartica kot v [poglavju 6](#6-kartica-urnika-talno-ogrevanje), z istimi neobveznimi ključi, za krog tople vode.
 
 ![Kartica urnika - topla voda](../images/schedule-dhw.png)
 
@@ -208,7 +288,7 @@ Odpre se z gumbom **Modifica orari**. Koraki: izberite dneve (hitri gumbi *Lun�
 - Koraki po 15 minut; portal dovoljuje največje število menjav na dan: kartica pred pošiljanjem zavrne tisto, česar portal ne bi sprejel.
 - Končni čas *00:00* pomeni polnoč (24:00).
 
-## 7. Kartica kompresorja
+## 8. Kartica kompresorja
 
 Kako močno dela kompresor in koliko porabi, na prvi pogled:
 

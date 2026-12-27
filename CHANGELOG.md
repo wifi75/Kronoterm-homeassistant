@@ -1,5 +1,15 @@
 # Changelog
 
+## 2026-12-27 — v1.27.0
+
+### Added
+- New main card **Kronoterm - Base** (`custom:kronoterm-base-card`): house, outdoor unit, hot water tank and floor heating, animated according to what the pump is doing. It shows outdoor, floor and hot water temperatures, inverter frequency, consumption, compressor outlet gas and a status bar (on, heating, hot water, defrost, alarms, cloud). What has no entity or no value is not shown.
+- Under the floor temperature the card also shows the flow temperature of the circuit (*mandata*), from the sensor *Loop 1 Inlet Temperature*, when it has a value.
+- Three looks with the option `style`: `mista` (default), `fedele` and `schema`. The defrost scene appears by itself in all three.
+- Colour of the outdoor unit with `unit_color`: `grigio` (default), `bianco`, `antracite` or a hexadecimal code. `bianco` and `antracite` are examples, not official colours of the manufacturer.
+- Visual editor for the Base card, and a palette button on the card (`quick_switch`) that changes look and colour only on the device in use.
+- The animation speed follows the inverter frequency and the sky follows the time of day. Everything stands still if the device asks for reduced motion.
+
 ## 2026-12-27 — v1.26.6
 
 ### Changed

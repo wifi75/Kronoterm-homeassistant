@@ -2,7 +2,7 @@
 
 [English](README.en.md) · **Italiano** · [Deutsch](README.de.md) · [Slovenščina](README.sl.md)
 
-L'integrazione include **cinque tipi di scheda**, sette schede in una dashboard completa. Sono fatte come il portale Kronoterm, così trovi le stesse cose negli stessi posti. Non devi scaricare niente né aggiungere risorse: si installano insieme all'integrazione.
+L'integrazione include **sei tipi di scheda**, otto schede in una dashboard completa. Sono fatte come il portale Kronoterm, così trovi le stesse cose negli stessi posti. Non devi scaricare niente né aggiungere risorse: si installano insieme all'integrazione.
 
 ## Prima di iniziare
 
@@ -21,61 +21,141 @@ Le entità (temperature, scostamenti, modi, interruttori) vengono **trovate in a
 2. **Riavvia Home Assistant** e, la prima volta, aggiungi l'integrazione in *Impostazioni → Dispositivi e servizi*.
 3. **Ricarica la pagina con Ctrl+F5** (Cmd+Maiusc+R su Mac).
 4. Apri la dashboard e scegli **Modifica dashboard** (la matita in alto a destra), poi **Aggiungi scheda**.
-5. **Cerca "Kronoterm"** e scegli una scheda. Le schede non hanno un editor visuale: si apre l'editor YAML già compilato. Per l'acqua calda cambia `circuit: floor` in `circuit: dhw`.
+5. **Cerca "Kronoterm"** e scegli una scheda. La scheda Base ha un editor visuale, con l'anteprima. Le altre non ce l'hanno: si apre l'editor YAML già compilato. Per l'acqua calda cambia `circuit: floor` in `circuit: dhw`.
 6. Oppure scegli **Manuale** e incolla uno dei blocchi qui sotto. Poi **Salva**, e ripeti per ogni scheda.
 
-**Ordine consigliato:** sistema, comandi pavimento, comandi acqua calda, scorciatoie, orari pavimento, orari acqua calda, compressore. Prima cosa sta facendo la pompa, poi i comandi di tutti i giorni, poi gli orari e per ultimo lo storico del compressore, che è la scheda più alta. Questa guida segue lo stesso ordine.
+**Ordine consigliato:** Base, sistema, comandi pavimento, comandi acqua calda, scorciatoie, orari pavimento, orari acqua calda, compressore. Prima la scheda Base, che riassume tutto l'impianto, poi cosa sta facendo la pompa nel dettaglio, poi i comandi di tutti i giorni, poi gli orari e per ultimo lo storico del compressore, che è la scheda più alta. Questa guida segue lo stesso ordine.
 
 `circuit` è obbligatorio per le schede comandi e orari (`floor` o `dhw`); `title` è sempre facoltativo. Le altre chiavi sono nel capitolo di ogni scheda.
 
 ```yaml
-# 1 - Sistema
+# 1 - Base (scheda principale)
+type: custom:kronoterm-base-card
+style: mista
+```
+
+```yaml
+# 2 - Sistema
 type: custom:kronoterm-system-card
 title: Pompa di calore
 show_reservoir: true
 ```
 
 ```yaml
-# 2 - Comandi riscaldamento a pavimento
+# 3 - Comandi riscaldamento a pavimento
 type: custom:kronoterm-control-card
 circuit: floor
 title: Riscaldamento a pavimento
 ```
 
 ```yaml
-# 3 - Comandi acqua calda
+# 4 - Comandi acqua calda
 type: custom:kronoterm-control-card
 circuit: dhw
 title: Acqua calda sanitaria
 ```
 
 ```yaml
-# 4 - Scorciatoie
+# 5 - Scorciatoie
 type: custom:kronoterm-shortcuts-card
 title: Scorciatoie
 ```
 
 ```yaml
-# 5 - Orari riscaldamento a pavimento
+# 6 - Orari riscaldamento a pavimento
 type: custom:kronoterm-schedule-card
 circuit: floor
 title: Orari riscaldamento a pavimento
 ```
 
 ```yaml
-# 6 - Orari acqua calda
+# 7 - Orari acqua calda
 type: custom:kronoterm-schedule-card
 circuit: dhw
 title: Orari acqua calda sanitaria
 ```
 
 ```yaml
-# 7 - Compressore
+# 8 - Compressore
 type: custom:kronoterm-compressor-card
 title: Compressore
 ```
 
-## 1. Scheda sistema (come *Controllo del sistema* del portale)
+## 1. Scheda Base (scheda principale)
+
+Tutto l'impianto a colpo d'occhio: la casa, l'unità esterna, il bollitore e il pavimento, animati secondo quello che sta facendo la pompa. I numeri sono quelli veri dei tuoi sensori; il disegno intorno è decorativo.
+
+![Scheda Base, aspetto "mista"](../images/base.png)
+
+```yaml
+type: custom:kronoterm-base-card
+style: mista
+```
+
+**Opzioni** (tutte facoltative):
+
+| Opzione | Valori | Predefinito | Cosa fa |
+| --- | --- | --- | --- |
+| `style` | `mista`, `fedele`, `schema` | `mista` | aspetto del disegno |
+| `unit_color` | `grigio`, `bianco`, `antracite` oppure `"#rrggbb"` | `grigio` | colore dell'unità esterna |
+| `quick_switch` | `true`, `false` | `true` | pulsante tavolozza in alto a destra |
+| `title` | testo | nessuno | prende il posto dello stato, che passa sotto |
+| `status_entity` | entità | automatica | sensore *Funzione della pompa adesso* |
+| `power_entity` | entità | automatica | un tuo sensore di potenza elettrica (contatore o presa) |
+
+**I tre aspetti**
+
+- `mista` - casa in sezione, con l'unità fuori, il bollitore nel locale tecnico e il pavimento riscaldato in soggiorno; tutti i numeri sono sotto.
+- `fedele` - la casa vista dall'alto in assonometria, con i numeri intorno.
+- `schema` - schema dell'impianto: unità, tubi, bollitore e strati del pavimento riscaldato.
+
+**Colore dell'unità.** `grigio` (fianco grigio chiaro, frontale antracite) è quello predefinito. `bianco` e `antracite` sono solo esempi, non i colori ufficiali del produttore. Per un altro colore scrivi il codice esadecimale **tra virgolette**: senza, YAML legge `#` come un commento. Un codice non valido vale come `grigio`.
+
+```yaml
+# aggiungi queste righe alla scheda
+style: schema
+unit_color: "#6f8a7a"
+quick_switch: false
+```
+
+**Come scegliere aspetto e colore**
+
+- **Dall'editor:** *Modifica dashboard*, poi la matita della scheda. Scegli l'aspetto dalle miniature e il colore dai pallini o con il campo esadecimale. Vale per tutti.
+- **Dalla scheda:** il pulsante tavolozza in alto a destra apre le stesse scelte. La scelta è salvata nel browser e vale **solo su quel dispositivo**, dove vince sulla configurazione. Si toglie scegliendo di nuovo l'aspetto e il colore configurati, oppure cambiandoli nell'editor. Con `quick_switch: false` il pulsante sparisce e le scelte salvate non contano. Mentre modifichi la dashboard la scheda mostra sempre la configurazione.
+
+**Cosa mostra ogni elemento e cosa gli serve**
+
+Un elemento senza la sua entità, o un numero senza valore, non si vede: nessun riquadro vuoto.
+
+| Elemento | Cosa mostra | Entità (chiave) |
+| --- | --- | --- |
+| Titolo | cosa sta facendo la pompa | `working_function`, `defrost_status` |
+| *Accesa* / *Spenta* | pompa accesa o spenta | `heatpump_switch`; se lo stato non è noto, la funzione della pompa |
+| *Riscald.*, *Acqua* | la funzione in corso, una alla volta | `working_function` |
+| *Sbrin.* | sbrinamento in corso | `defrost_status` |
+| *Allarmi* | rosso con un avviso, un errore o un allarme | `error_warning`, `cloud_error` |
+| *Cloud* | il modulo cloud della pompa è collegato (solo Cloud) | `cloud_module_connection` |
+| Temperatura esterna | aria fuori | `temperature_outside` |
+| Pavimento | temperatura misurata e quella a cui punta la pompa | climate `loop_1_temperature`, `loop_1_room_current_setpoint` o `loop_1_current_setpoint` |
+| *mandata* (sotto il pavimento) | temperatura dell'acqua in ingresso al circuito del pavimento | `loop_1_inlet_temperature` (*Circuito 1 · Temperatura ingresso*) |
+| Acqua calda | lo stesso, per il bollitore | climate o sensore `dhw_temperature`, `dhw_current_setpoint` |
+| Inverter | frequenza del compressore in Hz | `inverter_frequency` |
+| Consumo | potenza elettrica adesso | `current_heating_cooling_power`, oppure potenza resa ÷ COP |
+| Gas in uscita | gas che esce dal compressore, **non acqua** | `temperature_compressor_outlet` |
+
+**Animazioni**
+
+- **Acqua calda:** si accendono i tubi verso il bollitore e la serpentina. **Riscaldamento:** i tubi verso il pavimento e il pavimento. Uno solo alla volta, perché la pompa fa una cosa alla volta.
+- **Aria e lamelle** si muovono quando il compressore gira (`compressor_running`). La velocità segue la frequenza dell'inverter.
+- **Sbrinamento:** in tutti gli aspetti l'unità si copre di brina, con vapore e gocce. Non è un aspetto da scegliere: compare da solo.
+- **Cielo:** alba, giorno, tramonto e notte seguono `sun.sun`, nel fuso orario di Home Assistant; senza `sun.sun` l'alba è alle 7:30 e il tramonto alle 17:30. Il meteo non è mostrato.
+- Se il dispositivo chiede di ridurre le animazioni, tutto resta fermo.
+
+Se un circuito non esiste (per esempio l'acqua calda), sparisce anche dal disegno.
+
+La scheda è sempre scura, anche con un tema chiaro.
+
+## 2. Scheda sistema (come *Controllo del sistema* del portale)
 
 - **Testata:** cosa sta facendo la pompa, con un'icona animata: rubinetto con **goccia che cade** per l'acqua calda, pavimento con calore che sale per il riscaldamento. Sotto, in tre colonne: **Mandata** e **Ritorno** (sensori Cloud `hp_outlet_temperature` / `hp_inlet_temperature`) e **Pressione** del sistema. Con `title` lo stato passa sotto il titolo.
 - **Riquadri** (serbatoio, pavimento, acqua calda): modo, livello in uso, pompa di circolazione (gira quando è in funzione), temperatura misurata e calcolata. Il pavimento mostra anche la temperatura di mandata del circuito. Il serbatoio mostra la temperatura misurata se ha una sonda; altrimenti mostra quella calcolata, con la scritta `calc.`, e *N/A* solo se mancano tutte e due.
@@ -92,7 +172,7 @@ type: custom:kronoterm-system-card
 - `show_reservoir` - `false` nasconde il serbatoio
 - `status_entity` - sensore *Funzione della pompa adesso*
 
-## 2. Scheda comandi: riscaldamento a pavimento (come la pagina *Base* del portale)
+## 3. Scheda comandi: riscaldamento a pavimento (come la pagina *Base* del portale)
 
 Una scheda per circuito, con le stesse quattro caselle del portale:
 
@@ -125,9 +205,9 @@ circuit: floor
 - `current_setpoint_entity` - sensore della temperatura calcolata
 - `schedule_entity` - sensore dell'orario (per conoscere il livello in uso)
 
-## 3. Scheda comandi: acqua calda sanitaria
+## 4. Scheda comandi: acqua calda sanitaria
 
-La stessa scheda del [capitolo 2](#2-scheda-comandi-riscaldamento-a-pavimento-come-la-pagina-base-del-portale), con le stesse caselle e le stesse chiavi facoltative, per il circuito dell'acqua calda.
+La stessa scheda del [capitolo 3](#3-scheda-comandi-riscaldamento-a-pavimento-come-la-pagina-base-del-portale), con le stesse caselle e le stesse chiavi facoltative, per il circuito dell'acqua calda.
 
 ![Scheda comandi - acqua calda](../images/control-dhw.png)
 
@@ -136,7 +216,7 @@ type: custom:kronoterm-control-card
 circuit: dhw
 ```
 
-## 4. Scheda scorciatoie (come *Scorciatoie* del portale)
+## 5. Scheda scorciatoie (come *Scorciatoie* del portale)
 
 Pulsanti rotondi, blu quando sono attivi. Un pulsante compare **solo se esiste l'entità corrispondente** nel tuo impianto:
 
@@ -158,7 +238,7 @@ type: custom:kronoterm-shortcuts-card
 
 - `title` - titolo della scheda
 
-## 5. Scheda orari: riscaldamento a pavimento
+## 6. Scheda orari: riscaldamento a pavimento
 
 Mostra l'orario settimanale di un circuito e permette di modificarlo.
 
@@ -186,9 +266,9 @@ title: Orari riscaldamento a pavimento
 - `eco_offset_entity` - entità dello scostamento Eco
 - `temperature_entity` - entità della temperatura misurata
 
-## 6. Scheda orari: acqua calda sanitaria
+## 7. Scheda orari: acqua calda sanitaria
 
-La stessa scheda del [capitolo 5](#5-scheda-orari-riscaldamento-a-pavimento), con le stesse chiavi facoltative, per il circuito dell'acqua calda.
+La stessa scheda del [capitolo 6](#6-scheda-orari-riscaldamento-a-pavimento), con le stesse chiavi facoltative, per il circuito dell'acqua calda.
 
 ![Scheda orari - acqua calda](../images/schedule-dhw.png)
 
@@ -208,7 +288,7 @@ Si apre con **Modifica orari**. Passi: scegli i giorni (pulsanti rapidi *Lun–V
 - Passi di 15 minuti; il portale ammette un numero massimo di cambi al giorno: la scheda rifiuta prima dell'invio ciò che il portale non accetterebbe.
 - Orario di fine *00:00* significa mezzanotte (24:00).
 
-## 7. Scheda compressore
+## 8. Scheda compressore
 
 Quanto lavora il compressore e quanto consuma, in un colpo d'occhio:
 

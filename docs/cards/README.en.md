@@ -2,7 +2,7 @@
 
 **English** · [Italiano](README.it.md) · [Deutsch](README.de.md) · [Slovenščina](README.sl.md)
 
-The integration ships **five card types**, seven cards on a complete dashboard. They look like the Kronoterm portal, so you find the same things in the same places. Nothing to download and no resource to add: they are installed together with the integration.
+The integration ships **six card types**, eight cards on a complete dashboard. They look like the Kronoterm portal, so you find the same things in the same places. Nothing to download and no resource to add: they are installed together with the integration.
 
 ## Before you start
 
@@ -21,61 +21,141 @@ The entities (temperatures, offsets, modes, switches) are **found automatically*
 2. **Restart Home Assistant** and, the first time, add the integration in *Settings → Devices & services*.
 3. **Reload the page with Ctrl+F5** (Cmd+Shift+R on a Mac).
 4. Open the dashboard and choose **Edit dashboard** (the pencil at the top right), then **Add card**.
-5. **Search "Kronoterm"** and choose a card. The cards have no visual editor: the YAML editor opens, already filled in. For the hot water change `circuit: floor` to `circuit: dhw`.
+5. **Search "Kronoterm"** and choose a card. The Base card has a visual editor, with a preview. The other cards have none: the YAML editor opens, already filled in. For the hot water change `circuit: floor` to `circuit: dhw`.
 6. Or choose **Manual** and paste one of the blocks below. Then **Save**, and repeat for each card.
 
-**Suggested order:** system, floor heating controls, hot water controls, shortcuts, floor heating schedule, hot water schedule, compressor. What the pump is doing comes first, then the controls you use every day, then the schedules, and last the compressor history, which is the tallest card. This guide follows the same order.
+**Suggested order:** Base, system, floor heating controls, hot water controls, shortcuts, floor heating schedule, hot water schedule, compressor. The Base card comes first because it sums up the whole system, then what the pump is doing in detail, then the controls you use every day, then the schedules, and last the compressor history, which is the tallest card. This guide follows the same order.
 
 `circuit` is required for the control and schedule cards (`floor` or `dhw`); `title` is always optional. The other keys are in the chapter of each card.
 
 ```yaml
-# 1 - System
+# 1 - Base (main card)
+type: custom:kronoterm-base-card
+style: mista
+```
+
+```yaml
+# 2 - System
 type: custom:kronoterm-system-card
 title: Heat pump
 show_reservoir: true
 ```
 
 ```yaml
-# 2 - Floor heating controls
+# 3 - Floor heating controls
 type: custom:kronoterm-control-card
 circuit: floor
 title: Floor heating
 ```
 
 ```yaml
-# 3 - Hot water controls
+# 4 - Hot water controls
 type: custom:kronoterm-control-card
 circuit: dhw
 title: Hot water
 ```
 
 ```yaml
-# 4 - Shortcuts
+# 5 - Shortcuts
 type: custom:kronoterm-shortcuts-card
 title: Shortcuts
 ```
 
 ```yaml
-# 5 - Floor heating schedule
+# 6 - Floor heating schedule
 type: custom:kronoterm-schedule-card
 circuit: floor
 title: Floor heating schedule
 ```
 
 ```yaml
-# 6 - Hot water schedule
+# 7 - Hot water schedule
 type: custom:kronoterm-schedule-card
 circuit: dhw
 title: Hot water schedule
 ```
 
 ```yaml
-# 7 - Compressor
+# 8 - Compressor
 type: custom:kronoterm-compressor-card
 title: Compressor
 ```
 
-## 1. System card (like the portal *Controllo del sistema*)
+## 1. Base card (main card)
+
+The whole system at a glance: the house, the outdoor unit, the hot water tank and the floor heating, animated according to what the pump is doing. The numbers are the real ones of your sensors; the drawing around them is decorative.
+
+![Base card, "mista" look](../images/base.png)
+
+```yaml
+type: custom:kronoterm-base-card
+style: mista
+```
+
+**Options** (all optional):
+
+| Option | Values | Default | What it does |
+| --- | --- | --- | --- |
+| `style` | `mista`, `fedele`, `schema` | `mista` | look of the drawing |
+| `unit_color` | `grigio`, `bianco`, `antracite` or `"#rrggbb"` | `grigio` | colour of the outdoor unit |
+| `quick_switch` | `true`, `false` | `true` | palette button at the top right |
+| `title` | text | none | replaces the state as title; the state moves below |
+| `status_entity` | entity | automatic | *Working function* sensor |
+| `power_entity` | entity | automatic | your own electric power sensor (meter or smart plug) |
+
+**The three looks**
+
+- `mista` - house in cross-section, with the unit outside, the tank in the technical room and the heated floor in the living room; all the numbers are below.
+- `fedele` - the house seen from above at an angle, with the numbers around it.
+- `schema` - diagram of the system: unit, pipes, tank and the layers of the heated floor.
+
+**Colour of the unit.** `grigio` (light grey side, anthracite front) is the default. `bianco` and `antracite` are only examples, not the manufacturer's official colours. For any other colour write the hexadecimal code **in quotes**: without them YAML reads `#` as a comment. A code that is not valid counts as `grigio`.
+
+```yaml
+# add these lines to the card
+style: schema
+unit_color: "#6f8a7a"
+quick_switch: false
+```
+
+**How to choose look and colour**
+
+- **In the editor:** *Edit dashboard*, then the pencil of the card. Choose the look from the thumbnails and the colour from the dots or with the hexadecimal field. It applies to everybody.
+- **From the card:** the palette button at the top right opens the same choices. The choice is saved in the browser and applies **only on that device**, where it wins over the configuration. Choosing the configured look and colour again removes it, and so does changing them in the editor. With `quick_switch: false` the button disappears and saved choices are ignored. While you edit the dashboard the card always shows the configuration.
+
+**What each element shows and what it needs**
+
+An element without its entity, or a number without a value, is not shown: no empty tiles.
+
+| Element | What it shows | Entity (key) |
+| --- | --- | --- |
+| Title | what the pump is doing | `working_function`, `defrost_status` |
+| *Accesa* / *Spenta* | pump on or off | `heatpump_switch`; if its state is not known, the working function |
+| *Riscald.*, *Acqua* | the function in use now, one at a time | `working_function` |
+| *Sbrin.* | defrost in progress | `defrost_status` |
+| *Allarmi* | red with a warning, an error or an alarm | `error_warning`, `cloud_error` |
+| *Cloud* | the cloud module of the pump is connected (Cloud API only) | `cloud_module_connection` |
+| Outdoor temperature | air outside | `temperature_outside` |
+| Floor heating | temperature measured and the one the pump is aiming at | climate `loop_1_temperature`, `loop_1_room_current_setpoint` or `loop_1_current_setpoint` |
+| *mandata* (under the floor heating) | flow temperature: the water entering the floor circuit | `loop_1_inlet_temperature` (*Loop 1 Inlet Temperature*) |
+| Hot water | the same, for the tank | climate or sensor `dhw_temperature`, `dhw_current_setpoint` |
+| Inverter | frequency of the compressor in Hz | `inverter_frequency` |
+| Consumption (*Consumo*) | electric power now | `current_heating_cooling_power`, or heat output ÷ COP |
+| *Gas in uscita* | gas leaving the compressor, **not water** | `temperature_compressor_outlet` |
+
+**Animations**
+
+- **Hot water:** the pipes to the tank and the coil light up. **Heating:** the pipes to the floor and the floor itself. Only one at a time, because the pump does one thing at a time.
+- **Air and louvres** move while the compressor runs (`compressor_running`). The speed follows the inverter frequency.
+- **Defrost:** in every look the unit is covered with frost, with vapour and drops. It is not a look to choose: it appears by itself.
+- **Sky:** dawn, day, sunset and night follow `sun.sun`, in the time zone of Home Assistant; without `sun.sun` dawn is at 7:30 and sunset at 17:30. The weather is not shown.
+- If your device asks for reduced motion, everything stands still.
+
+If a circuit does not exist (for example no hot water), it is removed from the drawing too.
+
+The card is always dark, also with a light theme.
+
+## 2. System card (like the portal *Controllo del sistema*)
 
 - **Header:** what the pump is doing, with an animated icon: tap with a **falling drop** for hot water, floor with rising heat for heating. Below, in three columns: flow temperature (*Mandata*), return temperature (*Ritorno*; Cloud sensors `hp_outlet_temperature` / `hp_inlet_temperature`) and system pressure (*Pressione*). With `title`, the state moves below the title.
 - **Tiles** (tank, floor heating, hot water): mode, level in use, circulation pump (turns when running), measured and calculated temperature. Floor heating also shows the circuit flow temperature. The tank shows its measured temperature if it has a sensor; otherwise it shows the calculated one, marked `calc.`, and *N/A* only if both are missing.
@@ -92,7 +172,7 @@ type: custom:kronoterm-system-card
 - `show_reservoir` - `false` hides the tank tile
 - `status_entity` - sensor *Funzione della pompa adesso*
 
-## 2. Control card: floor heating (like the portal *Base* page)
+## 3. Control card: floor heating (like the portal *Base* page)
 
 One card per circuit, same four tiles as the portal:
 
@@ -125,9 +205,9 @@ circuit: floor
 - `current_setpoint_entity` - calculated set temperature sensor
 - `schedule_entity` - schedule sensor (to know the level in use)
 
-## 3. Control card: hot water
+## 4. Control card: hot water
 
-The same card as [chapter 2](#2-control-card-floor-heating-like-the-portal-base-page), with the same tiles and the same optional keys, for the hot water circuit.
+The same card as [chapter 3](#3-control-card-floor-heating-like-the-portal-base-page), with the same tiles and the same optional keys, for the hot water circuit.
 
 ![Hot water control card](../images/control-dhw.png)
 
@@ -136,7 +216,7 @@ type: custom:kronoterm-control-card
 circuit: dhw
 ```
 
-## 4. Shortcuts card (like the portal *Scorciatoie*)
+## 5. Shortcuts card (like the portal *Scorciatoie*)
 
 Round buttons, blue when active. A button appears **only if the matching entity exists** on your system:
 
@@ -158,7 +238,7 @@ type: custom:kronoterm-shortcuts-card
 
 - `title` - card title
 
-## 5. Schedule card: floor heating
+## 6. Schedule card: floor heating
 
 Shows the weekly schedule of one circuit and lets you change it.
 
@@ -186,9 +266,9 @@ title: Orari riscaldamento a pavimento
 - `eco_offset_entity` - Eco offset entity
 - `temperature_entity` - measured temperature entity
 
-## 6. Schedule card: hot water
+## 7. Schedule card: hot water
 
-The same card as [chapter 5](#5-schedule-card-floor-heating), with the same optional keys, for the hot water circuit.
+The same card as [chapter 6](#6-schedule-card-floor-heating), with the same optional keys, for the hot water circuit.
 
 ![Hot water schedule card](../images/schedule-dhw.png)
 
@@ -208,7 +288,7 @@ Opened by **Modifica orari**. Steps: choose the days (quick buttons *Lun–Ven*,
 - 15-minute steps; the portal allows a maximum number of changes per day: the card refuses anything the portal would not accept before sending it.
 - End time *00:00* means midnight (24:00).
 
-## 7. Compressor card
+## 8. Compressor card
 
 How hard the compressor works and what it uses, at a glance:
 

@@ -89,7 +89,7 @@ The weekly schedules you see in the Kronoterm portal (page **Orari**) are availa
 What you get:
 
 - one sensor per circuit (`Orario riscaldamento pavimento`, `Orario acqua calda sanitaria`) whose state is the level active right now: `off`, `normal`, `eco` or `comfort`; the attribute `schedule` holds the whole week;
-- **graphical cards** shipped with the integration (nothing to download, no resource to add): system overview, controls, shortcuts and schedules, modelled on the Kronoterm portal, plus the compressor;
+- **graphical cards** shipped with the integration (nothing to download, no resource to add): an animated main card with the whole system, system overview, controls, shortcuts and schedules, modelled on the Kronoterm portal, plus the compressor;
 - the service `kronoterm.set_schedule`, which **replaces the whole schedule of the chosen days**.
 
 | Level | Meaning |
@@ -103,19 +103,37 @@ Time slots use 15-minute steps, up to 3 slots per day in the card. The portal li
 
 ### The cards
 
-The integration has five card types; a complete dashboard has seven cards, in this order:
+The integration has six card types; a complete dashboard has eight cards, in this order:
 
-1. [System](#system-card)
-2. [Floor heating controls](#control-cards) (`circuit: floor`)
-3. [Hot water controls](#control-cards) (`circuit: dhw`)
-4. [Shortcuts](#shortcuts-card)
-5. [Floor heating schedule](#schedule-cards) (`circuit: floor`)
-6. [Hot water schedule](#schedule-cards) (`circuit: dhw`)
-7. [Compressor](#compressor-card)
+1. [Base](#base-card), the main card
+2. [System](#system-card)
+3. [Floor heating controls](#control-cards) (`circuit: floor`)
+4. [Hot water controls](#control-cards) (`circuit: dhw`)
+5. [Shortcuts](#shortcuts-card)
+6. [Floor heating schedule](#schedule-cards) (`circuit: floor`)
+7. [Hot water schedule](#schedule-cards) (`circuit: dhw`)
+8. [Compressor](#compressor-card)
 
-After installing or updating, **restart Home Assistant** and reload the browser page (Ctrl+F5). Then open your dashboard → *Edit dashboard* → *Add card*, search "Kronoterm" and choose a card, or choose *Manual* and paste a block from below. Step by step, with one block per card: [How to add the cards to your dashboard](docs/cards/README.en.md#how-to-add-the-cards-to-your-dashboard).
+After installing or updating, **restart Home Assistant** and reload the browser page (Ctrl+F5). Then open your dashboard → *Edit dashboard* → *Add card*, search "Kronoterm" and choose a card, or choose *Manual* and paste a block from below. The Base card also has a visual editor. Step by step, with one block per card: [How to add the cards to your dashboard](docs/cards/README.en.md#how-to-add-the-cards-to-your-dashboard).
 
 > The cards are in Italian.
+
+### Base card
+
+The main card: house, outdoor unit, hot water tank and floor heating, animated according to what the pump is doing (hot water, heating, defrost, standby), with outdoor, floor (measured, set and flow) and hot water temperatures, inverter frequency, consumption and compressor outlet gas. The numbers come from your sensors, and what is missing is not shown.
+
+![Base card](docs/images/base.png)
+
+```yaml
+type: custom:kronoterm-base-card
+style: mista
+```
+
+- `style`: `mista` (house in cross-section, default), `fedele` (house seen from above) or `schema` (diagram of the system).
+- `unit_color`: colour of the outdoor unit, `grigio` (default), `bianco`, `antracite` or a hexadecimal code in quotes, for example `"#6f8a7a"`. `bianco` and `antracite` are examples, not official colours of the manufacturer.
+- `quick_switch: false` hides the palette button, which changes look and colour only on the device in use.
+
+Look and colour can also be chosen in the visual editor. What each element needs: [guide, chapter 1](docs/cards/README.en.md#1-base-card-main-card).
 
 ### System card
 

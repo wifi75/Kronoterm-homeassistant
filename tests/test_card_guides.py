@@ -11,6 +11,7 @@ GUIDES = [ROOT / f"docs/cards/README.{language}.md" for language in ("en", "it",
 BLUEPRINT = ROOT / "blueprints/automation/kronoterm/compressor_alerts.yaml"
 CARD = ROOT / "custom_components/kronoterm/frontend/kronoterm-schedule-card.js"
 ORDER = [
+    ("base", None),
     ("system", None),
     ("control", "floor"),
     ("control", "dhw"),
@@ -38,11 +39,11 @@ def test_guide_follows_the_dashboard_order(guide):
     text = guide.read_text("utf-8")
     cards = _cards(text)
     # Prima gli esempi della dashboard, poi un esempio per capitolo
-    assert len(cards) == 14
+    assert len(cards) == 16
     expected = [(f"custom:kronoterm-{name}-card", circuit) for name, circuit in ORDER]
-    assert [(c["type"], c.get("circuit")) for c in cards[:7]] == expected
-    assert [(c["type"], c.get("circuit")) for c in cards[7:]] == expected
-    assert re.findall(r"^## (\d)\. ", text, re.M) == list("1234567")
+    assert [(c["type"], c.get("circuit")) for c in cards[:8]] == expected
+    assert [(c["type"], c.get("circuit")) for c in cards[8:]] == expected
+    assert re.findall(r"^## (\d)\. ", text, re.M) == list("12345678")
     source = CARD.read_text("utf-8")
     for card in cards:
         assert f'customElements.define("{card["type"].removeprefix("custom:")}"' in source
