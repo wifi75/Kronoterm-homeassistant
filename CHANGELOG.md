@@ -1,6 +1,12 @@
 # Changelog
 
-## Unreleased
+## 2026-12-27 — v1.27.3
+
+### Changed
+- Shortcuts card and control card: the confirmation before switching off the heat pump or setting a circuit to OFF is now a panel over the card, in the same style, with **Spegni** and **Annulla**. *Annulla* is selected by default; Esc or a tap outside the panel cancels. The panel stays open while the card updates and closes by itself if the pump or the circuit is already off. Switching on is still immediate.
+
+### Fixed
+- Shortcuts card and control card: where the browser or the Home Assistant app does not show the browser confirmation window, the heat pump or the circuit could switch off at the first tap. The command is now sent only after **Spegni**.
 
 ### Documentation
 - Base card: gallery of the day and night looks and of the solar panels feature in the four guides, with a preview in both READMEs.

@@ -265,7 +265,7 @@ Ena kartica na krog z enakimi štirimi polji kot na portalu:
 - **ON** - vedno vklopljen pri nastavljeni temperaturi (urniki se ne upoštevajo).
 - **OFF** - vedno izklopljen.
 
-Spremembe se pošljejo približno sekundo po zadnjem dotiku (več dotikov pošlje en sam ukaz). Preklop na OFF zahteva potrditev.
+Spremembe se pošljejo približno sekundo po zadnjem dotiku (več dotikov pošlje en sam ukaz). Preklop na OFF zahteva potrditev v oknu nad kartico, z gumboma **Spegni** (izklopi) in **Annulla** (prekliči): ukaz se pošlje šele po pritisku na **Spegni**. Deluje tudi v aplikaciji Home Assistant.
 
 ![Kartica upravljanja - tla](../images/control-floor.png)
 
@@ -298,7 +298,7 @@ circuit: dhw
 
 Okrogli gumbi, modri, ko so aktivni. Gumb se pojavi **samo, če ustrezna entiteta obstaja** v vašem sistemu:
 
-- Vklop/izklop toplotne črpalke (pred izklopom vpraša)
+- Vklop/izklop toplotne črpalke (pred izklopom okno nad kartico zahteva potrditev z gumboma **Spegni** (izklopi) in **Annulla** (prekliči); deluje tudi v aplikaciji Home Assistant. Vklop je takojšen)
 - Antilegionela
 - Hitro segrevanje tople vode
 - Cirkulacija tople vode

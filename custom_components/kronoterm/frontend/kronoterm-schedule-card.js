@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.27.2";
+const CARD_VERSION = "1.27.3";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -257,6 +257,90 @@ function cardHead(o) {
   return `<div class="kh${o.acc ? ` ${o.acc}` : ""}"><div class="kt"><span class="ki">${o.icon}</span><div class="kn"><h2>${esc(o.title)}</h2>${lines}</div></div>${stats.length ? `<div class="kv k${stats.length}">${stats.join("")}</div>` : ""}</div>`;
 }
 
+/* ---------- richiesta di conferma sopra la scheda ---------- */
+
+/* Non si usano le finestre del browser: l'app di Home Assistant e alcuni browser non le mostrano, e il comando partirebbe subito. */
+const ASK_STYLE = `
+:host{position:relative}
+.ask{position:absolute;inset:0;z-index:5;box-sizing:border-box;display:flex;align-items:center;justify-content:center;border-radius:var(--ha-card-border-radius,12px);background:rgba(8,10,13,.58);outline:none;font-family:var(--paper-font-body1_-_font-family,system-ui,sans-serif)}
+.askp{box-sizing:border-box;width:100%;max-width:340px;margin:12px;padding:16px;border:1px solid #2b3139;border-radius:12px;background:#1b1f25;color:#fff;text-align:center;box-shadow:0 8px 28px rgba(0,0,0,.5)}
+.askp h3{margin:0;font-size:17px;font-weight:600;line-height:1.25;text-wrap:balance;overflow-wrap:anywhere}
+.askp p{margin:8px 0 14px;font-size:13px;line-height:1.4;color:#a7afbb;text-wrap:balance}
+.askb{display:flex;gap:8px}
+.askb button{flex:1 1 0;min-width:0;min-height:44px;padding:0 8px;border:1px solid #2b3139;border-radius:9px;background:#14171c;color:#d1d5db;font-family:inherit;font-size:14px;font-weight:600;cursor:pointer}
+.askb .yes{--mc:var(--kronoterm-mode-off,#e5484d);border-color:var(--mc);background:color-mix(in srgb,var(--mc) 88%,#000);color:#fff;font-weight:700}
+.askb button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+@media (prefers-reduced-motion:no-preference){.ask{animation:askin .18s ease-out}@keyframes askin{from{opacity:0}}}
+`;
+
+let _ask = null; // la richiesta aperta: una sola alla volta
+
+/* Chiude come "Annulla" la richiesta di questa scheda; con onlyStale soltanto se nel frattempo non ha più senso. */
+function cancelConfirm(card, onlyStale) {
+  if (_ask && _ask.card === card && !(onlyStale && _ask.valid())) _ask.close(false);
+}
+
+/* Pannello di conferma sopra la scheda; la promessa vale true solo dopo il pulsante di conferma.
+   Sta accanto a ha-card, non dentro: gli aggiornamenti di Home Assistant ridisegnano ha-card e non lo toccano.
+   trigger: selettore del pulsante premuto (viene ricreato a ogni aggiornamento). valid: false quando la richiesta non ha più senso. */
+function askConfirm(card, { title, text, confirmLabel, trigger, valid }) {
+  if (_ask) _ask.close(false);
+  return new Promise((resolve) => {
+    const root = card.shadowRoot;
+    const ha = card._card;
+    const el = document.createElement("div");
+    el.className = "ask";
+    el.tabIndex = -1;
+    el.innerHTML = `<style>${ASK_STYLE}</style><div class="askp" role="alertdialog" aria-modal="true" aria-labelledby="ask-t" aria-describedby="ask-d"><h3 id="ask-t">${esc(title)}</h3><p id="ask-d">${esc(text)}</p><div class="askb"><button type="button" class="no">Annulla</button><button type="button" class="yes">${esc(confirmLabel)}</button></div></div>`;
+    const panel = el.querySelector(".askp");
+    const no = el.querySelector(".no");
+    const yes = el.querySelector(".yes");
+    /* Il velo copre tutta la scheda; il riquadro sta al centro della parte che si vede sullo schermo, sotto la barra di Home Assistant.
+       Una scheda più bassa del riquadro si allunga finché è aperto. */
+    const place = () => {
+      const need = panel.offsetHeight + 24;
+      ha.style.minHeight = `${need}px`;
+      const r = el.getBoundingClientRect();
+      const bar = parseFloat(getComputedStyle(card).getPropertyValue("--header-height")) || 0;
+      const free = Math.max(0, r.height - need);
+      const top = Math.min(free, Math.max(0, bar - r.top));
+      const bottom = Math.min(free - top, Math.max(0, r.bottom - window.innerHeight));
+      el.style.paddingTop = `${top}px`;
+      el.style.paddingBottom = `${bottom}px`;
+    };
+    /* Un doppio tocco sul pulsante della scheda non deve arrivare a "Spegni" né chiudere il pannello appena aperto. */
+    let armed = false;
+    const timer = setTimeout(() => { armed = true; }, 350);
+    const close = (ok) => {
+      if (!_ask || _ask.close !== close) return;
+      _ask = null;
+      clearTimeout(timer);
+      window.removeEventListener("scroll", place, true);
+      window.removeEventListener("resize", place);
+      el.remove();
+      ha.inert = false;
+      ha.style.minHeight = "";
+      const back = root.querySelector(trigger);
+      if (back) back.focus();
+      resolve(ok);
+    };
+    _ask = { card, valid, close };
+    no.addEventListener("click", () => close(false));
+    yes.addEventListener("click", () => { if (armed) close(true); });
+    el.addEventListener("click", (e) => { if (armed && e.target === el) close(false); });
+    el.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(false); }
+      else if (e.key === "Tab") { e.preventDefault(); (root.activeElement === no ? yes : no).focus(); }
+    });
+    root.append(el);
+    ha.inert = true;
+    place();
+    window.addEventListener("scroll", place, true);
+    window.addEventListener("resize", place);
+    no.focus();
+  });
+}
+
 /* ---------- la scheda ---------- */
 
 const BaseElement = typeof HTMLElement !== "undefined" ? HTMLElement : class {};
@@ -300,16 +384,6 @@ class KronotermScheduleCard extends BaseElement {
   _climate() {
     const c = this._config;
     return this._find("climate", c.circuit === "dhw" ? "dhw_temperature" : "loop_1_temperature", c.normal_entity);
-  }
-
-  _setCircuitMode(cm) {
-    const cl = this._climate();
-    if (!cl || cl.attributes.preset_mode === undefined) return;
-    if (circuitMode(cl.attributes.preset_mode) === cm) return;
-    const what = this._config.circuit === "dhw" ? "l'acqua calda sanitaria" : "il riscaldamento a pavimento";
-    if (cm === "off" && !window.confirm(`Mettere su OFF ${what}? Gli orari non verranno più seguiti finché non torni su AUTO.`)) return;
-    const preset = (cl.attributes.preset_modes || []).find((x) => String(x).toLowerCase() === cm) || cm.toUpperCase();
-    this._hass.callService("climate", "set_preset_mode", { entity_id: cl.entity_id, preset_mode: preset });
   }
 
   /* Sensore dell'orario: quello indicato in 'entity', altrimenti lo trovo da solo. */
@@ -605,6 +679,7 @@ class KronotermControlCard extends BaseElement {
 
   setConfig(config) {
     if (!config || !["floor", "dhw"].includes(config.circuit)) throw new Error("'circuit' deve essere floor oppure dhw.");
+    cancelConfirm(this);
     this._config = config;
     this.shadowRoot.innerHTML = `<style>${CTRL_STYLE}${HEAD_STYLE}</style><ha-card></ha-card>`;
     this._card = this.shadowRoot.querySelector("ha-card");
@@ -620,6 +695,8 @@ class KronotermControlCard extends BaseElement {
 
   getCardSize() { return 5; }
 
+  disconnectedCallback() { cancelConfirm(this); }
+
   set hass(h) { this._hass = h; if (this._config) this._render(); }
 
   _title() {
@@ -629,7 +706,30 @@ class KronotermControlCard extends BaseElement {
 KronotermControlCard.prototype._find = KronotermScheduleCard.prototype._find;
 KronotermControlCard.prototype._num = KronotermScheduleCard.prototype._num;
 KronotermControlCard.prototype._climate = KronotermScheduleCard.prototype._climate;
-KronotermControlCard.prototype._setMode = function (cm) { KronotermScheduleCard.prototype._setCircuitMode.call(this, cm); };
+
+/* Il modo del circuito si può cambiare e non è già OFF. */
+KronotermControlCard.prototype._canStop = function () {
+  const cl = this._climate();
+  return !!cl && cl.state !== "unavailable" && cl.attributes.preset_mode !== undefined && circuitMode(cl.attributes.preset_mode) !== "off";
+};
+
+KronotermControlCard.prototype._setMode = async function (cm) {
+  let cl = this._climate();
+  if (!cl || cl.attributes.preset_mode === undefined || circuitMode(cl.attributes.preset_mode) === cm) return;
+  if (cm === "off") {
+    const ok = await askConfirm(this, {
+      title: `Mettere su OFF ${this._config.circuit === "dhw" ? "l'acqua calda sanitaria" : "il riscaldamento a pavimento"}?`,
+      text: "Gli orari non verranno più seguiti finché non torni su AUTO.",
+      confirmLabel: "Spegni",
+      trigger: 'button[data-act="mode:off"]',
+      valid: () => this._canStop(),
+    });
+    if (!ok) return;
+    cl = this._climate();
+  }
+  const preset = (cl.attributes.preset_modes || []).find((x) => String(x).toLowerCase() === cm) || cm.toUpperCase();
+  this._hass.callService("climate", "set_preset_mode", { entity_id: cl.entity_id, preset_mode: preset });
+};
 
 KronotermControlCard.prototype._ents = function () {
   const c = this._config;
@@ -707,6 +807,7 @@ KronotermControlCard.prototype._bump = function (kind, dir) {
 };
 
 KronotermControlCard.prototype._render = function () {
+  cancelConfirm(this, true);
   const h = this._hass;
   const E = this._ents();
   const dhw = this._config.circuit === "dhw";
@@ -1503,6 +1604,7 @@ class KronotermShortcutsCard extends BaseElement {
   static getStubConfig() { return {}; }
 
   setConfig(config) {
+    cancelConfirm(this);
     this._config = config || {};
     this.shadowRoot.innerHTML = `<style>${SC_STYLE}</style><ha-card></ha-card>`;
     this._card = this.shadowRoot.querySelector("ha-card");
@@ -1515,19 +1617,28 @@ class KronotermShortcutsCard extends BaseElement {
 
   getCardSize() { return 4; }
 
+  disconnectedCallback() { cancelConfirm(this); }
+
   set hass(h) { this._hass = h; if (this._config) this._render(); }
 }
 KronotermShortcutsCard.prototype._find = KronotermScheduleCard.prototype._find;
 
-KronotermShortcutsCard.prototype._press = function (id, confirm) {
+KronotermShortcutsCard.prototype._press = async function (id, confirm) {
   const st = this._hass.states[id];
   if (!st) return;
   const on = st.state === "on";
-  if (confirm && on && !window.confirm("Spegnere la pompa di calore?")) return;
+  if (confirm && on && !(await askConfirm(this, {
+    title: "Spegnere la pompa di calore?",
+    text: "La pompa si ferma finché non la riaccendi.",
+    confirmLabel: "Spegni",
+    trigger: `button[data-e="${id}"]`,
+    valid: () => (this._hass.states[id] || {}).state === "on",
+  }))) return;
   this._hass.callService("switch", on ? "turn_off" : "turn_on", { entity_id: id });
 };
 
 KronotermShortcutsCard.prototype._render = function () {
+  cancelConfirm(this, true);
   const groups = SC_GROUPS.map(([name, items]) => {
     const btns = items.map(([keys, dom, icon, label, confirm]) => {
       const list = Array.isArray(keys) ? keys : [keys];
@@ -2715,5 +2826,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-base
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { fmtPv, toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, dhwByDay, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermSystemCard, KronotermCompressorCard, KronotermBaseCard, KronotermBaseCardEditor, unitColor, powerW, powerOptions, skyPhase, baseStatus };
+  module.exports = { fmtPv, toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, dhwByDay, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermShortcutsCard, KronotermSystemCard, KronotermCompressorCard, KronotermBaseCard, KronotermBaseCardEditor, unitColor, powerW, powerOptions, skyPhase, baseStatus };
 }

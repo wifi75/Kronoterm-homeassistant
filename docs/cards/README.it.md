@@ -265,7 +265,7 @@ Una scheda per circuito, con le stesse quattro caselle del portale:
 - **ON** - sempre acceso, alla temperatura impostata (gli orari vengono ignorati).
 - **OFF** - sempre spento.
 
-Le modifiche partono circa un secondo dopo l'ultimo tocco (tanti tocchi inviano un solo comando). Passare a OFF chiede conferma.
+Le modifiche partono circa un secondo dopo l'ultimo tocco (tanti tocchi inviano un solo comando). Passare a OFF chiede conferma in un pannello sopra la scheda, con **Spegni** e **Annulla**: non parte niente finché non premi **Spegni**. Funziona anche nell'app di Home Assistant.
 
 ![Scheda comandi - pavimento](../images/control-floor.png)
 
@@ -298,7 +298,7 @@ circuit: dhw
 
 Pulsanti rotondi, blu quando sono attivi. Un pulsante compare **solo se esiste l'entità corrispondente** nel tuo impianto:
 
-- Accendi / spegni la pompa di calore (chiede conferma prima di spegnere)
+- Accendi / spegni la pompa di calore (prima di spegnere, un pannello sopra la scheda chiede conferma con **Spegni** e **Annulla**; funziona anche nell'app di Home Assistant. L'accensione è immediata)
 - Antilegionella
 - Rapido riscaldamento dell'acqua
 - Circolazione dell'acqua sanitaria

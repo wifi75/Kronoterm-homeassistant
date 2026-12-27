@@ -1396,3 +1396,147 @@ test("temperatura esterna: la scelta della tavolozza vince solo se quick_switch 
     assert.deepEqual(outOf(base(over, conf)), ["7 °C", true]);
   } finally { delete global.localStorage; }
 });
+
+/* ---------- conferma sopra la scheda ---------- */
+
+const CONFIRM_CASES = [
+  {
+    name: "scorciatoie", Card: "KronotermShortcutsCard", config: {}, id: "switch.heatpump_switch", dataset: { e: "switch.heatpump_switch", confirm: "1" },
+    on: { state: "on", attributes: {} }, off: { state: "off", attributes: {} }, title: "Spegnere la pompa di calore?", text: "La pompa si ferma finché non la riaccendi.",
+    call: ["switch", "turn_off", { entity_id: "switch.heatpump_switch" }],
+  },
+  ...[["floor", "loop_1_temperature", "il riscaldamento a pavimento"], ["dhw", "dhw_temperature", "l&#39;acqua calda sanitaria"]].map(([circuit, key, what]) => ({
+    name: `comandi ${circuit}`, Card: "KronotermControlCard", config: { circuit }, id: `climate.${key}`, dataset: { act: "mode:off" },
+    on: { state: "heat", attributes: { preset_mode: "AUTO", preset_modes: ["OFF", "AUTO", "ON"] } }, off: { state: "heat", attributes: { preset_mode: "OFF", preset_modes: ["OFF", "AUTO", "ON"] } },
+    title: `Mettere su OFF ${what}?`, text: "Gli orari non verranno più seguiti finché non torni su AUTO.",
+    call: ["climate", "set_preset_mode", { entity_id: `climate.${key}`, preset_mode: "OFF" }],
+  })),
+];
+
+/* Scheda vera con un DOM finto ridotto a quello che serve al pannello. */
+function confirmCard(t, c, start = c.on) {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  const node = (extra) => {
+    const n = { on: {}, style: {}, addEventListener: (k, fn) => { (n.on[k] = n.on[k] || []).push(fn); }, fire: (k, e = {}) => (n.on[k] || []).forEach((fn) => fn({ target: n, preventDefault() {}, stopPropagation() {}, ...e })), focus: () => { root.activeElement = n; }, ...extra };
+    return n;
+  };
+  const root = { layers: [], innerHTML: "", append: (el) => root.layers.push(el) };
+  const ha = node({ querySelectorAll: () => [] });
+  const trigger = node();
+  const asked = [];
+  root.querySelector = (sel) => { if (sel === "ha-card") return ha; asked.push(sel); return trigger; };
+  const saved = { document: global.document, window: global.window, getComputedStyle: global.getComputedStyle };
+  const win = {};
+  global.window = { innerHeight: 800, addEventListener: (k, fn) => { win[k] = fn; }, removeEventListener: (k) => { delete win[k]; } };
+  global.getComputedStyle = () => ({ getPropertyValue: () => "" });
+  global.document = { createElement: () => {
+    const parts = { ".askp": node({ offsetHeight: 160 }), ".no": node(), ".yes": node() };
+    const el = node({ querySelector: (sel) => parts[sel], getBoundingClientRect: () => ({ top: 0, bottom: 300, height: 300 }), remove: () => root.layers.splice(root.layers.indexOf(el), 1) });
+    return el;
+  } };
+  const card = Object.create(L[c.Card].prototype);
+  Object.defineProperty(card, "shadowRoot", { value: root });
+  Object.assign(card, { _pending: {}, _sent: {}, _hold: {} });
+  t.after(() => { card.disconnectedCallback(); Object.assign(global, saved); });
+  const calls = [];
+  const update = (st) => {
+    card.hass = { states: { [c.id]: { entity_id: c.id, ...st } }, entities: { [c.id]: { platform: "kronoterm", translation_key: c.id.split(".")[1] } }, callService: (...a) => { calls.push(a); } };
+  };
+  card.setConfig(c.config);
+  update(start);
+  const press = (dataset = c.dataset) => ha.fire("click", { target: { closest: () => ({ dataset, disabled: false }) } });
+  const flush = async () => { for (let i = 0; i < 5; i++) await Promise.resolve(); };
+  return { card, root, ha, trigger, asked, calls, win, update, press, flush, arm: () => t.mock.timers.tick(400), dlg: () => root.layers[0], btn: (x) => root.layers[0].querySelector(x) };
+}
+
+for (const c of CONFIRM_CASES) {
+  test(`conferma ${c.name}: il tocco apre il pannello e non invia niente; ruoli, testi e fuoco su Annulla`, async (t) => {
+    const k = confirmCard(t, c);
+    k.press(); await k.flush();
+    assert.equal(k.root.layers.length, 1);
+    assert.deepEqual(k.calls, []);
+    const html = k.dlg().innerHTML;
+    assert.match(html, /role="alertdialog" aria-modal="true" aria-labelledby="ask-t" aria-describedby="ask-d"/);
+    assert.ok(html.includes(`<h3 id="ask-t">${c.title}</h3><p id="ask-d">${c.text}</p>`));
+    assert.match(html, /class="no">Annulla<\/button><button type="button" class="yes">Spegni</);
+    assert.equal(k.root.activeElement, k.btn(".no"));
+    assert.equal(k.ha.inert, true);
+  });
+
+  test(`conferma ${c.name}: Annulla, Esc e tocco sul velo chiudono senza inviare e ridanno il fuoco`, async (t) => {
+    const k = confirmCard(t, c);
+    for (const cancel of [() => k.btn(".no").fire("click"), () => k.dlg().fire("keydown", { key: "Escape" }), () => k.dlg().fire("click")]) {
+      k.press(); k.arm(); cancel(); await k.flush();
+      assert.equal(k.root.layers.length, 0);
+      assert.equal(k.root.activeElement, k.trigger);
+      assert.equal(k.ha.inert, false);
+      assert.equal(k.ha.style.minHeight, "");
+      assert.deepEqual(k.win, {});
+    }
+    assert.deepEqual(k.calls, []);
+    assert.ok(k.asked.every((s) => s === (c.dataset.e ? `button[data-e="${c.id}"]` : 'button[data-act="mode:off"]')));
+  });
+
+  test(`conferma ${c.name}: Spegni invia un solo comando, anche con un doppio tocco`, async (t) => {
+    const k = confirmCard(t, c);
+    k.press();
+    const yes = k.btn(".yes");
+    yes.fire("click"); k.dlg().fire("click"); await k.flush();
+    assert.equal(k.root.layers.length, 1, "il secondo tocco immediato non conferma e non chiude");
+    assert.deepEqual(k.calls, []);
+    k.arm(); yes.fire("click"); yes.fire("click"); await k.flush();
+    assert.deepEqual(k.calls, [c.call]);
+    assert.equal(k.root.layers.length, 0);
+  });
+
+  test(`conferma ${c.name}: resta aperta quando la scheda si aggiorna, si annulla se è già spento o non disponibile`, async (t) => {
+    const k = confirmCard(t, c);
+    k.press(); k.arm();
+    const el = k.dlg();
+    k.btn(".yes").focus();
+    k.update(c.on); k.update({ ...c.on }); await k.flush();
+    assert.equal(k.dlg(), el);
+    assert.equal(k.root.activeElement, k.btn(".yes"));
+    k.update(c.off); await k.flush();
+    assert.equal(k.root.layers.length, 0);
+    k.update(c.on); k.press();
+    k.update({ ...c.on, state: "unavailable" }); await k.flush();
+    assert.equal(k.root.layers.length, 0);
+    k.update(c.on); k.press();
+    k.card.setConfig(c.config); await k.flush();
+    assert.equal(k.root.layers.length, 0);
+    assert.deepEqual(k.calls, []);
+  });
+
+  test(`conferma ${c.name}: Tab resta tra i due pulsanti, un solo pannello alla volta`, async (t) => {
+    const k = confirmCard(t, c);
+    k.press(); k.press(); await k.flush();
+    assert.equal(k.root.layers.length, 1);
+    for (const want of [".yes", ".no", ".yes"]) {
+      k.dlg().fire("keydown", { key: "Tab" });
+      assert.equal(k.root.activeElement, k.btn(want));
+    }
+  });
+}
+
+test("conferma: accendere è immediato, senza pannello", (t) => {
+  const [sc, floor] = CONFIRM_CASES;
+  const a = confirmCard(t, sc, sc.off);
+  a.press();
+  assert.equal(a.root.layers.length, 0);
+  assert.deepEqual(a.calls, [["switch", "turn_on", { entity_id: sc.id }]]);
+  t.mock.timers.reset();
+  const b = confirmCard(t, floor, floor.off);
+  b.press({ act: "mode:auto" }); b.press({ act: "mode:on" }); b.press({ act: "mode:off" });
+  assert.equal(b.root.layers.length, 0);
+  assert.deepEqual(b.calls.map((x) => x[2].preset_mode), ["AUTO", "ON"]);
+});
+
+test("conferma: nessuna finestra del browser nel sorgente, pulsanti da almeno 44 px, dissolvenza solo se ammessa", () => {
+  const src = require("node:fs").readFileSync(require.resolve("../custom_components/kronoterm/frontend/kronoterm-schedule-card.js"), "utf8");
+  assert.equal((src.match(/window\.confirm/g) || []).length, 0);
+  assert.doesNotMatch(src, /(?<![\w.])(confirm|alert|prompt)\(/);
+  assert.match(src, /\.askb button\{[^}]*min-height:44px/);
+  assert.match(src, /@media \(prefers-reduced-motion:no-preference\)\{\.ask\{animation:askin/);
+  assert.equal((src.match(/animation:askin/g) || []).length, 1);
+});

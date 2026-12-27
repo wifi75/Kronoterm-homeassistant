@@ -265,7 +265,7 @@ Eine Karte pro Kreis, mit denselben vier Feldern wie im Portal:
 - **ON** - immer an, mit der Solltemperatur (Zeitpläne werden ignoriert).
 - **OFF** - immer aus.
 
-Änderungen werden etwa eine Sekunde nach dem letzten Tippen gesendet (viele Tipper senden nur einen Befehl). Das Umschalten auf OFF fragt nach.
+Änderungen werden etwa eine Sekunde nach dem letzten Tippen gesendet (viele Tipper senden nur einen Befehl). Das Umschalten auf OFF fragt in einem Feld über der Karte nach, mit **Spegni** (ausschalten) und **Annulla** (abbrechen): Gesendet wird erst nach **Spegni**. Das funktioniert auch in der Home-Assistant-App.
 
 ![Bedienkarte - Fußboden](../images/control-floor.png)
 
@@ -298,7 +298,7 @@ circuit: dhw
 
 Runde Tasten, blau wenn aktiv. Eine Taste erscheint **nur, wenn die passende Entität** in Ihrem System existiert:
 
-- Wärmepumpe ein/aus (fragt vor dem Ausschalten)
+- Wärmepumpe ein/aus (vor dem Ausschalten fragt ein Feld über der Karte nach, mit **Spegni** (ausschalten) und **Annulla** (abbrechen); das funktioniert auch in der Home-Assistant-App. Das Einschalten erfolgt sofort)
 - Antilegionellen-Funktion
 - Schnelle Warmwasserbereitung
 - Warmwasser-Zirkulation

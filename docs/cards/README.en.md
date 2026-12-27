@@ -265,7 +265,7 @@ One card per circuit, same four tiles as the portal:
 - **ON** - always on, at the set temperature (schedules ignored).
 - **OFF** - always off.
 
-Changes are sent about one second after your last tap (so many taps send one command). Switching to OFF asks for confirmation.
+Changes are sent about one second after your last tap (so many taps send one command). Switching to OFF asks for confirmation in a panel over the card, with **Spegni** (switch off) and **Annulla** (cancel): nothing is sent until you press **Spegni**. It works in the Home Assistant app too.
 
 ![Floor heating control card](../images/control-floor.png)
 
@@ -298,7 +298,7 @@ circuit: dhw
 
 Round buttons, blue when active. A button appears **only if the matching entity exists** on your system:
 
-- Heat pump on/off (asks before switching off)
+- Heat pump on/off (before switching off, a panel over the card asks for confirmation with **Spegni** (switch off) and **Annulla** (cancel); it works in the Home Assistant app too. Switching on is immediate)
 - Antilegionella
 - Fast hot water heating
 - Hot water circulation
