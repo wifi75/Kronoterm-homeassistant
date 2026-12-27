@@ -141,7 +141,7 @@ Dopo l'installazione o un aggiornamento, **riavvia Home Assistant** e ricarica l
 
 La scheda principale: casa, unità esterna, bollitore dell'acqua calda e riscaldamento a pavimento, animati secondo quello che sta facendo la pompa (acqua calda, riscaldamento, sbrinamento, attesa), con le temperature esterna, del pavimento (misurata, impostata e di mandata) e dell'acqua calda, la frequenza dell'inverter, il consumo e il gas in uscita dal compressore. I numeri arrivano dai tuoi sensori, e quello che manca non viene mostrato.
 
-![Scheda Base](docs/images/base.png)
+![Scheda Base](docs/images/base/base-solare-produzione.png)
 
 ```yaml
 type: custom:kronoterm-base-card

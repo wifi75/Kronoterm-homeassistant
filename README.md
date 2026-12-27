@@ -141,7 +141,7 @@ After installing or updating, **restart Home Assistant** and reload the browser 
 
 The main card: house, outdoor unit, hot water tank and floor heating, animated according to what the pump is doing (hot water, heating, defrost, standby), with outdoor, floor (measured, set and flow) and hot water temperatures, inverter frequency, consumption and compressor outlet gas. The numbers come from your sensors, and what is missing is not shown.
 
-![Base card](docs/images/base.png)
+![Base card](docs/images/base/base-solare-produzione.png)
 
 ```yaml
 type: custom:kronoterm-base-card
