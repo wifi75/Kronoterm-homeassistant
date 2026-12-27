@@ -314,4 +314,5 @@ diagnostic_enum_addresses: Set[int] = {
 # ----------------------------------------------------------------------------
 # Uguale a SCHEDULE_CHANGES_LIMIT nel portale (config-1.5.2.js): massimo di cambi al giorno.
 SCHEDULE_MAX_CHANGES_PER_DAY = 6
-SCHEDULE_REFRESH_MINUTES = 30
+# Una modifica fatta sul portale si vede qui solo alla rilettura (14 richieste).
+SCHEDULE_REFRESH_MINUTES = 10

@@ -4,7 +4,7 @@ import aiohttp
 import json
 import time
 from datetime import date, datetime, timedelta
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterable, Optional
 
 from aiohttp.client_exceptions import (
     ClientConnectionError,
@@ -735,11 +735,17 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
             self.async_refresh_schedules(), "kronoterm_schedule_refresh"
         )
 
-    async def async_refresh_schedules(self) -> None:
-        """Legge 2 circuiti x 7 giorni. Un errore lascia il valore precedente."""
+    async def async_refresh_schedules(self, circuits: Iterable[str] = CIRCUITS) -> None:
+        """Legge 7 giorni per circuito. Un errore lascia il valore precedente."""
+        circuits = tuple(circuits)
+        if len(circuits) == len(CIRCUITS):
+            # Dall'inizio della lettura, anche in caso di errore: niente
+            # ritentativi a ogni aggiornamento.
+            self._schedules_fetched_at = dt_util.utcnow()
+        failures: list[str] = []
         try:
             async with self._schedule_lock:
-                for circuit in CIRCUITS:
+                for circuit in circuits:
                     days = self.schedules.setdefault(circuit, {})
                     for day in range(7):
                         try:
@@ -747,21 +753,19 @@ class KronotermMainCoordinator(KronotermBaseCoordinator):
                                 circuit, day, polling=True
                             )
                         except Exception as err:  # noqa: BLE001 - un giorno non blocca gli altri
-                            if self._down_reason:
-                                _LOGGER.warning(
-                                    "Lettura orari interrotta, cloud non raggiungibile: %s",
-                                    self._down_reason,
-                                )
-                                return
-                            _LOGGER.warning(
-                                "Lettura orari %s giorno %s non riuscita: %s",
-                                circuit,
-                                day,
-                                err,
+                            failures.append(
+                                f"{circuit}/{day}: {str(err) or type(err).__name__}"
                             )
         finally:
-            # Anche in caso di errore: niente ritentativi a ogni aggiornamento.
-            self._schedules_fetched_at = dt_util.utcnow()
+            if failures:
+                _LOGGER.warning(
+                    "Lettura degli orari non riuscita per %d giorni su %d: restano"
+                    " gli ultimi orari letti, che possono essere diversi dal portale"
+                    " (primo errore: %s)",
+                    len(failures),
+                    7 * len(circuits),
+                    failures[0],
+                )
             self.async_update_listeners()
 
     async def async_set_schedule_day(

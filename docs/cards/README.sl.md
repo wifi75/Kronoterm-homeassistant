@@ -213,16 +213,23 @@ Z `consumption_chart: false` graf ni prikazan.
 - **Konice:** največ tri, vsaj 45 minut narazen in nad 60 % največje vrednosti. Če bi se dva napisa prekrivala, eden ni prikazan.
 - **Branje vrednosti:** premaknite kazalec ali prst po grafu ali pa ga izberite s tipko Tab in uporabite puščice (Page Up in Page Down premakneta za eno uro, Esc zapre).
 - **Brez zgodovine:** če je senzor izključen iz recorderja, ima v 24 urah manj kot 6 vrednosti ali drugo enoto, grafa ni. Z manj kot 20 urami podatkov se izpiše "dati parziali" (nepopolni podatki).
-- **V paleti** lahko graf vklopite ali izklopite in spremenite njegov slog; tako kot druge izbire iz palete to velja samo na tej napravi.
+- **V paleti** lahko graf vklopite ali izklopite in spremenite njegov slog; tako kot druge izbire iz palete to velja za vašega uporabnika Home Assistanta, na vseh vaših napravah.
 
 **Kako izbrati videz in barvo**
 
 - **V urejevalniku:** *Uredi nadzorno ploščo*, nato svinčnik kartice. Videz izberite s sličicami, barvo pa s pikami ali v šestnajstiškem polju. Spodaj so senzor porabe (*Sensore consumi*), senzor zunanje temperature (*Sensore temperatura esterna*), stikalo *Pannelli FV* in, ko so paneli vklopljeni, senzor proizvodnje (*Sensore produzione FV*). Velja za vse.
-- **Na kartici:** gumb s paleto zgoraj desno odpre iste izbire: videz, barvo, stikalo *Pannelli FV*, stikalo *Consumi 24 ore* s tremi slogi grafa in tri menije s senzorji iz Home Assistanta: *Sensore consumi*, *Sensore temperatura esterna* in, ko so paneli vklopljeni, *Sensore produzione FV*. *Predefinito Kronoterm* vrne vrednost Kronoterm, *Nessuno* odstrani senzor proizvodnje. Izbira se shrani v brskalnik in velja **samo na tej napravi**, kjer ima prednost pred nastavitvijo. Odstranite jo tako, da se vrnete na nastavljeno vrednost. Izbire iz palete ostanejo v brskalniku te naprave tudi, če spremenite druge možnosti kartice; vrednost, zapisana v urejevalniku ali v YAML, ima prednost za to možnost. Vrednost, izbrana v urejevalniku, na tej napravi takoj odstrani izbiro iz palete, ki jo je prekrivala, tudi če urejanje nato prekličete. Kartice Base na isti napravi si te izbire delijo pri možnostih, ki so nastavljene na isto vrednost. Z `quick_switch: false` gumb izgine in shranjene izbire ne veljajo. Med urejanjem nadzorne plošče kartica vedno kaže nastavitev.
+- **Na kartici:** gumb s paleto zgoraj desno odpre iste izbire: videz, barvo, stikalo *Pannelli FV*, stikalo *Consumi 24 ore* s tremi slogi grafa in tri menije s senzorji iz Home Assistanta: *Sensore consumi*, *Sensore temperatura esterna* in, ko so paneli vklopljeni, *Sensore produzione FV*. *Predefinito Kronoterm* vrne vrednost Kronoterm, *Nessuno* odstrani senzor proizvodnje. Izbira se shrani **na strežnik Home Assistant za prijavljenega uporabnika** in ima prednost pred nastavitvijo. Odstranite jo tako, da se vrnete na nastavljeno vrednost. Izbire iz palete ostanejo tudi, če spremenite druge možnosti kartice; vrednost, zapisana v urejevalniku ali v YAML, ima prednost za to možnost. Vrednost, izbrana v urejevalniku, za vašega uporabnika takoj odstrani izbiro iz palete, ki jo je prekrivala, tudi če urejanje nato prekličete. Kartice Base istega uporabnika si te izbire delijo pri možnostih, ki so nastavljene na isto vrednost. Z `quick_switch: false` gumb izgine in shranjene izbire ne veljajo. Med urejanjem nadzorne plošče kartica vedno kaže nastavitev.
 
-> **Paleta velja samo na tej napravi.** Kartica ne more pisati v nastavitve nadzorne plošče. Za iste senzorje na vseh napravah nastavite `power_entity`, `outdoor_temp_entity` in `pv_entity` v urejevalniku kartice ali v YAML.
+**Kje so shranjene izbire iz palete**
 
-<img src="../images/base/base-tavolozza.png" alt="Paleta kartice Base: videzi, barve, stikalo za panele, trije meniji s senzorji in opozorilo, da izbira velja samo na tej napravi" width="420">
+- **Ohranijo se** po posodobitvah, ponovnih zagonih in brisanju predpomnilnika brskalnika ali aplikacije ter veljajo na vsaki napravi, kjer se prijavite z **istim uporabnikom Home Assistanta** (aplikacija na telefonu in brskalnik). Druga naprava jih prevzame, ko se vrnete na kartico, najpozneje pa v približno 5 minutah, dokler je vidna.
+- **Vsaka izbira se shrani sama.** Gumb **Salva** (shrani) jo takoj zapiše, jo prebere nazaj s strežnika in izpiše **Salvato su Home Assistant ✓** ali **Non riesco a salvare** z razlogom; gumb se takrat spremeni v **Riprova** (poskusi znova). Brez povezave izbira ostane na napravi in se pošlje pozneje.
+- **Pika ob naslovu** je zelena, ko je vse na strežniku (*Sincronizzato* z uro), oranžna, ko izbira še ni shranjena, in rdeča, ko strežnik ni dosegljiv.
+- **Različni uporabniki imajo različne izbire.** Stenska tablica s svojim uporabnikom ima svoje.
+
+> **Za deljenje izbir z vsemi uporabniki** pritisnite **Copia configurazione** (kopiraj nastavitve), nato *Uredi nadzorno ploščo* → svinčnik kartice → *Prikaži urejevalnik kode*, zamenjajte besedilo s kopiranim in shranite. Kartica nikoli sama ne spremeni nastavitev nadzorne plošče.
+
+<img src="../images/base/base-tavolozza.png" alt="Paleta kartice Base: videzi, barve, stikalo za panele, stanje sinhronizacije ter gumba Salva in Copia configurazione" width="420">
 
 **Kaj kaže posamezen element in kaj potrebuje**
 
@@ -393,6 +400,7 @@ Odpre se z gumbom **Modifica orari**. Koraki: izberite dneve (hitri gumbi *Lun�
 - Kar shranite, **nadomesti ves urnik izbranih dni**; ure, ki jih okvir ne pokriva, ostanejo **izklopljene**.
 - Koraki po 15 minut; portal dovoljuje največje število menjav na dan: kartica pred pošiljanjem zavrne tisto, česar portal ne bi sprejel.
 - Končni čas *00:00* pomeni polnoč (24:00).
+- Sprememba na portalu se prikaže v približno 10 minutah (pri privzetem intervalu osveževanja). Za takojšnje branje pokličite `homeassistant.update_entity` na senzorju urnika: to storite pred urejanjem tukaj, ker shranjevanje nadomesti ves dan.
 
 ## 8. Kartica kompresorja
 

@@ -62,6 +62,11 @@ class KronotermScheduleSensor(CoordinatorEntity, SensorEntity):
     def extra_state_attributes(self) -> dict[str, Any]:
         return {"schedule": week_attribute(self._week)}
 
+    async def async_update(self) -> None:
+        """homeassistant.update_entity: rilegge subito gli orari del circuito."""
+        if self.enabled:
+            await self.coordinator.async_refresh_schedules((self._circuit,))
+
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
         # Le fasce cambiano ai quarti d'ora: aggiorna lo stato senza nuove richieste.

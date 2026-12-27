@@ -202,3 +202,36 @@ def test_slots_from_service_end_of_day():
 def test_slots_from_service_rejects_bad_input(slot):
     with pytest.raises(ScheduleError):
         s.slots_from_service([slot])
+
+
+@pytest.mark.parametrize(("circuit", "circle"), [("dhw", "5"), ("floor", "1")])
+@pytest.mark.parametrize(
+    "extra",
+    [
+        [],
+        [{"start": "19:00", "end": "21:00", "mode": "comfort"}],
+        [{"start": "06:00", "end": "08:00", "mode": "comfort"}],
+    ],
+)
+def test_touching_slots_keep_their_level_from_service_to_attribute(circuit, circle, extra):
+    slots = [
+        {"start": "08:00", "end": "18:00", "mode": "normal"},
+        {"start": "18:00", "end": "19:00", "mode": "eco"},
+        *extra,
+    ]
+    day = s.fill_day(s.slots_from_service(slots))
+    form = s.build_save_form(circuit, 0, day, 0, 6)
+    assert form["Circle"] == circle
+    # Il portale restituisce gli stessi punti con i nomi della lettura.
+    response = {
+        "ScheduleData": [
+            {"hour": p["hour"], "minute": int(p["minutes"]), "status": p["mode"]}
+            for p in _decode(form)
+        ],
+        "LastSetIntervalMode": 0,
+    }
+    parsed, _ = s.parse_day(response)
+    assert parsed == day
+    assert s.week_attribute({0: parsed})["monday"] == sorted(
+        slots, key=lambda slot: slot["start"]
+    )

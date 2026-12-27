@@ -213,16 +213,23 @@ Mit `consumption_chart: false` wird das Diagramm nicht gezeigt.
 - **Spitzen:** höchstens drei, mindestens 45 Minuten auseinander und über 60 % des Höchstwerts. Würden sich zwei Beschriftungen überdecken, entfällt eine.
 - **Einen Wert ablesen:** mit dem Zeiger oder dem Finger über das Diagramm fahren, oder es mit Tab auswählen und die Pfeiltasten benutzen (Bild auf und Bild ab springen um eine Stunde, Esc schließt).
 - **Ohne Verlauf:** Ist der Sensor vom Recorder ausgeschlossen, hat er in 24 Stunden weniger als 6 Werte oder eine andere Einheit, gibt es kein Diagramm. Bei weniger als 20 Stunden Daten steht dort "dati parziali" (unvollständige Daten).
-- **Über die Palette** lässt sich das Diagramm ein- und ausschalten und sein Stil ändern; wie die anderen Auswahlen der Palette gilt das nur auf diesem Gerät.
+- **Über die Palette** lässt sich das Diagramm ein- und ausschalten und sein Stil ändern; wie die anderen Auswahlen der Palette gilt das für Ihren Home-Assistant-Benutzer, auf allen Ihren Geräten.
 
 **Aussehen und Farbe wählen**
 
 - **Im Editor:** *Dashboard bearbeiten*, dann der Stift der Karte. Wählen Sie das Aussehen über die Miniaturen und die Farbe über die Punkte oder das Hexadezimalfeld. Darunter stehen der Verbrauchssensor (*Sensore consumi*), der Außentemperatursensor (*Sensore temperatura esterna*), der Schalter *Pannelli FV* und, bei eingeschalteten Modulen, der Erzeugungssensor (*Sensore produzione FV*). Das gilt für alle.
-- **Auf der Karte:** Der Palettenknopf oben rechts öffnet dieselbe Auswahl: Aussehen, Farbe, den Schalter *Pannelli FV*, den Schalter *Consumi 24 ore* mit den drei Diagrammstilen und drei Menüs mit den Sensoren von Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* und, bei eingeschalteten Modulen, *Sensore produzione FV*. *Predefinito Kronoterm* kehrt zum Kronoterm-Wert zurück, *Nessuno* entfernt den Erzeugungssensor. Die Wahl wird im Browser gespeichert und gilt **nur auf diesem Gerät**, wo sie Vorrang vor der Konfiguration hat. Sie entfällt, wenn Sie zum konfigurierten Wert zurückkehren. Die Auswahlen der Palette bleiben im Browser dieses Geräts erhalten, auch wenn Sie andere Optionen der Karte ändern; ein im Editor oder in YAML eingetragener Wert hat für diese Option Vorrang. Ein im Editor gewählter Wert entfernt auf diesem Gerät sofort die Palettenauswahl, die ihn überdeckte, auch wenn Sie die Bearbeitung danach abbrechen. Base-Karten auf demselben Gerät teilen sich diese Auswahlen bei Optionen, die mit demselben Wert konfiguriert sind. Mit `quick_switch: false` verschwindet der Knopf, und gespeicherte Auswahlen zählen nicht. Beim Bearbeiten des Dashboards zeigt die Karte immer die Konfiguration.
+- **Auf der Karte:** Der Palettenknopf oben rechts öffnet dieselbe Auswahl: Aussehen, Farbe, den Schalter *Pannelli FV*, den Schalter *Consumi 24 ore* mit den drei Diagrammstilen und drei Menüs mit den Sensoren von Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* und, bei eingeschalteten Modulen, *Sensore produzione FV*. *Predefinito Kronoterm* kehrt zum Kronoterm-Wert zurück, *Nessuno* entfernt den Erzeugungssensor. Die Wahl wird **auf dem Home-Assistant-Server für den angemeldeten Benutzer** gespeichert und hat Vorrang vor der Konfiguration. Sie entfällt, wenn Sie zum konfigurierten Wert zurückkehren. Die Auswahlen der Palette bleiben erhalten, auch wenn Sie andere Optionen der Karte ändern; ein im Editor oder in YAML eingetragener Wert hat für diese Option Vorrang. Ein im Editor gewählter Wert entfernt für Ihren Benutzer sofort die Palettenauswahl, die ihn überdeckte, auch wenn Sie die Bearbeitung danach abbrechen. Die Base-Karten desselben Benutzers teilen sich diese Auswahlen bei Optionen, die mit demselben Wert konfiguriert sind. Mit `quick_switch: false` verschwindet der Knopf, und gespeicherte Auswahlen zählen nicht. Beim Bearbeiten des Dashboards zeigt die Karte immer die Konfiguration.
 
-> **Die Palette gilt nur auf diesem Gerät.** Die Karte kann nicht in die Konfiguration des Dashboards schreiben. Für dieselben Sensoren auf allen Geräten stellen Sie `power_entity`, `outdoor_temp_entity` und `pv_entity` im Editor der Karte oder in YAML ein.
+**Wo die Auswahlen der Palette gespeichert sind**
 
-<img src="../images/base/base-tavolozza.png" alt="Palette der Base-Karte: Aussehen, Farben, Schalter für die Module, die drei Sensormenüs und der Hinweis, dass die Auswahl nur auf diesem Gerät gilt" width="420">
+- **Sie bleiben erhalten** nach Updates, Neustarts und dem Leeren des Browser- oder App-Caches und gelten auf jedem Gerät, auf dem Sie sich mit **demselben Home-Assistant-Benutzer** anmelden (App auf dem Telefon und Browser). Ein anderes Gerät übernimmt sie, wenn Sie zur Karte zurückkehren, spätestens aber nach etwa 5 Minuten, solange sie sichtbar ist.
+- **Jede Auswahl wird von selbst gespeichert.** Der Knopf **Salva** (Speichern) schreibt sie sofort, liest sie vom Server zurück und meldet **Salvato su Home Assistant ✓** oder **Non riesco a salvare** mit dem Grund; der Knopf heißt dann **Riprova** (Erneut versuchen). Ohne Verbindung bleibt die Auswahl auf dem Gerät und wird später gesendet.
+- **Der Punkt neben dem Titel** ist grün, wenn alles auf dem Server ist (*Sincronizzato* mit Uhrzeit), orange, wenn eine Auswahl noch nicht gespeichert ist, und rot, wenn der Server nicht erreichbar ist.
+- **Verschiedene Benutzer haben verschiedene Auswahlen.** Ein Wandtablet mit eigenem Benutzer hat seine eigenen.
+
+> **Um die Auswahlen mit allen Benutzern zu teilen**, drücken Sie **Copia configurazione** (Konfiguration kopieren), dann *Dashboard bearbeiten* → Stift der Karte → *Code-Editor anzeigen*, ersetzen Sie den Text durch den kopierten und speichern Sie. Die Karte ändert die Konfiguration des Dashboards nie von selbst.
+
+<img src="../images/base/base-tavolozza.png" alt="Palette der Base-Karte: Aussehen, Farben, Schalter für die Module, der Synchronisierungsstatus und die Knöpfe Salva und Copia configurazione" width="420">
 
 **Was jedes Element zeigt und was es braucht**
 
@@ -393,6 +400,7 @@ title: Orari acqua calda sanitaria
 - Was Sie speichern, **ersetzt den gesamten Zeitplan der gewählten Tage**; nicht abgedeckte Zeiten bleiben **aus**.
 - 15-Minuten-Schritte; das Portal erlaubt nur eine maximale Zahl von Wechseln pro Tag: Die Karte lehnt vor dem Senden ab, was das Portal nicht akzeptieren würde.
 - Endzeit *00:00* bedeutet Mitternacht (24:00).
+- Eine Änderung im Portal erscheint nach spätestens etwa 10 Minuten (beim voreingestellten Aktualisierungsintervall). Um sie sofort zu lesen, rufen Sie `homeassistant.update_entity` für den Zeitplan-Sensor auf: am besten vor dem Bearbeiten hier, denn das Speichern ersetzt den ganzen Tag.
 
 ## 8. Kompressorkarte
 

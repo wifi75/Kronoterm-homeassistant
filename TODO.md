@@ -1,5 +1,7 @@
 # Lavori aperti
 
+- [ ] Rilasciare la 1.28.1 (salvataggio sul server, orari riletti più spesso, finestra orari).
+- [ ] Orari acqua calda: capire perché il portale mostra orari che l'API non restituisce.
 - [ ] Grafico consumi: colori relativi al massimo del giorno; valutare una soglia minima in watt perché con consumi minimi non esca tutto rosso.
 - [ ] Grafico consumi: provarlo su un Home Assistant reale e con un sensore molto frequente.
 - [ ] Un amico non vede la scheda Base ("Custom element doesn't exist"): attendere versione installata e riavvio; sensore FV aggiunto ma non salvato: da capire con nome e unità del sensore.

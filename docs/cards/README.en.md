@@ -213,16 +213,23 @@ With `consumption_chart: false` the chart is not shown.
 - **Peaks:** up to three, at least 45 minutes apart and above 60% of the maximum. If two labels would overlap, one is left out.
 - **Reading a value:** move the pointer or a finger over the chart, or select it with Tab and use the arrow keys (Page Up and Page Down move by one hour, Esc closes).
 - **No history:** if the sensor is excluded from the recorder, has fewer than 6 values in 24 hours or has another unit, the chart is not there. With less than 20 hours of data it says "dati parziali" (partial data).
-- **From the palette** you can switch the chart on or off and change its style; like the other palette choices, this is valid only on that device.
+- **From the palette** you can switch the chart on or off and change its style; like the other palette choices, this applies to your Home Assistant user, on all your devices.
 
 **How to choose look and colour**
 
 - **In the editor:** *Edit dashboard*, then the pencil of the card. Choose the look from the thumbnails and the colour from the dots or with the hexadecimal field. Below are the consumption sensor (*Sensore consumi*), the outdoor temperature sensor (*Sensore temperatura esterna*), the *Pannelli FV* switch and, with the panels on, the production sensor (*Sensore produzione FV*). It applies to everybody.
-- **From the card:** the palette button at the top right opens the same choices: look, colour, the *Pannelli FV* switch, the *Consumi 24 ore* switch with the three chart styles, and three menus with the sensors of Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* and, with the panels on, *Sensore produzione FV*. *Predefinito Kronoterm* goes back to the Kronoterm value, *Nessuno* removes the production sensor. The choice is saved in the browser and applies **only on that device**, where it wins over the configuration. Going back to the configured value removes it. Palette choices stay in the browser of that device and survive changes to the other options of the card; a value written in the editor or in YAML wins for that option. A value chosen in the editor immediately removes, on that device, the palette choice that was covering it, even if you then cancel the edit. Base cards on the same device share these choices for the options configured with the same value. With `quick_switch: false` the button disappears and saved choices are ignored. While you edit the dashboard the card always shows the configuration.
+- **From the card:** the palette button at the top right opens the same choices: look, colour, the *Pannelli FV* switch, the *Consumi 24 ore* switch with the three chart styles, and three menus with the sensors of Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* and, with the panels on, *Sensore produzione FV*. *Predefinito Kronoterm* goes back to the Kronoterm value, *Nessuno* removes the production sensor. The choice is saved **on the Home Assistant server, for the logged-in user**, and wins over the configuration. Going back to the configured value removes it. Palette choices survive changes to the other options of the card; a value written in the editor or in YAML wins for that option. A value chosen in the editor immediately removes, for your user, the palette choice that was covering it, even if you then cancel the edit. The Base cards of the same user share these choices for the options configured with the same value. With `quick_switch: false` the button disappears and saved choices are ignored. While you edit the dashboard the card always shows the configuration.
 
-> **The palette is valid only on that device.** The card cannot write to the dashboard configuration. To have the same sensors on all devices, set `power_entity`, `outdoor_temp_entity` and `pv_entity` in the editor of the card or in YAML.
+**Where the palette choices are saved**
 
-<img src="../images/base/base-tavolozza.png" alt="Palette of the Base card: looks, colours, panels switch, the three sensor menus and the note that the choice is valid only on this device" width="420">
+- **They stay** after updates, restarts and clearing the browser or app cache, and they follow you on every device where you log in with the **same Home Assistant user** (phone app and browser). Another device picks them up when you go back to the card, and in any case within about 5 minutes while it is visible.
+- **Every choice is saved by itself.** The **Salva** (save) button writes it at once, reads it back from the server and says **Salvato su Home Assistant ✓** or **Non riesco a salvare** with the reason; the button then becomes **Riprova** (retry). Without a connection the choice stays on the device and is sent later.
+- **The dot next to the title** is green when everything is on the server (*Sincronizzato* with the time), orange when a choice is not saved yet, red when the server cannot be reached.
+- **Different users have different choices.** A wall tablet with its own user has its own.
+
+> **To share the choices with all users**, press **Copia configurazione** (copy configuration), then *Edit dashboard* → pencil of the card → *Show code editor*, replace the text with the copied one and save. The card never changes the dashboard configuration by itself.
+
+<img src="../images/base/base-tavolozza.png" alt="Palette of the Base card: looks, colours, panels switch, the sync status and the Salva and Copia configurazione buttons" width="420">
 
 **What each element shows and what it needs**
 
@@ -393,6 +400,7 @@ Opened by **Modifica orari**. Steps: choose the days (quick buttons *Lun–Ven*,
 - What you save **replaces the whole schedule of the chosen days**; times not covered by a slot stay **off**.
 - 15-minute steps; the portal allows a maximum number of changes per day: the card refuses anything the portal would not accept before sending it.
 - End time *00:00* means midnight (24:00).
+- A change made on the portal shows up within about 10 minutes (with the default update interval). To read it at once, call `homeassistant.update_entity` on the schedule sensor: do it before editing here, because saving replaces the whole day.
 
 ## 8. Compressor card
 

@@ -944,3 +944,170 @@ def test_today_failing_does_not_start_the_backfill(env):
         assert env.cloud.defrost_days == [360]
 
     asyncio.run(run())
+
+
+class SchedulePortal:
+    """Orari sul portale: stessi punti per ogni giorno, letti da 2/3 e 2/7."""
+
+    def __init__(self, cloud):
+        self.cloud = cloud
+        self.broken = False
+        self.points = [(12, 3), (18, 0), (20, 1), (23, 0)]
+        cloud.answer = self.answer
+
+    def answer(self, page, web):
+        if page not in ("2/3", "2/7"):
+            return Cloud.good(page)
+        if self.broken:
+            return {"result": "failure"}
+        return {
+            "result": "success",
+            "current_day": int(self.cloud.forms[page]["day"]),
+            "LastSetIntervalMode": 0,
+            "ScheduleData": [
+                {"hour": h, "minute": 0, "status": s} for h, s in self.points
+            ],
+        }
+
+
+OLD_WEEK = [(720, 1080, 3), (1200, 1380, 1)]
+NEW_WEEK = [(480, 1080, 1), (1080, 1140, 2)]
+
+
+@pytest.fixture
+def schedules(env, mod, monkeypatch):
+    """Coordinator con la vera rilettura degli orari e un orologio UTC."""
+    clock = types.SimpleNamespace(
+        now=datetime.datetime(2026, 12, 27, 16, 55, tzinfo=datetime.timezone.utc)
+    )
+    monkeypatch.setattr(mod.dt_util, "utcnow", lambda: clock.now, raising=False)
+    c = env.make()
+    del c._async_maybe_refresh_schedules  # torna il metodo della classe
+    c.hass = types.SimpleNamespace(
+        async_create_background_task=lambda coro, name: asyncio.create_task(coro)
+    )
+    c.async_update_listeners = lambda: None
+
+    async def poll():
+        await c._async_maybe_refresh_schedules()
+        await c._schedule_task
+
+    def slots(circuit, day):
+        return [
+            (i.start, i.end, i.mode) for i in c.schedules[circuit][day] if i.mode
+        ]
+
+    return types.SimpleNamespace(
+        c=c, clock=clock, poll=poll, slots=slots, portal=SchedulePortal(env.cloud)
+    )
+
+
+@pytest.mark.parametrize("circuit", ["dhw", "floor"])
+def test_schedule_changed_on_the_portal_is_read_within_ten_minutes(schedules, circuit):
+    env = schedules
+
+    async def run():
+        await env.poll()
+        assert env.slots(circuit, 0) == OLD_WEEK
+        env.portal.points = [(8, 1), (18, 2), (19, 0)]
+        env.clock.now += datetime.timedelta(minutes=5)
+        await env.poll()
+        assert env.slots(circuit, 0) == OLD_WEEK  # non a ogni aggiornamento
+        env.clock.now += datetime.timedelta(minutes=5)
+        await env.poll()
+        for day in range(7):
+            assert env.slots(circuit, day) == NEW_WEEK
+
+    asyncio.run(run())
+
+
+def test_schedule_interval_counts_from_the_start_of_the_read(schedules):
+    env = schedules
+    start = env.clock.now
+
+    async def run():
+        # La lettura dura qualche secondo: non deve far saltare un aggiornamento.
+        original = env.c._async_read_schedule_day
+
+        async def slow(*args, **kwargs):
+            env.clock.now += datetime.timedelta(seconds=1)
+            return await original(*args, **kwargs)
+
+        env.c._async_read_schedule_day = slow
+        await env.poll()
+        env.portal.points = [(8, 1), (18, 2), (19, 0)]
+        env.clock.now = start + datetime.timedelta(minutes=10)
+        await env.poll()
+        assert env.slots("dhw", 0) == NEW_WEEK
+
+    asyncio.run(run())
+
+
+def test_schedule_read_failure_keeps_the_old_week_and_warns_once(schedules, caplog):
+    env = schedules
+
+    def warnings():
+        return [r.getMessage() for r in caplog.records if r.levelname == "WARNING"]
+
+    async def run():
+        await env.poll()
+        assert warnings() == []
+        env.portal.broken = True
+        env.clock.now += datetime.timedelta(minutes=10)
+        await env.poll()
+        assert env.slots("dhw", 0) == OLD_WEEK
+        assert len(warnings()) == 1  # un avviso per lettura, non uno per giorno
+        assert "14 giorni su 14" in warnings()[0]
+        assert "ultimi orari letti" in warnings()[0]
+
+    asyncio.run(run())
+
+
+def test_schedule_can_be_read_again_on_request(schedules, env):
+    """homeassistant.update_entity: solo il circuito chiesto, senza aspettare."""
+    s = schedules
+
+    async def run():
+        await s.poll()
+        s.portal.points = [(8, 1), (18, 2), (19, 0)]
+        env.cloud.pages.clear()
+        await s.c.async_refresh_schedules(("dhw",))
+        assert env.cloud.pages == ["2/7"] * 7
+        assert s.slots("dhw", 0) == NEW_WEEK
+        assert s.slots("floor", 0) == OLD_WEEK
+
+    asyncio.run(run())
+
+
+def test_schedule_sensor_update_reads_its_circuit(mod, monkeypatch):
+    def fake(name, **attrs):
+        module = types.ModuleType(name)
+        module.__dict__.update(attrs)
+        monkeypatch.setitem(sys.modules, name, module)
+
+    fake(
+        "homeassistant.components.sensor",
+        SensorDeviceClass=types.SimpleNamespace(ENUM="enum"),
+        SensorEntity=type("SensorEntity", (), {"enabled": True}),
+    )
+    monkeypatch.setattr(
+        sys.modules["homeassistant.core"], "callback", lambda f: f, raising=False
+    )
+    fake("homeassistant.helpers.event", async_track_time_change=None)
+    monkeypatch.setattr(
+        sys.modules["homeassistant.helpers.update_coordinator"],
+        "CoordinatorEntity",
+        type("CoordinatorEntity", (), {}),
+        raising=False,
+    )
+    sensor_module = importlib.import_module("kronoterm_fake.schedule_sensor")
+    asked = []
+
+    async def refresh(circuits):
+        asked.append(circuits)
+
+    sensor = object.__new__(sensor_module.KronotermScheduleSensor)
+    sensor.coordinator = types.SimpleNamespace(async_refresh_schedules=refresh)
+    sensor._circuit = "dhw"
+    asyncio.run(sensor.async_update())
+    assert asked == [("dhw",)]

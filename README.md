@@ -154,7 +154,7 @@ style: mista
 - `power_entity`: your own electric power sensor (W or kW) in place of the Kronoterm consumption.
 - `outdoor_temp_entity`: your own outdoor temperature sensor (°C or °F) in place of the Kronoterm one.
 - `chart_style`: style of the chart of the consumption of the last 24 hours, `curva` (default), `barre` or `striscia`. `consumption_chart: false` removes the chart. It needs the history of the consumption sensor in Home Assistant.
-- `quick_switch: false` hides the palette button, which changes look, colour, panels, chart and sensors only on the device in use.
+- `quick_switch: false` hides the palette button, which changes look, colour, panels, chart and sensors for the logged-in Home Assistant user, on all their devices.
 
 The sky follows the time of day, and the solar panels show what they produce. All the looks and scenes are in the guide:
 
@@ -244,7 +244,7 @@ The animated icon next to the title moves only while that circuit is working (fl
 
 **Modifica orari** opens a guided window: 1) choose the days, 2) choose up to three slots (from, to, level), then check the preview and press **Salva su Kronoterm**. The new schedule replaces the old one for the chosen days; outside the slots the circuit stays off.
 
-After a restart the schedules are read from the portal in the background (about 14 requests), so the card may say **Non disponibile** for a short while: wait a minute and it fills in by itself. In the window, **Lun–Ven**, **Sab–Dom** and **Tutti** select the days in one tap. When you call the service from YAML, always put times in quotes (`"12:00"`): without quotes YAML turns them into numbers.
+After a restart the schedules are read from the portal in the background (about 14 requests), so the card may say **Non disponibile** for a short while: wait a minute and it fills in by itself. A change made on the portal shows up within about 10 minutes (with the default update interval); to read it at once call `homeassistant.update_entity` on the schedule sensor. In the window, **Lun–Ven**, **Sab–Dom** and **Tutti** select the days in one tap. When you call the service from YAML, always put times in quotes (`"12:00"`): without quotes YAML turns them into numbers.
 
 ### Compressor card
 

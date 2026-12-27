@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-27 — v1.28.1
+
+### Added
+- Base card, palette: **Salva** button that writes the choices to Home Assistant at once, reads them back to check and shows the result; if it fails it says why and becomes **Riprova**. A dot and a text next to the title show whether the choices are synchronized.
+- Base card, palette: **Copia configurazione** copies the full configuration of the card with the choices in use, to paste in the code editor of the dashboard and share them with all users.
+
+### Changed
+- Base card: the palette choices are now saved on the Home Assistant server for the logged-in user, no longer only in the browser. They follow the user on phone and computer, and are read again when the card comes back into view, when the connection returns and every 5 minutes. Choices already in the browser are uploaded the first time.
+- Schedules: `homeassistant.update_entity` on a schedule sensor reads that circuit from the portal at once.
+
+### Fixed
+- Base card: look, colour, panels, sensors and chart chosen in the palette were lost when the browser data or the frontend cache of the app were cleared, for example after an update, or after logging out, and were different on every device.
+- Schedules: a change made on the Kronoterm portal could take up to 35 minutes to show up in Home Assistant, and until then the card drew the old slots. The schedules are now read every 10 minutes (with the default update interval).
+- Schedules: when a read fails, one warning says how many days failed and that the last schedules read are still shown, instead of one warning per day.
+- Schedule card, editing window: changing a time no longer redraws the window. Typing a time with the keyboard lost the field at the first digits and left a wrong time, often with **Salva su Kronoterm** disabled; where the browser reports the change only when leaving the field, the first tap on Comfort, Normal or Eco was lost and the slot kept its old level.
+
 ## 2026-12-27 — v1.28.0
 
 ### Added

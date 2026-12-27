@@ -213,16 +213,23 @@ Con `consumption_chart: false` il grafico non si vede.
 - **Picchi:** al massimo tre, distanti almeno 45 minuti e sopra il 60% del massimo. Se due scritte si sovrapporrebbero, una non si mostra.
 - **Leggere un valore:** passa il puntatore o il dito sul grafico, oppure selezionalo con Tab e usa le frecce (Pag su e Pag giù spostano di un'ora, Esc chiude).
 - **Senza storico:** se il sensore è escluso dal recorder, ha meno di 6 valori in 24 ore o un'altra unità, il grafico non c'è. Con meno di 20 ore di dati compare "dati parziali".
-- **Dalla tavolozza** puoi accendere o spegnere il grafico e cambiarne lo stile; come le altre scelte della tavolozza, vale solo su quel dispositivo.
+- **Dalla tavolozza** puoi accendere o spegnere il grafico e cambiarne lo stile; come le altre scelte della tavolozza, vale per il tuo utente di Home Assistant, su tutti i tuoi dispositivi.
 
 **Come scegliere aspetto e colore**
 
 - **Dall'editor:** *Modifica dashboard*, poi la matita della scheda. Scegli l'aspetto dalle miniature e il colore dai pallini o con il campo esadecimale. Sotto ci sono il sensore dei consumi, quello della temperatura esterna, l'interruttore *Pannelli FV* e, con i pannelli accesi, il sensore di produzione. Vale per tutti.
-- **Dalla scheda:** il pulsante tavolozza in alto a destra apre le stesse scelte: aspetto, colore, interruttore *Pannelli FV*, interruttore *Consumi 24 ore* con i tre stili del grafico, e tre menu con i sensori di Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* e, con i pannelli accesi, *Sensore produzione FV*. *Predefinito Kronoterm* torna al valore Kronoterm, *Nessuno* toglie il sensore di produzione. La scelta è salvata nel browser e vale **solo su quel dispositivo**, dove vince sulla configurazione. Si toglie tornando al valore configurato. Le scelte della tavolozza restano nel browser di quel dispositivo anche se modifichi altre opzioni della scheda; un valore scritto nell'editor o nello YAML vince per quell'opzione. Un valore scelto nell'editor toglie subito, su quel dispositivo, la scelta della tavolozza che lo copriva, anche se poi annulli la modifica. Le schede Base sullo stesso dispositivo condividono queste scelte per le opzioni configurate con lo stesso valore. Con `quick_switch: false` il pulsante sparisce e le scelte salvate non contano. Mentre modifichi la dashboard la scheda mostra sempre la configurazione.
+- **Dalla scheda:** il pulsante tavolozza in alto a destra apre le stesse scelte: aspetto, colore, interruttore *Pannelli FV*, interruttore *Consumi 24 ore* con i tre stili del grafico, e tre menu con i sensori di Home Assistant: *Sensore consumi*, *Sensore temperatura esterna* e, con i pannelli accesi, *Sensore produzione FV*. *Predefinito Kronoterm* torna al valore Kronoterm, *Nessuno* toglie il sensore di produzione. La scelta è salvata **sul server di Home Assistant, per l'utente collegato**, e vince sulla configurazione. Si toglie tornando al valore configurato. Le scelte della tavolozza restano anche se modifichi altre opzioni della scheda; un valore scritto nell'editor o nello YAML vince per quell'opzione. Un valore scelto nell'editor toglie subito, per il tuo utente, la scelta della tavolozza che lo copriva, anche se poi annulli la modifica. Le schede Base dello stesso utente condividono queste scelte per le opzioni configurate con lo stesso valore. Con `quick_switch: false` il pulsante sparisce e le scelte salvate non contano. Mentre modifichi la dashboard la scheda mostra sempre la configurazione.
 
-> **La tavolozza vale solo su quel dispositivo.** La scheda non può scrivere nella configurazione della dashboard. Per avere gli stessi sensori su tutti i dispositivi imposta `power_entity`, `outdoor_temp_entity` e `pv_entity` nell'editor della scheda o nello YAML.
+**Dove sono salvate le scelte della tavolozza**
 
-<img src="../images/base/base-tavolozza.png" alt="Tavolozza della scheda Base: aspetti, colori, interruttore dei pannelli, i tre menu dei sensori e l'avviso che la scelta vale solo su questo dispositivo" width="420">
+- **Restano** dopo aggiornamenti, riavvii e pulizia della cache del browser o dell'app, e ti seguono su ogni dispositivo in cui entri con lo **stesso utente di Home Assistant** (app sul telefono e browser). Un altro dispositivo le riceve quando torni sulla scheda, e comunque entro circa 5 minuti se è visibile.
+- **Ogni scelta si salva da sola.** Il pulsante **Salva** la scrive subito, la rilegge dal server e dice **Salvato su Home Assistant ✓** oppure **Non riesco a salvare** con il motivo; in quel caso il pulsante diventa **Riprova**. Senza connessione la scelta resta sul dispositivo e parte più tardi.
+- **Il punto accanto al titolo** è verde quando tutto è sul server (*Sincronizzato* con l'ora), arancione quando una scelta non è ancora salvata, rosso quando il server non si raggiunge.
+- **Utenti diversi hanno scelte diverse.** Un tablet a parete con un suo utente ha le sue.
+
+> **Per condividere le scelte con tutti gli utenti** premi **Copia configurazione**, poi *Modifica dashboard* → matita della scheda → *Mostra editor di codice*, sostituisci il testo con quello copiato e salva. La scheda non cambia mai da sola la configurazione della dashboard.
+
+<img src="../images/base/base-tavolozza.png" alt="Tavolozza della scheda Base: aspetti, colori, interruttore dei pannelli, lo stato della sincronizzazione e i pulsanti Salva e Copia configurazione" width="420">
 
 **Cosa mostra ogni elemento e cosa gli serve**
 
@@ -393,6 +400,7 @@ Si apre con **Modifica orari**. Passi: scegli i giorni (pulsanti rapidi *Lun–V
 - Quello che salvi **sostituisce tutto l'orario dei giorni scelti**; le ore non coperte da una fascia restano **spente**.
 - Passi di 15 minuti; il portale ammette un numero massimo di cambi al giorno: la scheda rifiuta prima dell'invio ciò che il portale non accetterebbe.
 - Orario di fine *00:00* significa mezzanotte (24:00).
+- Una modifica fatta sul portale compare entro circa 10 minuti (con l'intervallo di aggiornamento predefinito). Per leggerla subito chiama `homeassistant.update_entity` sul sensore dell'orario: fallo prima di modificare da qui, perché il salvataggio sostituisce tutto il giorno.
 
 ## 8. Scheda compressore
 

@@ -1056,10 +1056,10 @@ test("scheda Base: animazioni ferme con prefers-reduced-motion, larghezza con co
 });
 
 /* Editor con elementi finti: si inviano gli eventi e si raccolgono le configurazioni emesse. */
-function editor(config) {
+function editor(config, from = L) {
   const on = {};
   const el = () => ({ dataset: {}, style: { setProperty() {} }, setAttribute() {}, querySelector: el, querySelectorAll: () => [], addEventListener: (type, fn) => { on[type] = fn; } });
-  const ed = Object.create(L.KronotermBaseCardEditor.prototype);
+  const ed = Object.create(from.KronotermBaseCardEditor.prototype);
   const root = el();
   const out = [];
   Object.defineProperty(ed, "shadowRoot", { value: root });
@@ -1147,6 +1147,443 @@ test("editor della scheda Base: il valore scelto nell'editor vince sulla tavoloz
   } finally { delete global.localStorage; }
 });
 
+/* ---------- scheda Base: scelte della tavolozza conservate nel server ---------- */
+
+const CARD_PATH = require.resolve("../custom_components/kronoterm/frontend/kronoterm-schedule-card.js");
+/* Pagina appena aperta: modulo nuovo, senza niente in memoria. */
+const page = () => { delete require.cache[CARD_PATH]; return require(CARD_PATH); };
+const SERVER_KEY = "kronoterm_base_card";
+const SYNC_KEY = "kronoterm-base-card:sync";
+const bare = (x) => (x === null ? null : JSON.parse(JSON.stringify(x, (k, v) => (k === "t" || k === "d" ? undefined : v))));
+/* Server finto con la stessa risposta di Home Assistant: get -> { value }, null se la chiave non c'è. Una copia dei dati per utente. */
+function fakeServer(value = null) {
+  const s = { value, calls: [], fail: 0, id: "u1" };
+  s.callWS = async (m) => {
+    s.calls.push(m.type);
+    if (s.fail > 0) { s.fail -= 1; throw { code: "unknown_error" }; }
+    assert.equal(m.key, SERVER_KEY);
+    if (m.type === "frontend/get_user_data") return { value: s.value === null ? null : structuredClone(s.value) };
+    assert.equal(m.type, "frontend/set_user_data");
+    s.value = JSON.parse(JSON.stringify(m.value));
+    return null;
+  };
+  s.hass = (more) => ({ states: {}, entities: {}, user: { id: s.id }, callWS: s.callWS, ...more });
+  /* Contenuto senza data e dispositivo: { opzione: { v, c } }. */
+  s.plain = () => bare(s.value);
+  s.sets = () => s.calls.filter((c) => c === "frontend/set_user_data").length;
+  return s;
+}
+/* Scheda sulla pagina, che conta i disegni. */
+function live(page, server, config = {}) {
+  const card = Object.assign(Object.create(page.KronotermBaseCard.prototype), { _config: config, drawn: 0, _render() { this.drawn += 1; } });
+  card.hass = server.hass();
+  return card;
+}
+const settled = async () => { for (let i = 0; i < 30; i++) await Promise.resolve(); };
+const GET = "frontend/get_user_data";
+const SET = "frontend/set_user_data";
+function serverTest(name, fn) {
+  test(name, async (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout", "Date"], now: 1e12 });
+    const data = store({});
+    const tick = async (ms) => { t.mock.timers.tick(ms); await settled(); };
+    try { await fn({ data, tick }); } finally { delete global.localStorage; }
+  });
+}
+const choices = (x) => JSON.parse(saved(x));
+
+serverTest("scelte sul server: una lettura sola, un solo ridisegno, e restano anche svuotando il browser", async ({ data, tick }) => {
+  const server = fakeServer(choices({ look: ["schema", "mista"], chartStyle: ["barre", "curva"] }));
+  const card = live(page(), server);
+  assert.equal(card._look().look, "mista"); // subito, senza aspettare il server
+  await settled();
+  assert.deepEqual([card._look().look, card._look().chartStyle, card.drawn], ["schema", "barre", 2]);
+  for (let i = 0; i < 20; i++) card.hass = server.hass();
+  assert.deepEqual(server.calls, [GET]);
+  assert.equal(card.drawn, 22);
+  /* poi una rilettura ogni cinque minuti, che non ridisegna se non è cambiato niente */
+  await tick(300000);
+  card.hass = server.hass();
+  card.hass = server.hass();
+  await settled();
+  assert.deepEqual(server.calls, [GET, GET]);
+  assert.equal(card.drawn, 24);
+  card._choose({ power: METER });
+  await tick(700);
+  for (const k of Object.keys(data)) delete data[k];
+  const again = live(page(), server);
+  await settled();
+  assert.deepEqual([again._look().look, again._look().chartStyle, again._look().power], ["schema", "barre", METER]);
+});
+
+serverTest("scelte sul server: più scelte di fila, una sola scrittura; tornare al valore configurato la toglie da entrambi", async ({ data, tick }) => {
+  const server = fakeServer();
+  const card = live(page(), server);
+  await settled();
+  assert.equal(server.sets(), 0); // niente da salvare
+  card._choose({ look: "schema" });
+  await tick(300);
+  card._choose({ look: "fedele" });
+  card._choose({ solar: true });
+  assert.deepEqual(bare(JSON.parse(data[BASE_KEY])), choices({ look: ["fedele", "mista"], solar: [true, false] }));
+  await tick(599);
+  assert.equal(server.sets(), 0);
+  await tick(1);
+  assert.equal(server.sets(), 1);
+  assert.deepEqual(server.plain(), choices({ look: ["fedele", "mista"], solar: [true, false] }));
+  card._choose({ look: "mista" });
+  card._choose({ solar: false });
+  await tick(600);
+  assert.deepEqual(server.value, {});
+  assert.ok(!(BASE_KEY in data));
+});
+
+serverTest("scelte sul server: quelle che stavano solo nel browser si caricano, senza valori rovinati", async ({ data }) => {
+  data[BASE_KEY] = JSON.stringify({ ...choices({ look: ["schema", "mista"], power: [METER, ""] }), color: { v: "boh", c: "grigio" }, altro: 1 });
+  const server = fakeServer();
+  const card = live(page(), server);
+  await settled();
+  assert.deepEqual(server.plain(), choices({ look: ["schema", "mista"], power: [METER, ""] }));
+  assert.deepEqual(server.calls, [GET, SET, GET]); // scrittura e controllo
+  assert.equal(card.drawn, 1); // era già tutto a schermo
+});
+
+serverTest("scelte sul server: vince il server; un dispositivo mai collegato aggiunge solo ciò che manca", async ({ data, tick }) => {
+  const server = fakeServer(choices({ look: ["fedele", "mista"] }));
+  data[BASE_KEY] = saved({ look: ["schema", "mista"], solar: [true, false] });
+  const card = live(page(), server);
+  await settled();
+  assert.deepEqual([card._look().look, card._look().solar], ["fedele", true]);
+  assert.deepEqual(server.plain(), choices({ look: ["fedele", "mista"], solar: [true, false] }));
+  /* scelta tolta da un altro dispositivo: qui non deve tornare */
+  server.value = {};
+  const later = live(page(), server);
+  await settled();
+  await tick(1000);
+  assert.deepEqual([later._look().look, later._look().solar], ["mista", false]);
+  assert.deepEqual(server.plain(), {});
+});
+
+serverTest("scelte sul server: due schede e un altro dispositivo non si cancellano le scelte", async ({ tick }) => {
+  const server = fakeServer({ futuro: { v: 1, c: 2 } });
+  const L1 = page();
+  const a = live(L1, server, { style: "mista" });
+  const b = live(L1, server, { style: "fedele" });
+  const twin = live(L1, server, { style: "mista" });
+  await settled();
+  assert.deepEqual(server.calls, [GET]);
+  server.value.solar = { v: true, c: false }; // scritto intanto da un altro dispositivo
+  a._choose({ look: "schema" });
+  b._choose({ look: "mista" });
+  await tick(600);
+  assert.equal(server.sets(), 1);
+  assert.deepEqual(server.plain(), { futuro: { v: 1, c: 2 }, solar: { v: true, c: false }, look: [{ v: "schema", c: "mista" }, { v: "mista", c: "fedele" }] });
+  assert.deepEqual([a._look().look, b._look().look, twin._look().look, a._look().solar], ["schema", "mista", "schema", true]);
+});
+
+serverTest("scelte sul server: una scelta fatta mentre si legge o si scrive non si perde", async ({ data, tick }) => {
+  const server = fakeServer(choices({ look: ["fedele", "mista"], color: ["bianco", "grigio"] }));
+  const card = live(page(), server);
+  card._choose({ look: "schema" }); // la lettura non è ancora finita
+  await settled();
+  assert.deepEqual([card._look().look, card._look().color], ["schema", "bianco"]);
+  await tick(600);
+  assert.deepEqual(server.plain(), choices({ look: ["schema", "mista"], color: ["bianco", "grigio"] }));
+  const write = server.callWS;
+  let during = true;
+  const slow = { ...server.hass(), callWS: async (m) => { if (m.type === SET && during) { during = false; card._choose({ solar: true }); } return write(m); } };
+  card.hass = slow;
+  card._choose({ look: "mista" });
+  await tick(600);
+  assert.equal(JSON.parse(data[SYNC_KEY]).ops.length, 1);
+  await tick(600);
+  assert.equal(JSON.parse(data[SYNC_KEY]).ops.length, 0);
+  assert.deepEqual(server.plain(), choices({ color: ["bianco", "grigio"], solar: [true, false] }));
+});
+
+serverTest("scelte sul server: dopo un errore si riprova sempre più di rado, e la scelta resta da inviare", async ({ data, tick }) => {
+  const server = fakeServer(choices({ look: ["fedele", "mista"] }));
+  const card = live(page(), server);
+  await settled();
+  server.fail = 1;
+  card._choose({ look: "schema" });
+  await tick(600);
+  assert.equal(server.value.look.v, "fedele");
+  await tick(3000);
+  assert.equal(server.value.look.v, "schema");
+  /* server irraggiungibile: dopo 3 e 15 secondi, non a ogni aggiornamento */
+  server.fail = Infinity;
+  const before = server.calls.length;
+  card._choose({ look: "mista" });
+  await tick(600);
+  await tick(3000);
+  await tick(14000);
+  for (let i = 0; i < 20; i++) card.hass = server.hass();
+  await settled();
+  assert.equal(server.calls.length, before + 2);
+  await tick(1000);
+  assert.equal(server.calls.length, before + 3);
+  assert.equal(card._look().look, "mista");
+  /* pagina ricaricata: la scelta non inviata vince sul vecchio valore del server */
+  server.fail = 0;
+  const later = live(page(), server);
+  await settled();
+  assert.equal(later._look().look, "mista");
+  assert.deepEqual(server.plain(), {});
+  assert.deepEqual(JSON.parse(data[SYNC_KEY]).ops, []);
+});
+
+serverTest("scelte sul server: una lettura fallita o senza risposta non tocca le scelte locali, e poi si riprende", async ({ data, tick }) => {
+  const server = fakeServer(choices({ solar: [true, false] }));
+  data[BASE_KEY] = saved({ look: ["schema", "mista"] });
+  server.fail = 1;
+  const read = server.callWS;
+  let hang = true;
+  server.callWS = (m) => (hang && server.fail === 0 ? new Promise(() => {}) : read(m));
+  const card = live(page(), server);
+  await settled();
+  assert.deepEqual([card._look().look, data[BASE_KEY]], ["schema", saved({ look: ["schema", "mista"] })]);
+  await tick(3000); // non risponde
+  hang = false;
+  await tick(15000); // tempo scaduto
+  assert.equal(data[BASE_KEY], saved({ look: ["schema", "mista"] }));
+  await tick(15000);
+  assert.deepEqual([card._look().look, card._look().solar], ["schema", true]);
+  assert.deepEqual(server.plain(), choices({ solar: [true, false], look: ["schema", "mista"] }));
+});
+
+/* Due dispositivi dello stesso utente: ognuno con la sua pagina e la sua memoria, un solo server. */
+function device(server, over) {
+  const data = {};
+  const mod = page();
+  const listeners = {};
+  const on = { addEventListener: (type, fn) => { listeners[type] = fn; } };
+  const dev = { data, listeners, visible: "visible" };
+  dev.use = (fn) => { store(data); global.document = { ...on, visibilityState: dev.visible }; global.window = on; return fn(); };
+  dev.card = dev.use(() => live(mod, server, over));
+  return dev;
+}
+const noPage = () => { delete global.document; delete global.window; };
+
+serverTest("due dispositivi: scelte diverse non si cancellano, e si vedono tornando sulla scheda", async ({ tick }) => {
+  const server = fakeServer();
+  try {
+    const a = device(server);
+    await settled();
+    const b = device(server);
+    await settled();
+    a.use(() => a.card._choose({ color: "bianco" }));
+    await tick(600);
+    b.use(() => b.card._choose({ power: METER }));
+    await tick(600);
+    assert.deepEqual(server.plain(), choices({ color: ["bianco", "grigio"], power: [METER, ""] }));
+    assert.deepEqual([b.card._look().color, b.card._look().power], ["bianco", METER]);
+    assert.equal(a.card._look().power, "");
+    assert.ok(server.value.color.t >= 1e12 && server.value.color.d && server.value.color.d !== server.value.power.d);
+    /* pagina nascosta: non legge; tornando in vista una lettura sola per tutti gli eventi */
+    await tick(20000);
+    const n = server.calls.length;
+    a.visible = "hidden";
+    a.use(() => a.listeners.visibilitychange());
+    await settled();
+    assert.equal(server.calls.length, n);
+    a.visible = "visible";
+    a.use(() => { for (const type of ["visibilitychange", "pageshow", "focus"]) a.listeners[type](); });
+    await settled();
+    assert.equal(server.calls.length, n + 1);
+    assert.deepEqual([a.card._look().color, a.card._look().power], ["bianco", METER]);
+    /* subito di nuovo: si aspetta che passino quindici secondi */
+    await tick(5000);
+    a.use(() => a.listeners.focus());
+    await tick(9000);
+    assert.equal(server.calls.length, n + 1);
+    await tick(1000);
+    assert.equal(server.calls.length, n + 2);
+  } finally { noPage(); }
+});
+
+serverTest("due dispositivi: vince la scelta più recente, anche con l'orologio indietro", async ({ tick }) => {
+  const server = fakeServer({ look: { v: "fedele", c: "mista", t: 2e12, d: "altro" } });
+  const card = live(page(), server);
+  await settled();
+  card._choose({ look: "schema" });
+  await tick(600);
+  assert.equal(server.value.look.v, "schema");
+  /* scelta rimasta da inviare, mentre un altro dispositivo ne ha fatta una dopo */
+  server.fail = 1;
+  card._choose({ look: "mista" });
+  await tick(600);
+  server.value = { look: { v: "fedele", c: "mista", t: 3e12, d: "altro" } };
+  await tick(3000);
+  assert.equal(server.value.look.v, "fedele");
+  assert.equal(card._look().look, "fedele");
+});
+
+serverTest("due dispositivi: si rilegge quando torna la connessione", async ({ tick }) => {
+  const server = fakeServer();
+  const conn = () => ({ on: {}, addEventListener(type, fn) { this.on[type] = fn; }, removeEventListener(type) { delete this.on[type]; } });
+  const first = conn();
+  const card = live(page(), { hass: () => server.hass({ connection: first }) });
+  await settled();
+  await tick(20000);
+  server.value = choices({ look: ["schema", "mista"] });
+  first.on.ready();
+  await settled();
+  assert.equal(card._look().look, "schema");
+  await tick(20000);
+  server.value = choices({ look: ["fedele", "mista"] });
+  const second = conn();
+  card.hass = server.hass({ connection: second });
+  await settled();
+  assert.equal(card._look().look, "fedele");
+  assert.deepEqual([Object.keys(first.on), Object.keys(second.on)], [[], ["ready"]]);
+});
+
+/* Tavolozza aperta con elementi finti. */
+function openPalette(card) {
+  const made = {};
+  const el = () => ({ textContent: "", hidden: false, disabled: false, value: "", dataset: {}, style: { setProperty() {} }, cls: {}, classList: { toggle() {} }, setAttribute() {}, focus() {}, select() {}, parentNode: {} });
+  const find = (sel) => made[sel] || (made[sel] = el());
+  find(".note").classList.toggle = (k, on) => { find(".note").bad = on; };
+  card._pal = el();
+  card._pop = { ...el(), innerHTML: "", hidden: true, querySelector: find, querySelectorAll: () => [] };
+  card._toggle(true);
+  const press = (act) => card._pick({ target: { closest: (sel) => (sel === "[data-act]" ? { dataset: { act } } : null) } });
+  return { find, press, state: () => [find(".st").dataset.s, find(".st span").textContent], note: () => [find(".note").textContent, !!find(".note").bad], retry: () => find(".save").textContent === "Riprova" };
+}
+
+serverTest("pulsante Salva: scrive subito, rilegge per controllare e mostra l'esito", async ({ tick }) => {
+  const server = fakeServer();
+  const card = live(page(), server);
+  await settled();
+  const p = openPalette(card);
+  assert.match(card._pop.innerHTML, /<div class="note" role="status" aria-live="polite">.*data-act="save">Salva<\/button>.*Copia configurazione/);
+  assert.match(cssOf(L.KronotermBaseCard, {}), /\.act button\{min-height:44px/);
+  assert.equal(p.state()[0], "ok");
+  assert.match(p.state()[1], /^Sincronizzato \d\d:\d\d$/);
+  card._choose({ look: "schema" });
+  assert.deepEqual(p.state(), ["wait", "Non ancora salvato"]);
+  server.calls.length = 0;
+  p.press("save");
+  assert.equal(p.find(".save").textContent, "Salvataggio…");
+  await settled();
+  assert.deepEqual(server.calls, [GET, SET, GET]);
+  assert.equal(server.value.look.v, "schema");
+  assert.deepEqual([p.state()[0], p.note(), p.find(".save").textContent], ["ok", ["Salvato su Home Assistant ✓", false], "Salva"]);
+  await tick(6000);
+  assert.deepEqual(p.note(), ["", false]);
+  /* una scelta sparita dal server torna premendo Salva */
+  server.value = {};
+  p.press("save");
+  await settled();
+  assert.equal(server.value.look.v, "schema");
+  assert.equal(card._look().look, "schema");
+});
+
+serverTest("pulsante Salva: se la scrittura o il controllo falliscono lo dice, con Riprova", async ({ data, tick }) => {
+  const server = fakeServer();
+  const card = live(page(), server);
+  await settled();
+  const p = openPalette(card);
+  const good = server.callWS;
+  /* il server risponde bene ma non scrive */
+  server.callWS = (m) => (m.type === SET ? Promise.resolve(null) : good(m));
+  card.hass = server.hass();
+  card._choose({ look: "schema" });
+  p.press("save");
+  await settled();
+  assert.deepEqual([p.state(), p.note(), p.retry()], [["bad", "Non sincronizzato"], ["Non riesco a salvare: la rilettura non corrisponde", true], true]);
+  assert.equal(JSON.parse(data[SYNC_KEY]).ops.length, 1);
+  assert.equal(card._look().look, "schema");
+  for (const [error, text] of [[3, "connessione assente"], [{ code: "x", message: "motivo" }, "motivo"], [{ code: "unknown_command" }, "comando non disponibile"]]) {
+    server.callWS = () => Promise.reject(error);
+    card.hass = server.hass();
+    p.press("save");
+    await settled();
+    assert.deepEqual(p.note(), [`Non riesco a salvare: ${text}`, true]);
+  }
+  server.callWS = good;
+  card.hass = server.hass();
+  p.press("save"); // Riprova
+  await settled();
+  assert.deepEqual([p.state()[0], p.note(), p.retry()], ["ok", ["Salvato su Home Assistant ✓", false], false]);
+  assert.equal(server.value.look.v, "schema");
+  await tick(1000);
+});
+
+serverTest("Copia configurazione: YAML completo negli appunti, con ripiego sul testo selezionato", async ({ tick }) => {
+  const had = Object.getOwnPropertyDescriptor(global, "navigator");
+  const clip = [];
+  const nav = (value) => Object.defineProperty(global, "navigator", { value, configurable: true });
+  try {
+    const card = live(page(), fakeServer(), { type: "custom:kronoterm-base-card", title: "Casa: \"mia\"", quick_switch: true, pv_entity: PV, grid_options: { columns: 12 } });
+    await settled();
+    for (const change of [{ look: "schema" }, { color: "#112233" }, { power: METER }, { pv: "" }, { chart: false }]) card._choose(change);
+    const p = openPalette(card);
+    nav({ clipboard: { writeText: async (x) => { clip.push(x); } } });
+    p.press("copy");
+    await settled();
+    assert.equal(clip[0], `type: custom:kronoterm-base-card\ntitle: "Casa: \\"mia\\""\nquick_switch: true\ngrid_options: {"columns":12}\nstyle: schema\nunit_color: "#112233"\nsolar_panels: false\nconsumption_chart: false\nchart_style: curva\npower_entity: ${METER}\n`);
+    assert.deepEqual(p.note(), ["Configurazione copiata ✓", false]);
+    nav({});
+    for (const [done, note] of [[true, ["Configurazione copiata ✓", false]], [false, ["Copia non riuscita: il testo è selezionato, copialo a mano.", true]]]) {
+      global.document = { execCommand: () => done };
+      p.press("copy");
+      await settled();
+      assert.equal(p.find("textarea").value, clip[0]);
+      assert.deepEqual([p.note(), p.find("textarea").hidden], [note, done]);
+    }
+    await tick(600);
+  } finally { delete global.document; if (had) Object.defineProperty(global, "navigator", had); else delete global.navigator; }
+});
+
+serverTest("scelte sul server: un altro utente nello stesso browser non eredita le scelte", async ({ data }) => {
+  const server = fakeServer();
+  data[BASE_KEY] = saved({ look: ["schema", "mista"] });
+  live(page(), server);
+  await settled();
+  const other = fakeServer();
+  other.id = "u2";
+  const card = live(page(), other);
+  await settled();
+  assert.equal(other.value, null);
+  assert.equal(card._look().look, "mista");
+});
+
+serverTest("scelte sul server: l'editor toglie anche lì la scelta che copriva il valore, e la configurazione vince per opzione", async ({ tick }) => {
+  const server = fakeServer(choices({ look: ["schema", "mista"], solar: [true, false] }));
+  const P1 = page();
+  const card = live(P1, server);
+  await settled();
+  assert.equal(Object.assign(Object.create(P1.KronotermBaseCard.prototype), { _config: { style: "fedele" } })._look().look, "fedele");
+  const e = editor({}, P1);
+  e.ed.hass = server.hass();
+  e.click({ look: "mista" });
+  await tick(600);
+  assert.deepEqual(server.plain(), choices({ solar: [true, false] }));
+  assert.equal(card._look().look, "mista");
+});
+
+serverTest("scelte sul server: risposte strane, hass senza callWS o memoria del browser bloccata non danno errori", async ({ tick }) => {
+  for (const value of ["testo", 7, [1], { look: null, solar: [3, { v: "x", c: false }] }]) {
+    const card = live(page(), fakeServer(value));
+    await settled();
+    assert.equal(card._look().look, "mista");
+  }
+  const none = live(page(), { hass: () => ({ states: {} }) });
+  none._choose({ look: "schema" });
+  assert.equal(none._look().look, "schema");
+  const no = () => { throw new Error("bloccata"); };
+  global.localStorage = { getItem: no, setItem: no, removeItem: no };
+  const server = fakeServer(choices({ look: ["fedele", "mista"] }));
+  const card = live(page(), server);
+  await settled();
+  assert.equal(card._look().look, "fedele");
+  card._choose({ solar: true });
+  await tick(600);
+  assert.deepEqual(server.plain(), choices({ look: ["fedele", "mista"], solar: [true, false] }));
+});
+
 test("editor della scheda Base: i campi di testo valgono mentre si scrive, senza uscire dal campo", () => {
   const e = editor({ type: "x", status_entity: "sensor.stato" });
   e.type("name", "Casa ");
@@ -1229,7 +1666,7 @@ test("pannelli FV: l'interruttore nella tavolozza accende e spegne, e salva", ()
     const menus = [...card._pop.innerHTML.matchAll(/<label class="sen">([^<]+)<select data-sensor="(\w+)">(.*?)<\/select>/g)].map((m) => [m[1], m[2], [...m[3].matchAll(/<option value="([^"]*)"( selected)?>([^<]*)</g)].map((o) => [o[1], !!o[2], o[3]])]);
     const meter = [METER, false, `Contatore &lt;casa&gt; (${METER})`];
     assert.deepEqual(menus, [["Sensore consumi", "power", [["", true, "Predefinito Kronoterm"], meter]], ["Sensore temperatura esterna", "out", [["", true, "Predefinito Kronoterm"], [OUT, false, `Termometro (${OUT})`]]], ["Sensore produzione FV", "pv", [["", true, "Nessuno"], meter]]]);
-    assert.ok(card._pop.innerHTML.includes("Valido solo su questo dispositivo. Per averlo su tutti i dispositivi impostalo nell'editor della scheda (power_entity / outdoor_temp_entity / pv_entity)"));
+    assert.ok(card._pop.innerHTML.includes("Salvato in Home Assistant per il tuo utente, su tutti i tuoi dispositivi. Per tutti gli utenti impostalo nell'editor della scheda."));
     press();
     assert.equal(tg.attrs["aria-checked"], "true");
     assert.equal(pvRow.hidden, false);
@@ -1840,9 +2277,10 @@ test("consumi: posizione del cursore dalla coordinata", () => {
 function chartCard(t, config, over, history) {
   t.mock.timers.enable({ apis: ["Date"], now: CHART_TO });
   const calls = [];
-  const card = Object.create(L.KronotermBaseCard.prototype);
+  let kept = null; // dati dell'utente sul server
+  const card = Object.create(page().KronotermBaseCard.prototype);
   const hass = (changes) => {
-    const h = { states: {}, entities: {}, config: { time_zone: ROME }, callWS: (m) => { calls.push(m); return history(m.entity_ids[0]); } };
+    const h = { states: {}, entities: {}, config: { time_zone: ROME }, callWS: (m) => { if (m.type.startsWith("frontend/")) { if ("value" in m) kept = m.value; return Promise.resolve({ value: kept }); } calls.push(m); return history(m.entity_ids[0]); } };
     for (const [id, v] of Object.entries({ ...BASE_HOME, ...over, ...changes })) {
       const [state, attributes] = Array.isArray(v) ? v : [v, {}];
       h.states[id] = { entity_id: id, state, attributes };
@@ -1993,4 +2431,90 @@ test("consumi: l'animazione d'ingresso si ferma con prefers-reduced-motion e il 
   ["ArrowLeft", "ArrowRight", "ArrowLeft", "PageUp", "End", "ArrowRight", "Home", "ArrowLeft", "Escape", "Tab"].forEach(press);
   const p = card._view.start;
   assert.deepEqual(moves, [p, p + 1, p, p + 12, 287, 287, 0, 0, null]);
+});
+
+const EVENING = [
+  { start: "08:00", end: "18:00", mode: "normal" },
+  { start: "18:00", end: "19:00", mode: "eco" },
+  { start: "19:00", end: "21:00", mode: "comfort" },
+];
+
+test("scheda orari: fasce attaccate con livelli diversi tengono ognuna il suo colore", () => {
+  for (const circuit of ["dhw", "floor"]) {
+    const card = Object.create(L.KronotermScheduleCard.prototype);
+    const states = { "sensor.x": { state: "eco", attributes: { schedule: { monday: EVENING } } } };
+    Object.assign(card, { _hass: { states, entities: {} }, _config: { circuit, entity: "sensor.x" }, _card: { innerHTML: "" } });
+    card._renderMain();
+    const monday = card._card.innerHTML.split('<div class="track">')[1].split('<div class="wrow')[0];
+    assert.deepEqual([...monday.matchAll(/title="([^"]+)" style="width:[\d.]+%;background:(#\w+)"/g)].map((m) => [m[1], m[2]]), [
+      ["Spento 00:00–08:00", "#d1d5db"],
+      ["Normal 08:00–18:00", "#2563eb"],
+      ["Eco 18:00–19:00", "#15803d"],
+      ["Comfort 19:00–21:00", "#b45309"],
+      ["Spento 21:00–24:00", "#d1d5db"],
+    ]);
+  }
+});
+
+/* Finestra di modifica senza browser: conta i ridisegni e tiene i gestori registrati sugli elementi. */
+function scheduleEditor(circuit, slots) {
+  const found = {};
+  const node = (dataset = {}) => ({ dataset, on: {}, focus() {}, addEventListener(type, fn) { this.on[type] = fn; } });
+  const root = {
+    draws: 0,
+    set innerHTML(html) {
+      this.html = html;
+      this.draws++;
+      for (const k of Object.keys(found)) delete found[k];
+      found["input[type=time]"] = [...html.matchAll(/<input type="time"[^>]*data-i="(\d)" data-f="(\w+)"/g)].map((m) => node({ i: m[1], f: m[2] }));
+      found["[data-m]"] = [...html.matchAll(/<button data-i="(\d)" data-m="(\w+)"/g)].map((m) => node({ i: m[1], m: m[2] }));
+    },
+    querySelectorAll(sel) { return found[sel] || []; },
+    querySelector(sel) { return (found[sel] = found[sel] || node()); },
+  };
+  const card = Object.create(L.KronotermScheduleCard.prototype);
+  const calls = [];
+  Object.assign(card, {
+    _config: { circuit }, _dlgRoot: root, _focused: true,
+    _hass: { states: {}, entities: {}, callService: async (...a) => { calls.push(a); } },
+    _d: { days: new Set(["monday"]), slots: slots.map((s) => ({ ...s })), error: "", saving: false },
+  });
+  card._renderDialog();
+  return {
+    card, root, calls,
+    time(i, f, value) {
+      const inp = found["input[type=time]"].find((n) => n.dataset.i === String(i) && n.dataset.f === f);
+      inp.value = value;
+      inp.on.change();
+    },
+    level(i, m) { found["[data-m]"].find((n) => n.dataset.i === String(i) && n.dataset.m === m).on.click(); },
+  };
+}
+
+test("editor orari: cambiare un'ora non ridisegna la finestra e aggiorna errore, anteprima e Salva", () => {
+  const ed = scheduleEditor("dhw", [{ start: "12:00", end: "18:00", mode: "comfort" }, { start: "20:00", end: "23:00", mode: "normal" }]);
+  const draws = ed.root.draws;
+  const [err, prev, save] = [".err", ".prev", "[data-save]"].map((s) => ed.root.querySelector(s));
+  ed.time(1, "start", "01:00"); // valore intermedio mentre si scrive 18
+  assert.match(err.textContent, /sovrapporsi/);
+  assert.strictEqual(prev.hidden, true);
+  assert.strictEqual(save.disabled, true);
+  ed.time(1, "start", "18:00");
+  ed.time(1, "end", "19:00");
+  assert.strictEqual(err.textContent, "");
+  assert.strictEqual(prev.hidden, false);
+  assert.match(prev.innerHTML, /Comfort 12:00–18:00 · Normal 18:00–19:00/);
+  assert.strictEqual(save.disabled, false);
+  assert.strictEqual(ed.root.draws, draws, "il ridisegno toglie il fuoco al campo e perde il tocco sul livello");
+});
+
+test("editor orari: Normal 08-18, Eco 18-19 e Comfort 19-21 arrivano al servizio con il loro livello", async () => {
+  for (const circuit of ["dhw", "floor"]) {
+    const ed = scheduleEditor(circuit, EVENING.map((s) => ({ ...s, mode: "normal" })));
+    ed.time(1, "end", "19:00");
+    ed.level(1, "eco");
+    ed.level(2, "comfort");
+    await ed.card._save();
+    assert.deepEqual(ed.calls, [["kronoterm", "set_schedule", { circuit, days: ["monday"], slots: EVENING }]]);
+  }
 });

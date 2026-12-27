@@ -154,7 +154,7 @@ style: mista
 - `power_entity`: un tuo sensore di potenza elettrica (W o kW) al posto del consumo Kronoterm.
 - `outdoor_temp_entity`: un tuo sensore di temperatura esterna (°C o °F) al posto di quello Kronoterm.
 - `chart_style`: stile del grafico dei consumi delle ultime 24 ore, `curva` (predefinito), `barre` o `striscia`. `consumption_chart: false` toglie il grafico. Serve lo storico del sensore dei consumi in Home Assistant.
-- `quick_switch: false` nasconde il pulsante tavolozza, che cambia aspetto, colore, pannelli, grafico e sensori solo sul dispositivo in uso.
+- `quick_switch: false` nasconde il pulsante tavolozza, che cambia aspetto, colore, pannelli, grafico e sensori per l'utente di Home Assistant collegato, su tutti i suoi dispositivi.
 
 Il cielo segue l'ora del giorno, e i pannelli solari mostrano quanto producono. Tutti gli aspetti e le scene sono nella guida:
 
@@ -244,7 +244,7 @@ L'icona animata accanto al titolo si muove solo mentre quel circuito sta lavoran
 
 **Modifica orari** apre una finestra guidata: 1) scegli i giorni, 2) scegli fino a tre fasce (da, a, livello), poi controlla l'anteprima e premi **Salva su Kronoterm**. Il nuovo orario sostituisce il vecchio per i giorni scelti; fuori dalle fasce il circuito resta spento.
 
-Dopo un riavvio gli orari vengono letti dal portale in background (circa 14 richieste), quindi la scheda può dire **Non disponibile** per un po': aspetta un minuto e si riempie da sola. Nella finestra, **Lun–Ven**, **Sab–Dom** e **Tutti** selezionano i giorni con un tocco. Quando chiami il servizio da YAML, metti sempre gli orari tra virgolette (`"12:00"`): senza virgolette YAML li trasforma in numeri.
+Dopo un riavvio gli orari vengono letti dal portale in background (circa 14 richieste), quindi la scheda può dire **Non disponibile** per un po': aspetta un minuto e si riempie da sola. Una modifica fatta sul portale compare entro circa 10 minuti (con l'intervallo di aggiornamento predefinito); per leggerla subito chiama `homeassistant.update_entity` sul sensore dell'orario. Nella finestra, **Lun–Ven**, **Sab–Dom** e **Tutti** selezionano i giorni con un tocco. Quando chiami il servizio da YAML, metti sempre gli orari tra virgolette (`"12:00"`): senza virgolette YAML li trasforma in numeri.
 
 ### Scheda compressore
 

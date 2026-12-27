@@ -8,7 +8,7 @@
  *   status_entity: sensor.xxx    # facoltativo: di solito viene trovato da solo
  */
 
-const CARD_VERSION = "1.28.0";
+const CARD_VERSION = "1.28.1";
 
 const MODES = {
   comfort: { label: "Comfort", color: "#b45309" },
@@ -525,6 +525,28 @@ class KronotermScheduleCard extends BaseElement {
     return this._d.slots.map((s) => ({ start: s.start, end: s.end === "00:00" ? "24:00" : s.end, mode: s.mode }));
   }
 
+  /* Errore e anteprima delle fasce scelte finora. */
+  _dialogCheck() {
+    const d = this._d;
+    const slots = this._slotsForService();
+    const problem = d.days.size ? validateSlots(slots) : "Scegli almeno un giorno.";
+    return { problem, prev: problem ? "" : `<b>Anteprima</b> · ${esc(preview([...d.days], slots))}` };
+  }
+
+  /* Il browser segnala il cambio già alla prima cifra o quando il campo perde il fuoco: ridisegnare qui toglierebbe il campo
+     mentre si scrive, o il pulsante del livello mentre lo si tocca. Aggiorno solo errore, anteprima e Salva. */
+  _setTime(i, field, value) {
+    const d = this._d;
+    d.slots[i][field] = value || "00:00";
+    d.error = "";
+    const { problem, prev } = this._dialogCheck();
+    const box = this._dlgRoot.querySelector(".prev");
+    box.innerHTML = prev;
+    box.hidden = !prev;
+    this._dlgRoot.querySelector(".err").textContent = problem || "";
+    this._dlgRoot.querySelector("[data-save]").disabled = !!problem || d.saving;
+  }
+
   _renderDialog() {
     const d = this._d;
     const circuitName = this._config.circuit === "dhw" ? "acqua calda" : "riscaldamento a pavimento";
@@ -534,9 +556,7 @@ class KronotermScheduleCard extends BaseElement {
       <label>Alle<input type="time" step="900" data-i="${i}" data-f="end" value="${s.end === "24:00" ? "00:00" : s.end}"></label></div>
       <div class="seg" role="group" aria-label="Livello fascia ${i + 1}">${["comfort", "normal", "eco"].map((m) => `<button data-i="${i}" data-m="${m}" aria-pressed="${s.mode === m}" style="${s.mode === m ? "background:" + MODES[m].color : ""}">${MODES[m].label}${this._temps().levels[m] !== null ? `<br><small>${fmtTemp(this._temps().levels[m])}</small>` : ""}</button>`).join("")}</div>
       ${d.slots.length > 1 ? `<button class="link" data-del="${i}">Togli questa fascia</button>` : ""}</div>`).join("");
-    const slots = this._slotsForService();
-    const problem = d.days.size ? validateSlots(slots) : "Scegli almeno un giorno.";
-    const prev = !problem ? preview([...d.days], slots) : "";
+    const { problem, prev } = this._dialogCheck();
     this._dlgRoot.innerHTML = `<div class="overlay"><div class="dlg" role="dialog" aria-modal="true" aria-label="Modifica orari">
       <h3>Orari ${circuitName}: modifica</h3>
       <p>Quello che imposti <b>sostituisce</b> l'orario dei giorni scelti. Fuori dalle fasce la pompa resta <b>spenta</b>.</p>
@@ -545,7 +565,7 @@ class KronotermScheduleCard extends BaseElement {
       <div class="chips">${chips}</div>
       <div class="step"><span>2</span>Le fasce (da ${1} a ${MAX_SLOTS})</div>${fasce}
       ${d.slots.length < MAX_SLOTS ? `<button class="link" data-add="1">+ Aggiungi una fascia</button>` : ""}
-      ${prev ? `<div class="prev"><b>Anteprima</b> · ${esc(prev)}</div>` : ""}
+      <div class="prev"${prev ? "" : " hidden"}>${prev}</div>
       <div class="err" role="alert">${esc(problem || d.error)}</div>
       <div class="actions"><button data-cancel="1">Annulla</button><button class="go" data-save="1" ${problem || d.saving ? "disabled" : ""}>${d.saving ? "Salvataggio…" : "Salva su Kronoterm"}</button></div>
     </div></div>`;
@@ -556,9 +576,7 @@ class KronotermScheduleCard extends BaseElement {
     root.querySelectorAll("[data-preset]").forEach((b) => b.addEventListener("click", () => {
       d.days = new Set(daysPreset(b.dataset.preset)); this._renderDialog();
     }));
-    root.querySelectorAll("input[type=time]").forEach((inp) => inp.addEventListener("change", () => {
-      d.slots[+inp.dataset.i][inp.dataset.f] = inp.value || "00:00"; d.error = ""; this._renderDialog();
-    }));
+    root.querySelectorAll("input[type=time]").forEach((inp) => inp.addEventListener("change", () => this._setTime(+inp.dataset.i, inp.dataset.f, inp.value)));
     root.querySelectorAll("[data-m]").forEach((b) => b.addEventListener("click", () => {
       d.slots[+b.dataset.i].mode = b.dataset.m; this._renderDialog();
     }));
@@ -2356,19 +2374,37 @@ function baseConfigured(config) {
   };
 }
 
-/* Le scelte fatte con la tavolozza valgono per questo browser e stanno in una sola voce, che non dipende dalla configurazione.
+/* Le scelte fatte con la tavolozza stanno in una sola voce, che non dipende dalla configurazione: nel server di Home Assistant,
+   nei dati dell'utente collegato, e in copia nel browser per disegnare subito la scheda.
    Ogni opzione è salvata come { v: scelta, c: valore configurato in quel momento } e vale finché la configurazione di
    quell'opzione è ancora c: chi la cambia nell'editor o nello YAML vince per quella, e le altre scelte restano.
    Se più schede hanno valori configurati diversi per la stessa opzione, al posto di una scelta c'è un elenco, una per ogni c.
-   Limite: la voce è comune a tutte le schede Base del dispositivo, quindi due schede con lo stesso valore configurato
+   Limite: la voce è comune a tutte le schede Base dell'utente, quindi due schede con lo stesso valore configurato
    per un'opzione ne condividono la scelta. */
 const BASE_STORE_KEY = "kronoterm-base-card:v2";
-function readBaseStore() {
+const BASE_SYNC_KEY = "kronoterm-base-card:sync"; // { u: utente, done: già allineato col server, ops: scelte da inviare }
+const BASE_SERVER_KEY = "kronoterm_base_card";
+const isDict = (x) => !!x && typeof x === "object" && !Array.isArray(x);
+const baseMemory = {}; // al posto di localStorage quando il browser lo blocca o è pieno
+function readStored(key) {
+  let text = baseMemory[key];
+  try { if (text === undefined) text = localStorage.getItem(key); } catch (err) { /* niente memoria del browser */ }
   try {
-    const x = JSON.parse(localStorage.getItem(BASE_STORE_KEY));
-    return x && typeof x === "object" && !Array.isArray(x) ? x : {};
+    const x = JSON.parse(text);
+    return isDict(x) ? x : {};
   } catch (err) {
     return {};
+  }
+}
+function writeStored(key, value) {
+  const text = Object.keys(value).length ? JSON.stringify(value) : null;
+  try {
+    if (text === null) localStorage.removeItem(key);
+    else localStorage.setItem(key, text);
+    delete baseMemory[key];
+  } catch (err) {
+    if (text === null) delete baseMemory[key];
+    else baseMemory[key] = text;
   }
 }
 const sensorChoice = (v) => (v === "" || (typeof v === "string" && /^sensor\.[a-z0-9_]+$/.test(v)) ? v : null);
@@ -2384,26 +2420,225 @@ const BASE_VALID = {
 };
 const baseEntries = (x) => (Array.isArray(x) ? x : [x]).filter((e) => e && typeof e === "object" && "c" in e);
 function baseChoice(conf) {
-  const saved = readBaseStore();
+  const saved = readStored(BASE_STORE_KEY);
   return Object.fromEntries(Object.keys(conf).map((k) => {
     const mine = baseEntries(saved[k]).find((e) => e.c === conf[k]);
     const v = mine ? BASE_VALID[k](mine.v) : null;
     return [k, v === null ? conf[k] : v];
   }));
 }
-/* change: solo le opzioni appena scelte. Tornare al valore configurato toglie la scelta; le altre voci non si toccano. */
-function saveBaseChoice(conf, change) {
-  try {
-    const saved = readBaseStore();
-    for (const k of Object.keys(change)) {
-      const list = baseEntries(saved[k]).filter((e) => e.c !== conf[k]);
-      if (change[k] !== conf[k]) list.push({ v: change[k], c: conf[k] });
-      if (list.length) saved[k] = list.length > 1 ? list : list[0];
-      else delete saved[k];
+/* Tornare al valore configurato (v uguale a c) toglie la scelta; le altre voci non si toccano.
+   t e d: quando (ms) e su quale dispositivo è stata fatta la scelta. Mancano in quelle delle versioni precedenti. */
+function putBaseChoice(saved, { k, v, c, t, d }) {
+  const list = baseEntries(saved[k]).filter((e) => e.c !== c);
+  if (v !== c) list.push(t ? { v, c, t, d } : { v, c });
+  if (list.length) saved[k] = list.length > 1 ? list : list[0];
+  else delete saved[k];
+}
+const entryOf = (saved, k, c) => baseEntries(saved[k]).find((e) => e.c === c);
+/* Scelta fatta su un altro dispositivo dopo questa. */
+const isNewer = (e, op) => !!e && e.d !== op.d && (e.t || 0) > (op.t || 0);
+
+/* change: solo le opzioni appena scelte. Il browser si aggiorna subito, il server poco dopo l'ultima scelta. */
+function saveBaseChoice(conf, change, hass) {
+  const saved = readStored(BASE_STORE_KEY);
+  const online = !!hass && !!hass.callWS;
+  const state = online ? readSync(hass) : null;
+  const ops = Object.keys(change).map((k) => {
+    const op = { k, v: change[k], c: conf[k] };
+    if (!online) return op;
+    /* Sempre dopo la scelta che sostituisce, anche se l'orologio di questo dispositivo è indietro. */
+    const old = entryOf(saved, k, conf[k]);
+    return { ...op, t: Math.max(Date.now(), ((old && old.t) || 0) + 1), d: state.d };
+  });
+  for (const op of ops) putBaseChoice(saved, op);
+  writeStored(BASE_STORE_KEY, saved);
+  if (!online) return;
+  state.ops = state.ops.filter((x) => !ops.some((op) => op.k === x.k && op.c === x.c)).concat(ops);
+  writeStored(BASE_SYNC_KEY, state);
+  startSync(hass);
+  baseSync.failed = 0;
+  scheduleSync(BASE_SYNC_WAIT);
+  notifySync();
+}
+
+/* Copia sul server: comandi frontend/get_user_data e frontend/set_user_data, permessi a ogni utente per i propri dati.
+   Prima di ogni scrittura si rilegge e si cambiano solo le opzioni scelte qui, così non si perdono quelle scritte intanto
+   da un altro dispositivo; dopo la scrittura si rilegge per controllare che ci siano davvero. */
+const BASE_SYNC_WAIT = 600; // ms dall'ultima scelta
+const BASE_SYNC_RETRY = [3000, 15000, 60000, 300000]; // ms: attese dopo gli errori, poi sempre l'ultima
+const BASE_SYNC_GAP = 15000; // ms: riletture non più fitte di così
+const BASE_SYNC_POLL = 300000; // ms: rilettura periodica, solo con la pagina visibile
+const BASE_SYNC_TIMEOUT = 15000; // ms: in una WebView sospesa la risposta può non arrivare mai
+const baseSync = { cards: new Set(), hass: null, started: false, running: null, again: false, failed: 0, read: 0, at: 0, error: "", timer: 0, wake: 0 };
+
+/* foreign: la copia nel browser è di un altro utente, quindi non si carica sul server di questo. */
+function readSync(hass) {
+  const x = readStored(BASE_SYNC_KEY);
+  const u = (hass && hass.user && hass.user.id) || "";
+  const foreign = x.u !== undefined && x.u !== u;
+  const d = (typeof x.d === "string" && x.d) || Math.random().toString(36).slice(2, 8);
+  if (foreign) return { u, d, foreign, ops: [] };
+  return { ...x, u, d, ops: (Array.isArray(x.ops) ? x.ops : []).filter((op) => isDict(op) && op.k in BASE_VALID) };
+}
+
+function scheduleSync(ms) {
+  clearTimeout(baseSync.timer);
+  baseSync.timer = setTimeout(syncBase, ms);
+}
+
+const pageVisible = () => typeof document === "undefined" || document.visibilityState !== "hidden";
+
+/* La scheda torna in vista, l'app riprende o la connessione è tornata: si rilegge, al massimo ogni 15 secondi.
+   Il ritorno in vista manda più eventi insieme: contano come uno. */
+function wakeSync() {
+  const s = baseSync;
+  if (!s.started || s.running || !pageVisible()) return;
+  const age = Date.now() - s.read;
+  clearTimeout(s.wake);
+  if (age >= BASE_SYNC_GAP) syncBase();
+  else if (age > 1000) s.wake = setTimeout(wakeSync, BASE_SYNC_GAP - age);
+}
+
+function startSync(hass) {
+  const s = baseSync;
+  const old = s.hass && s.hass.connection;
+  const now = hass.connection;
+  s.hass = hass;
+  if (now !== old) {
+    if (old && old.removeEventListener) old.removeEventListener("ready", wakeSync);
+    if (now && now.addEventListener) now.addEventListener("ready", wakeSync);
+  }
+  if (s.started) { if (now !== old) wakeSync(); return false; }
+  s.started = true;
+  if (typeof document !== "undefined" && document.addEventListener) document.addEventListener("visibilitychange", wakeSync);
+  if (typeof window !== "undefined" && window.addEventListener) for (const type of ["focus", "pageshow", "online"]) window.addEventListener(type, wakeSync);
+  return true;
+}
+
+/* Chiamata a ogni aggiornamento di hass e dall'orologio della scheda: legge la prima volta, poi ogni cinque minuti. */
+function attachSync(hass) {
+  if (!hass || !hass.callWS) return;
+  if (startSync(hass)) syncBase();
+  else if (!baseSync.failed && Date.now() - baseSync.read >= BASE_SYNC_POLL) wakeSync();
+}
+
+function callBase(hass, message) {
+  let timer;
+  const late = new Promise((ok, no) => { timer = setTimeout(() => no({ code: "timeout" }), BASE_SYNC_TIMEOUT); });
+  return Promise.race([hass.callWS({ ...message, key: BASE_SERVER_KEY }), late]).finally(() => clearTimeout(timer));
+}
+
+async function readServer(hass) {
+  const r = await callBase(hass, { type: "frontend/get_user_data" });
+  if (!isDict(r) || !("value" in r)) throw { code: "answer" };
+  return isDict(r.value) ? r.value : null;
+}
+
+/* Motivo breve di un errore. 3 è "connessione persa" nella libreria di Home Assistant. */
+function syncReason(err) {
+  const code = err && typeof err === "object" ? err.code : err;
+  const known = { 3: "connessione assente", offline: "connessione assente", timeout: "Home Assistant non risponde", check: "la rilettura non corrisponde", answer: "risposta non valida", unknown_command: "comando non disponibile" };
+  return known[code] || String((err && err.message) || "errore di Home Assistant").slice(0, 80);
+}
+
+/* all: pulsante Salva, si aggiungono anche le scelte presenti qui e assenti sul server. */
+async function exchange(hass, all) {
+  const server = await readServer(hass);
+  const state = readSync(hass);
+  const next = { ...server };
+  /* Scelte rimaste solo in questo browser: si aggiungono dove il server non ha niente. Dopo la prima volta vale il server,
+     altrimenti una scelta tolta da un altro dispositivo tornerebbe. */
+  if (!state.foreign && (all || !state.done || !server)) {
+    for (const [k, x] of Object.entries(readStored(BASE_STORE_KEY))) {
+      if (!(k in BASE_VALID)) continue;
+      for (const e of baseEntries(x)) if (BASE_VALID[k](e.v) !== null && !entryOf(next, k, e.c)) putBaseChoice(next, { ...e, k });
     }
-    if (Object.keys(saved).length) localStorage.setItem(BASE_STORE_KEY, JSON.stringify(saved));
-    else localStorage.removeItem(BASE_STORE_KEY);
-  } catch (err) { /* memoria del browser non disponibile: la scelta vale fino al ricaricamento */ }
+  }
+  for (const op of state.ops) if (!isNewer(entryOf(next, op.k, op.c), op)) putBaseChoice(next, op);
+  writeStored(BASE_STORE_KEY, next);
+  refreshBaseCards();
+  if (JSON.stringify(next) !== JSON.stringify(server || {})) {
+    await callBase(hass, { type: "frontend/set_user_data", value: next });
+    const back = (await readServer(hass)) || {};
+    const there = ({ k, v, c, t, d }) => {
+      const e = entryOf(back, k, c);
+      return isNewer(e, { t, d }) || (v === c ? !e : !!e && e.v === v);
+    };
+    const wanted = Object.keys(next).filter((k) => k in BASE_VALID).flatMap((k) => baseEntries(next[k]).map((e) => ({ ...e, k })));
+    if (![...wanted, ...state.ops].every(there)) throw { code: "check" };
+  }
+  /* Restano da inviare solo le scelte fatte durante la scrittura. */
+  const sent = state.ops.map((op) => JSON.stringify(op));
+  writeStored(BASE_SYNC_KEY, { u: state.u, d: state.d, done: true, ops: readSync(hass).ops.filter((op) => !sent.includes(JSON.stringify(op))) });
+}
+
+function syncBase(all) {
+  const s = baseSync;
+  if (s.running) { s.again = true; return s.running; }
+  clearTimeout(s.timer);
+  clearTimeout(s.wake);
+  s.again = false;
+  s.read = Date.now();
+  s.running = exchange(s.hass, all === true).then(() => {
+    s.failed = 0;
+    s.error = "";
+    s.at = Date.now();
+  }, (err) => {
+    /* Le scelte non si toccano: quelle non inviate restano segnate nel browser. */
+    s.error = syncReason(err);
+    scheduleSync(BASE_SYNC_RETRY[Math.min(s.failed, BASE_SYNC_RETRY.length - 1)]);
+    s.failed += 1;
+  }).then(() => {
+    s.running = null;
+    if (s.again && !s.error) scheduleSync(BASE_SYNC_WAIT);
+    notifySync();
+    return !s.error;
+  });
+  return s.running;
+}
+
+/* Pulsante Salva (Riprova dopo un errore): subito, dopo l'eventuale scambio già in corso. true se il server ha tutto. */
+async function saveNow(hass) {
+  if (!hass || !hass.callWS) { baseSync.error = syncReason("offline"); notifySync(); return false; }
+  startSync(hass);
+  while (baseSync.running) await baseSync.running;
+  baseSync.failed = 0;
+  return syncBase(true);
+}
+
+/* Stato mostrato nella tavolozza. */
+function syncStatus(hass) {
+  const { error, at } = baseSync;
+  const waiting = readSync(hass).ops.length > 0;
+  const text = error ? "Non sincronizzato" : waiting ? "Non ancora salvato" : at ? `Sincronizzato ${new Date(at).toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" })}` : "Sincronizzazione…";
+  return { state: error ? "bad" : waiting || !at ? "wait" : "ok", text, error: error && `${waiting ? "Non riesco a salvare" : "Non riesco a leggere le scelte salvate"}: ${error}` };
+}
+function notifySync() {
+  for (const card of baseSync.cards) try { card._syncState(); } catch (err) { /* solo la scritta dello stato */ }
+}
+
+/* Ridisegna solo le schede che cambiano davvero. Senza scelta in memoria la scheda la leggerà al prossimo disegno. */
+function refreshBaseCards() {
+  for (const card of baseSync.cards) {
+    if (!card._choice || card._preview) continue;
+    const choice = baseChoice(baseConfigured(card._config));
+    if (JSON.stringify(choice) === JSON.stringify(card._choice)) continue;
+    card._choice = choice;
+    try { card._refresh(); } catch (err) { /* una scheda che non si disegna non ferma il salvataggio */ }
+  }
+}
+
+/* Configurazione completa della scheda con le scelte in uso, da incollare nell'editor di codice.
+   I valori composti sono scritti in JSON, che è anche YAML valido. */
+function baseYaml(config, look) {
+  const out = { type: "custom:kronoterm-base-card", ...config, style: look.look, unit_color: look.color, solar_panels: look.solar, consumption_chart: look.chart, chart_style: look.chartStyle };
+  for (const [key, id] of [["power_entity", look.power], ["outdoor_temp_entity", look.out], ["pv_entity", look.pv]]) {
+    if (id) out[key] = id;
+    else delete out[key];
+  }
+  const plain = (v) => typeof v === "string" && /^[a-z][a-z0-9_.:-]*[a-z0-9]$/i.test(v) && !/^(true|false|null|yes|no|on|off)$/i.test(v);
+  return `${Object.entries(out).filter(([, v]) => v !== undefined).map(([k, v]) => `${k}: ${plain(v) ? v : JSON.stringify(v)}`).join("\n")}\n`;
 }
 
 /* Voci di un menu dei sensori: quelli del tipo richiesto (device_class) presenti in Home Assistant, per nome. Quello in uso c'è sempre. */
@@ -2657,7 +2892,7 @@ u{text-decoration:none;font-size:.46em;font-weight:400;color:var(--mut);margin-l
 .node small{display:block;font-size:11px;color:var(--mut);margin-bottom:3px;white-space:nowrap}
 .node b{font-size:21px;display:block}
 ${USE_STYLE}.warn{padding:12px 16px;border-top:1px solid var(--hair);font-size:13px;color:var(--mut);text-align:center}
-.pop{--p1:#f2f5f8;--p2:#aab5c0;--pl:rgba(255,255,255,.2);--pa:#4f9df0;--pb:#1b242d;color-scheme:dark;max-height:calc(100% - 84px);overflow-y:auto;position:absolute;z-index:5;top:72px;left:14px;right:14px;padding:10px 14px 14px;border-radius:14px;background:var(--pb);color:var(--p1);box-shadow:0 0 0 1px rgba(255,255,255,.12),0 16px 40px rgba(0,0,0,.6)}
+.pop{--p1:#f2f5f8;--p2:#aab5c0;--pl:rgba(255,255,255,.2);--pa:#4f9df0;--pb:#1b242d;color-scheme:dark;max-height:calc(100% - 84px);overflow-y:auto;position:absolute;z-index:5;top:72px;left:14px;right:14px;padding:10px 14px 0;border-radius:14px;background:var(--pb);color:var(--p1);box-shadow:0 0 0 1px rgba(255,255,255,.12),0 16px 40px rgba(0,0,0,.6)}
 .pop.light{--p1:#1b2127;--p2:#56616c;--pl:rgba(0,0,0,.22);--pa:#0b74c9;--pb:#fff;color-scheme:light}
 .pop[hidden]{display:none}
 .ph{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px}
@@ -2672,6 +2907,23 @@ ${USE_STYLE}.warn{padding:12px 16px;border-top:1px solid var(--hair);font-size:1
 .pvt{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-top:14px;padding-top:12px;border-top:1px solid var(--pl);font-size:14px}
 .pvt small{display:block;margin-top:2px;font-size:12px;line-height:1.3;color:var(--p2)}
 .pop .charts{margin-top:12px}
+.st{display:flex;align-items:center;gap:6px;margin:0 4px 0 auto;font-size:12px;color:var(--p2);white-space:nowrap}
+.st i{width:9px;height:9px;border-radius:50%;background:#e59a1c}
+.st[data-s=ok] i{background:#2fa866}
+.st[data-s=bad] i{background:#e5484d}
+.act{position:sticky;bottom:0;z-index:1;display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:12px -14px 0;padding:10px 14px 14px;border-top:1px solid var(--pl);background:var(--pb)}
+.act button{min-height:44px;padding:4px 10px;border:1px solid var(--pl);border-radius:10px;background:none;color:var(--p1);font:inherit;font-size:14px;cursor:pointer}
+.act .save{border-color:#0b66b3;background:#0b66b3;color:#fff;font-weight:500}
+.act button:focus-visible{outline:2px solid var(--p1);outline-offset:2px}
+.act [hidden]{display:none}
+.act .save.bad{border-color:#b91c1c;background:#b91c1c}
+.note{align-self:center;grid-column:1/-1;font-size:13px;line-height:1.35}
+.note:empty{display:none}
+.note:not(.bad){color:#5fd394}
+.light .note:not(.bad){color:#16794a}
+.note.bad{color:#ff8f8f}
+.light .note.bad{color:#b91c1c}
+.act textarea{grid-column:1/-1;box-sizing:border-box;width:100%;padding:8px;border:1px solid var(--pl);border-radius:10px;background:var(--pb);color:var(--p1);font:12px/1.4 monospace;resize:vertical}
 .sen{display:block;margin-top:12px;font-size:12px;color:var(--p2)}
 .sen[hidden]{display:none}
 .sen select{display:block;width:100%;height:40px;margin-top:5px;padding:0 10px;border:1px solid var(--pl);border-radius:10px;background:var(--pb);color:var(--p1);font:inherit;font-size:14px;text-overflow:ellipsis}
@@ -2771,16 +3023,26 @@ class KronotermBaseCard extends BaseElement {
 
   getCardSize() { return this._config && !this._look().chart ? 12 : 16; }
 
-  set hass(h) { this._hass = h; if (this._config) this._render(); }
+  set hass(h) {
+    this._hass = h;
+    if (!this._config) return;
+    this._render();
+    if (this._config.quick_switch === false) return;
+    if (this.isConnected !== false) baseSync.cards.add(this);
+    attachSync(h);
+  }
 
-  /* Nell'anteprima dell'editor si vede la configurazione, non la scelta salvata in questo browser.
+  /* Nell'anteprima dell'editor si vede la configurazione, non la scelta salvata.
      L'editor può togliere una scelta salvata: finita la modifica si rilegge. */
   set preview(on) { this._preview = !!on; if (on) this._choice = null; if (on && this._pop) this._toggle(false); if (this._hass && this._config) this._render(); }
 
   /* Orologio e cielo vanno avanti anche se in casa non cambia niente. */
   connectedCallback() {
     const render = () => { if (this._hass && this._config) this._render(); };
-    this._timer = setInterval(render, 20000);
+    this._timer = setInterval(() => { render(); if (this._config && this._config.quick_switch !== false) attachSync(this._hass); }, 20000);
+    baseSync.cards.add(this);
+    this._choice = null; // staccata dalla pagina non riceve le scelte nuove
+    render();
     if (typeof ResizeObserver === "undefined") return;
     /* Il grafico si disegna sulla larghezza vera: i testi restano leggibili anche sulla scheda stretta. */
     this._sizes = new ResizeObserver(([x]) => {
@@ -2795,6 +3057,8 @@ class KronotermBaseCard extends BaseElement {
   disconnectedCallback() {
     clearInterval(this._timer);
     clearTimeout(this._tipTimer);
+    clearTimeout(this._noteTimer);
+    baseSync.cards.delete(this);
     if (this._sizes) this._sizes.disconnect();
   }
 }
@@ -2819,7 +3083,8 @@ KronotermBaseCard.prototype._toggle = function (open) {
   const show = open === undefined ? this._pop.hidden : open;
   if (show === !this._pop.hidden || (show && this._preview)) return;
   if (show) {
-    this._pop.innerHTML = `<div class="ph"><strong>Aspetto della scheda</strong><button type="button" class="x" aria-label="Chiudi">${BASE_ART.icon("close")}</button></div>${pickLooks("q")}${pickColors()}<label class="own">Colore personalizzato<input type="color"></label><div class="pvt"><span>Pannelli FV<small>Sul tetto, negli aspetti con la casa.</small></span><button type="button" class="tg" role="switch" aria-label="Pannelli FV"></button></div><div class="pvt"><span>Consumi 24 ore<small>Grafico sotto i numeri.</small></span><button type="button" class="tg" data-key="consumption_chart" role="switch" aria-label="Grafico dei consumi delle ultime 24 ore"></button></div>${pickCharts()}${this._sensors()}<p>Valido solo su questo dispositivo. Per averlo su tutti i dispositivi impostalo nell'editor della scheda (power_entity / outdoor_temp_entity / pv_entity).</p>`;
+    this._pop.innerHTML = `<div class="ph"><strong>Aspetto della scheda</strong><span class="st"><i></i><span></span></span><button type="button" class="x" aria-label="Chiudi">${BASE_ART.icon("close")}</button></div>${pickLooks("q")}${pickColors()}<label class="own">Colore personalizzato<input type="color"></label><div class="pvt"><span>Pannelli FV<small>Sul tetto, negli aspetti con la casa.</small></span><button type="button" class="tg" role="switch" aria-label="Pannelli FV"></button></div><div class="pvt"><span>Consumi 24 ore<small>Grafico sotto i numeri.</small></span><button type="button" class="tg" data-key="consumption_chart" role="switch" aria-label="Grafico dei consumi delle ultime 24 ore"></button></div>${pickCharts()}${this._sensors()}<p>Salvato in Home Assistant per il tuo utente, su tutti i tuoi dispositivi. Per tutti gli utenti impostalo nell'editor della scheda.</p><div class="act"><div class="note" role="status" aria-live="polite"></div><button type="button" class="save" data-act="save">Salva</button><button type="button" class="copy" data-act="copy">Copia configurazione</button><textarea readonly hidden rows="6" aria-label="Configurazione da copiare"></textarea></div>`;
+    this._note = null;
     this._pop.classList.toggle("light", !!(this._hass && this._hass.themes && this._hass.themes.darkMode === false));
     this._syncPop();
   }
@@ -2843,10 +3108,71 @@ KronotermBaseCard.prototype._syncPop = function () {
   this._pop.querySelector(".tg").setAttribute("aria-checked", String(choice.solar));
   this._pop.querySelector("[data-sensor=pv]").parentNode.hidden = !choice.solar;
   this._pop.querySelector("input[type=color]").value = this._custom();
+  for (const s of this._pop.querySelectorAll("select")) if (s.value !== choice[s.dataset.sensor]) s.value = choice[s.dataset.sensor];
+  this._syncState();
+};
+
+/* Punto e scritta accanto al titolo, esito sopra i pulsanti. Si tocca solo ciò che cambia. */
+KronotermBaseCard.prototype._syncState = function () {
+  if (!this._pop || this._pop.hidden && !this._pop.innerHTML) return;
+  const { state, text, error } = syncStatus(this._hass);
+  const find = (sel) => this._pop.querySelector(sel);
+  const put = (el, value) => { if (el.textContent !== value) el.textContent = value; };
+  const mark = find(".st");
+  if (mark.dataset.s !== state) mark.dataset.s = state;
+  put(find(".st span"), text);
+  /* L'esito di "Copia" copre per qualche secondo un errore di salvataggio; durante il salvataggio non si mostra quello vecchio. */
+  const note = this._note || (error && !this._saving ? { text: error, bad: true } : { text: "", bad: false });
+  const box = find(".note");
+  put(box, note.text);
+  box.classList.toggle("bad", note.bad);
+  /* Un pulsante solo che cambia nome: chi lo ha appena premuto non perde il fuoco. */
+  const save = find(".save");
+  put(save, this._saving ? "Salvataggio…" : error ? "Riprova" : "Salva");
+  save.classList.toggle("bad", !!error && !this._saving);
+};
+
+KronotermBaseCard.prototype._say = function (text, bad = false) {
+  clearTimeout(this._noteTimer);
+  this._note = { text, bad };
+  this._noteTimer = setTimeout(() => { this._note = null; this._syncState(); }, 6000);
+  this._syncState();
+};
+
+KronotermBaseCard.prototype._save = async function () {
+  if (this._saving) return;
+  this._saving = true;
+  this._note = null;
+  this._syncState();
+  const ok = await saveNow(this._hass);
+  this._saving = false;
+  if (ok) this._say("Salvato su Home Assistant ✓");
+  else this._syncState();
+};
+
+/* Negli indirizzi http il browser non dà navigator.clipboard: si seleziona il testo e si copia da lì. */
+KronotermBaseCard.prototype._copy = async function () {
+  const text = baseYaml(this._config, this._look());
+  const area = this._pop.querySelector("textarea");
+  let ok = false;
+  try {
+    await navigator.clipboard.writeText(text);
+    ok = true;
+  } catch (err) {
+    area.hidden = false;
+    area.value = text;
+    area.focus();
+    area.select();
+    try { ok = document.execCommand("copy"); } catch (e) { /* si copia a mano */ }
+  }
+  if (ok) { if (!area.hidden) { area.hidden = true; this._pop.querySelector(".copy").focus(); } } else area.hidden = false;
+  this._say(ok ? "Configurazione copiata ✓" : "Copia non riuscita: il testo è selezionato, copialo a mano.", !ok);
 };
 
 KronotermBaseCard.prototype._pick = function (e) {
   if (e.target.closest(".x")) { this._toggle(false); return; }
+  const act = e.target.closest("[data-act]");
+  if (act) { if (act.dataset.act === "copy") this._copy(); else this._save(); return; }
   const tg = e.target.closest(".tg");
   if (tg) {
     const key = tg.dataset && tg.dataset.key === "consumption_chart" ? "chart" : "solar";
@@ -2864,7 +3190,11 @@ KronotermBaseCard.prototype._choose = function (change) {
   const now = this._look();
   if (now.color.startsWith("#")) this._lastCustom = now.color;
   this._choice = { ...now, ...change };
-  saveBaseChoice(baseConfigured(this._config), change);
+  saveBaseChoice(baseConfigured(this._config), change, this._hass);
+  this._refresh();
+};
+
+KronotermBaseCard.prototype._refresh = function () {
   if (this._pop && !this._pop.hidden) this._syncPop();
   if (this._hass) this._render();
 };
@@ -3179,7 +3509,7 @@ class KronotermBaseCardEditor extends BaseElement {
     this.attachShadow({ mode: "open" });
   }
 
-  set hass(h) { this._hass = h; for (const f of Object.values(this._fields || {})) if (f.picker) f.el.hass = h; }
+  set hass(h) { this._hass = h; attachSync(h); for (const f of Object.values(this._fields || {})) if (f.picker) f.el.hass = h; }
 
   /* Home Assistant lo richiama dopo ogni modifica: la pagina si costruisce una volta, poi si aggiornano solo gli stati. */
   setConfig(config) {
@@ -3190,7 +3520,7 @@ class KronotermBaseCardEditor extends BaseElement {
 }
 
 KronotermBaseCardEditor.prototype._build = function () {
-  this.shadowRoot.innerHTML = `<style>${EDITOR_STYLE}</style><div class="ed"><h3>Aspetto</h3>${pickLooks("e")}<h3>Colore dell'unità esterna</h3>${pickColors()}<div class="fld"><label>Colore personalizzato (esadecimale)<input type="text" class="hex" maxlength="7" spellcheck="false" autocomplete="off"></label><input type="color" aria-label="Scegli il colore"></div><div class="err" role="alert"></div><div class="fld"><label>Titolo (facoltativo)<input type="text" class="name" autocomplete="off"></label></div><div class="ent"><div data-ent="power_entity"></div><small>Contatore o pinza amperometrica (W o kW): prende il posto del consumo Kronoterm. Senza un valore valido torna quello Kronoterm.</small></div><div class="ent"><div data-ent="outdoor_temp_entity"></div><small>Un tuo sensore di temperatura (°C o °F): prende il posto della temperatura esterna Kronoterm. Senza un valore valido torna quella Kronoterm.</small></div><div class="sw"><p>Pannelli FV<small>Disegna i pannelli fotovoltaici sul tetto, negli aspetti con la casa (fedele e mista).</small></p><button type="button" class="tg" role="switch" data-key="solar_panels" aria-label="Pannelli FV"></button></div><div class="pve" hidden><div data-ent="pv_entity"></div><small>Se scegli il sensore della potenza prodotta (W o kW), quando producono la scheda mostra la potenza e anima i pannelli.</small></div><div class="sw"><p>Consumi delle ultime 24 ore<small>Grafico sotto i numeri, dallo storico di Home Assistant del sensore dei consumi. Senza storico non si vede.</small></p><button type="button" class="tg" data-key="consumption_chart" role="switch" aria-label="Consumi delle ultime 24 ore"></button></div>${pickCharts()}<div class="sw"><p>Cambio rapido sulla scheda<small>Mostra il pulsante tavolozza in alto a destra. La scelta fatta da lì vale solo sul dispositivo in uso.</small></p><button type="button" class="tg" data-key="quick_switch" role="switch" aria-label="Cambio rapido sulla scheda"></button></div></div>`;
+  this.shadowRoot.innerHTML = `<style>${EDITOR_STYLE}</style><div class="ed"><h3>Aspetto</h3>${pickLooks("e")}<h3>Colore dell'unità esterna</h3>${pickColors()}<div class="fld"><label>Colore personalizzato (esadecimale)<input type="text" class="hex" maxlength="7" spellcheck="false" autocomplete="off"></label><input type="color" aria-label="Scegli il colore"></div><div class="err" role="alert"></div><div class="fld"><label>Titolo (facoltativo)<input type="text" class="name" autocomplete="off"></label></div><div class="ent"><div data-ent="power_entity"></div><small>Contatore o pinza amperometrica (W o kW): prende il posto del consumo Kronoterm. Senza un valore valido torna quello Kronoterm.</small></div><div class="ent"><div data-ent="outdoor_temp_entity"></div><small>Un tuo sensore di temperatura (°C o °F): prende il posto della temperatura esterna Kronoterm. Senza un valore valido torna quella Kronoterm.</small></div><div class="sw"><p>Pannelli FV<small>Disegna i pannelli fotovoltaici sul tetto, negli aspetti con la casa (fedele e mista).</small></p><button type="button" class="tg" role="switch" data-key="solar_panels" aria-label="Pannelli FV"></button></div><div class="pve" hidden><div data-ent="pv_entity"></div><small>Se scegli il sensore della potenza prodotta (W o kW), quando producono la scheda mostra la potenza e anima i pannelli.</small></div><div class="sw"><p>Consumi delle ultime 24 ore<small>Grafico sotto i numeri, dallo storico di Home Assistant del sensore dei consumi. Senza storico non si vede.</small></p><button type="button" class="tg" data-key="consumption_chart" role="switch" aria-label="Consumi delle ultime 24 ore"></button></div>${pickCharts()}<div class="sw"><p>Cambio rapido sulla scheda<small>Mostra il pulsante tavolozza in alto a destra. La scelta fatta da lì è salvata in Home Assistant e vale solo per il tuo utente.</small></p><button type="button" class="tg" data-key="quick_switch" role="switch" aria-label="Cambio rapido sulla scheda"></button></div></div>`;
   const root = this._root = this.shadowRoot.querySelector(".ed");
   root.addEventListener("keydown", pickKey);
   root.addEventListener("click", (e) => {
@@ -3265,7 +3595,7 @@ KronotermBaseCardEditor.prototype._hex = function (text) {
 const BASE_OPTIONS = { style: "look", unit_color: "color", solar_panels: "solar", power_entity: "power", outdoor_temp_entity: "out", pv_entity: "pv", consumption_chart: "chart", chart_style: "chartStyle" };
 
 /* undefined toglie la chiave. Le altre chiavi della configurazione restano come sono.
-   Il valore scelto qui vince: su questo dispositivo si toglie la scelta della tavolozza fatta sopra lo stesso valore. */
+   Il valore scelto qui vince: per questo utente si toglie la scelta della tavolozza fatta sopra lo stesso valore. */
 KronotermBaseCardEditor.prototype._set = function (key, value) {
   this._custom();
   const config = { ...this._config };
@@ -3274,7 +3604,7 @@ KronotermBaseCardEditor.prototype._set = function (key, value) {
   const option = BASE_OPTIONS[key];
   if (option) {
     const conf = baseConfigured(config);
-    saveBaseChoice(conf, { [option]: conf[option] });
+    saveBaseChoice(conf, { [option]: conf[option] }, this._hass);
   }
   if (value === this._config[key]) { this._sync(); return; }
   this._config = config;
@@ -3315,5 +3645,5 @@ if (typeof customElements !== "undefined" && !customElements.get("kronoterm-base
 }
 
 if (typeof module !== "undefined") {
-  module.exports = { fmtPv, toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, dhwByDay, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermShortcutsCard, KronotermSystemCard, KronotermCompressorCard, KronotermBaseCard, KronotermBaseCardEditor, unitColor, powerW, powerOptions, skyPhase, baseStatus, useData, usePeaks, useTicks, useSection, useSlotAt, placeLabel };
+  module.exports = { fmtPv, toMin, fmt, segments, validateSlots, preview, circuitStatus, daysPreset, describeDay, levelTemps, fmtTemp, circuitIcon, circuitMode, clampStep, systemStatus, cardHead, tapIcon, fmtPower, compressorStatus, todayIso, defrostRows, defrostSection, hzBand, nowMinutes, durationParts, frequencyCurve, frequencyRows, frequencySection, dhwByDay, bandSection, loadRing, KronotermScheduleCard, KronotermControlCard, KronotermShortcutsCard, KronotermSystemCard, KronotermCompressorCard, KronotermBaseCard, KronotermBaseCardEditor, baseYaml, unitColor, powerW, powerOptions, skyPhase, baseStatus, useData, usePeaks, useTicks, useSection, useSlotAt, placeLabel };
 }
